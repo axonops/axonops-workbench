@@ -17,14 +17,18 @@ Gates before a final GO:
 - G2: decide how cqlai is consumed (public package, fork/vendor, or gocql directly), tracked in #1106.
 - G3: product confirms whether RHEL/CentOS 9 desktop support is required. If yes and the dnf check fails, this is NO-GO for Wails v3.
 
+## macOS result (arm64, WKWebView, dev build)
+
+Run by a human on macOS arm64 (`evidence/macos-probe-results.json`, `evidence/macos-probe.png`). The two artifacts come from different runs: the JSON is from a run with a reachable Cassandra, the screenshot is from a run without `--cql-host`, so it shows the CQL check as `skip`. All automated checks passed: Monaco (including worker diff), xterm.js and Tabulator render and behave correctly, and Go errors cross the bridge. With a reachable Cassandra, `cql.connect-and-query` passed (`release_version=5.0.9`) through gocql, not cqlai. Not yet covered on macOS: real typing and IME, window behaviour, content protection, codesigning and Keychain. Windows is still untested.
+
 ## Results per acceptance criterion
 
 | Criterion | Status | Evidence / notes |
 |---|---|---|
-| Monaco | Linux verified; macOS, Windows need human | `evidence/probe-results.json`, `evidence/probe.png`. Render, set/get value, typed edit, SQL tokenization, web worker (diff computed under `wails://`) |
-| xterm.js | Linux verified; macOS, Windows need human | buffer write/read, `onData` via `term.input`, FitAddon, CanvasAddon. Real keyboard and IME not tested |
-| Tabulator | Linux verified; macOS, Windows need human | DOM and data order after `setSort`. Virtual scroll, large data, editing not tested |
-| Connection and query via Go cqlai | Blocked (not importable) and not exercised (no Cassandra reachable) | `internal/cql` uses `gocql/v2` v2.1.2 directly; unit-tested with a fake. The success check reports `skip`, never `pass` |
+| Monaco | Linux and macOS (automated probe) verified; Windows needs human | `evidence/probe-results.json`, `evidence/probe.png`. Render, set/get value, typed edit, SQL tokenization, web worker (diff computed under `wails://`) |
+| xterm.js | Linux and macOS (automated probe) verified; Windows needs human | buffer write/read, `onData` via `term.input`, FitAddon, CanvasAddon. Real keyboard and IME not tested |
+| Tabulator | Linux and macOS (automated probe) verified; Windows needs human | DOM and data order after `setSort`. Virtual scroll, large data, editing not tested |
+| Connection and query via Go cqlai | Blocked on cqlai (not importable). Connection and query via gocql verified end to end on macOS against Cassandra 5.0.9 | `internal/cql` uses `gocql/v2` v2.1.2 directly; unit-tested with a fake. The success check reports `skip`, never `pass` |
 | libwebkit2gtk-4.1 on RHEL 9 | Documented, unverified against repos | see below |
 | Content protection | Verified from source; Linux observed no-op; macOS/Windows runtime need human | see below |
 | Go/no-go | Done | this document |

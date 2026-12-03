@@ -1,0 +1,33 @@
+//go:build bdd
+
+package bdd_test
+
+import (
+	"testing"
+
+	"github.com/cucumber/godog"
+)
+
+func InitializeScenario(sc *godog.ScenarioContext) {
+	w := &world{}
+	sc.Before(w.before)
+	sc.After(w.after)
+	registerShared(sc, w)
+	registerConfig(sc, w)
+	registerLogging(sc, w)
+}
+
+func TestFeatures(t *testing.T) {
+	suite := godog.TestSuite{
+		ScenarioInitializer: InitializeScenario,
+		Options: &godog.Options{
+			Format:   "pretty",
+			Paths:    []string{"../features"},
+			Strict:   true, // undefined or pending steps must fail the run
+			TestingT: t,
+		},
+	}
+	if suite.Run() != 0 {
+		t.Fatal("godog scenarios failed; see the report above")
+	}
+}

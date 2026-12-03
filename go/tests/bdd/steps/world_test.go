@@ -1,0 +1,157 @@
+//go:build bdd
+
+// Package bdd_test binds the Gherkin features under ../features to the public
+// API of the config and logging services. Steps only translate Gherkin into
+// service calls; every expectation lives in the feature files.
+package bdd_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/cucumber/godog"
+
+	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+)
+
+// world is the state of one scenario. godog calls InitializeScenario once per
+// scenario, so nothing is shared between scenarios.
+type world struct {
+	dir     string // per-scenario temp folder
+	cleanup []func()
+
+	// config
+	cfgPath   string
+	newPath   string
+	cfg       *config.Store
+	cfgLogged bool
+	snapshot  []byte // bytes of cfgPath when it was written by a Given step
+	hasSnap   bool
+	loaded    *config.File
+	value     string
+	found     bool
+	all       map[string]map[string]string
+	resolved  string
+	err       error
+	opRan     bool
+
+	// logging
+	clock      time.Time
+	loc        *time.Location
+	logDir     string
+	blocker    string
+	maxBytes   int64
+	linkTarget string
+	logger     *logging.Manager
+	svc        *logging.Service
+	sessions   []string // session file names, in start order
+}
+
+var defaultClock = time.Date(2024, time.January, 2, 3, 4, 5, 7*int(time.Millisecond), time.UTC)
+
+func (w *world) onCleanup(f func()) { w.cleanup = append(w.cleanup, f) }
+
+func (w *world) before(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+	*w = world{clock: defaultClock, loc: time.UTC}
+	return ctx, nil
+}
+
+func (w *world) after(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+	for i := len(w.cleanup) - 1; i >= 0; i-- {
+		w.cleanup[i]()
+	}
+	return ctx, nil
+}
+
+// anEmptyWorkbenchFolder creates the scenario's sandbox. Removal is registered
+// before anything else can fail.
+func (w *world) anEmptyWorkbenchFolder() error {
+	dir, err := os.MkdirTemp("", "workbench-bdd-*")
+	if err != nil {
+		return err
+	}
+	w.onCleanup(func() { _ = os.RemoveAll(dir) })
+	w.dir = dir
+	w.cfgPath = filepath.Join(dir, "config", "app-config.cfg")
+	w.newPath = filepath.Join(dir, "release", "app-config.cfg")
+	w.logDir = filepath.Join(dir, "logs")
+	return nil
+}
+
+// record stores the outcome of the last operation for the Then steps.
+func (w *world) record(err error) error {
+	w.err, w.opRan = err, true
+	return nil
+}
+
+func (w *world) theOperationSucceeds() error {
+	if !w.opRan {
+		return errors.New("no operation has been performed in this scenario")
+	}
+	if w.err != nil {
+		return fmt.Errorf("expected success, got error: %w", w.err)
+	}
+	return nil
+}
+
+func (w *world) theOperationFails() error {
+	if !w.opRan {
+		return errors.New("no operation has been performed in this scenario")
+	}
+	if w.err == nil {
+		return errors.New("expected an error, but the operation succeeded")
+	}
+	return nil
+}
+
+// failureKinds maps the consumer-language phrase to the sentinel the service
+// promises to wrap, so steps never match on message text.
+var failureKinds = map[string]error{
+	"a parse error":             config.ErrParse,
+	"a missing section error":   config.ErrNoSection,
+	"an invalid value error":    config.ErrInvalid,
+	"an interpolation error":    config.ErrInterpolation,
+	"an invalid session error":  logging.ErrInvalid,
+	"a missing file error":      fs.ErrNotExist,
+	"an unavailable file error": config.ErrUnavailable,
+	"a rejected setting error":  config.ErrNotAllowed,
+	"an io error":               logging.ErrIO,
+	"a cancelled error":         context.Canceled,
+}
+
+func (w *world) theOperationFailsWith(kind string) error {
+	want, ok := failureKinds[kind]
+	if !ok {
+		return fmt.Errorf("unknown failure kind %q", kind)
+	}
+	if err := w.theOperationFails(); err != nil {
+		return err
+	}
+	if !errors.Is(w.err, want) {
+		return fmt.Errorf("expected %s (%v), got: %v", kind, want, w.err)
+	}
+	return nil
+}
+
+func lines(s string) []string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.TrimSuffix(s, "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func registerShared(sc *godog.ScenarioContext, w *world) {
+	sc.Step(`^an empty workbench folder$`, w.anEmptyWorkbenchFolder)
+	sc.Step(`^the operation succeeds$`, w.theOperationSucceeds)
+	sc.Step(`^the operation fails$`, w.theOperationFails)
+	sc.Step(`^the operation fails with (an? [a-z ]+ error)$`, w.theOperationFailsWith)
+}

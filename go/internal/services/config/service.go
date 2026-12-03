@@ -1,0 +1,76 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"strings"
+)
+
+// Service is the part of the configuration the webview may use. It is the
+// only config type registered with Wails. Its exported method set is part of
+// the security boundary (see TestService_BoundSurface): do not add methods
+// that take paths or whole documents, and do not embed Store.
+type Service struct {
+	store *Store
+}
+
+// NewService returns the webview facade over store.
+func NewService(store *Store) *Service { return &Service{store: store} }
+
+// public maps internal errors to bare sentinels so that neither file paths nor
+// file content reach the renderer. The detail is already in the log.
+func public(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case errors.Is(err, ErrParse):
+		return ErrParse
+	case errors.Is(err, ErrNoSection):
+		return ErrNoSection
+	case errors.Is(err, ErrInvalid):
+		return ErrInvalid
+	case errors.Is(err, ErrInterpolation):
+		return ErrInterpolation
+	case errors.Is(err, ErrNotAllowed):
+		return ErrNotAllowed
+	default:
+		return ErrUnavailable
+	}
+}
+
+// Get returns one interpolated value. found is false when the section or key
+// does not exist.
+func (s *Service) Get(ctx context.Context, section, key string) (value string, found bool, err error) {
+	value, found, err = s.store.Get(ctx, section, key)
+	return value, found, public(err)
+}
+
+// GetAll returns every section's raw key/value pairs.
+func (s *Service) GetAll(ctx context.Context) (map[string]map[string]string, error) {
+	all, err := s.store.GetAll(ctx)
+	return all, public(err)
+}
+
+// Set changes one setting. Only the (section, key) pairs in allowedSettings
+// can be written, each with its own value check; anything else is
+// ErrNotAllowed.
+func (s *Service) Set(ctx context.Context, section, key, value string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	check, ok := allowedSettings[[2]string{section, key}]
+	if !ok {
+		return ErrNotAllowed
+	}
+	// No renderer-written setting is a template. Rejecting placeholders here
+	// keeps %(key)s expansion a file-only feature.
+	if strings.Contains(value, "%(") {
+		return ErrInvalid
+	}
+	if err := check(value); err != nil {
+		return ErrInvalid
+	}
+	return public(s.store.Set(ctx, section, key, value))
+}

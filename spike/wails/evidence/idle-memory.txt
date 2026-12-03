@@ -1,0 +1,4 @@
+36610 /workspace/spike/wails/spike --page /idle.html --results evidence/idle-results.j rss_kb=174204
+36641 /usr/lib/aarch64-linux-gnu/webkit2gtk-4.1/WebKitNetworkProcess 2 16  rss_kb=51356
+36643 /usr/lib/aarch64-linux-gnu/webkit2gtk-4.1/WebKitWebProcess 4 16  rss_kb=247312
+total_rss_kb=472872 (sum over tree; shared pages double counted)

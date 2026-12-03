@@ -60,6 +60,8 @@ func storeErr(err error) error {
 	switch {
 	case errors.Is(err, ErrKeyNotFound):
 		return ErrKeyNotFound
+	case errors.Is(err, ErrValueTooLarge):
+		return ErrValueTooLarge
 	case errors.Is(err, context.Canceled):
 		return context.Canceled
 	case errors.Is(err, context.DeadlineExceeded):

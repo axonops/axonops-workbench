@@ -30,6 +30,10 @@ var (
 	ErrKeyNotFound = errors.New("crypto: key not found")
 	// ErrKeyStore means the key store failed for a reason other than absence.
 	ErrKeyStore = errors.New("crypto: key store unavailable")
+	// ErrValueTooLarge means the key store refused a value because it exceeds
+	// what the platform keychain can hold (about 2.5 KB on Windows). Nothing
+	// was stored or truncated.
+	ErrValueTooLarge = errors.New("crypto: value too large for the key store")
 	// ErrTooLarge means the input exceeds MaxPlaintextBytes or MaxCiphertextChars.
 	ErrTooLarge = errors.New("crypto: input too large")
 	// ErrInvalidCiphertext covers every decryption failure (bad encoding,

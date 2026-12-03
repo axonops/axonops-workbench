@@ -35,6 +35,8 @@ func public(err error) error {
 		return ErrKeyNotFound
 	case errors.Is(err, ErrTooLarge):
 		return ErrTooLarge
+	case errors.Is(err, ErrValueTooLarge):
+		return ErrValueTooLarge
 	case errors.Is(err, ErrInvalidCiphertext):
 		return ErrInvalidCiphertext
 	default:

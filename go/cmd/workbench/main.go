@@ -10,6 +10,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 )
 
@@ -37,18 +39,29 @@ func run() error {
 	packaged := root == ""
 
 	logMgr := logging.New(logging.ResolveDir(runtime.GOOS, packaged, root, home, cfgDir))
-	store := config.NewStore(config.ResolvePath(runtime.GOOS, packaged, home, root), logMgr)
+	cfgPath := config.ResolvePath(runtime.GOOS, packaged, home, root)
+	if err := ensureConfigDir(cfgPath); err != nil {
+		return err
+	}
+	store := config.NewStore(cfgPath, logMgr)
 	if _, err := store.SweepStaleTemp(); err != nil {
 		_ = logMgr.AddLog(context.Background(), "error", "Error in process configuration. Details: "+err.Error())
 	}
 
-	// Only the narrow facades are bound to the webview. The Store and Manager
-	// (paths, merge, dated entries) stay in Go.
+	// The OS keychain store reads any service, the RSA key pair included, so
+	// it only backs the crypto Manager and the keychain facade.
+	keys := keychain.NewStore()
+	cryptoMgr := crypto.NewManager(keys, logMgr)
+
+	// Only the narrow facades are bound to the webview. The Stores and
+	// Managers (paths, merge, keys, any keychain service) stay in Go.
 	app := application.New(application.Options{
 		Name: "AxonOps Workbench",
 		Services: []application.Service{
 			application.NewService(config.NewService(store)),
 			application.NewService(logging.NewService(logMgr)),
+			application.NewService(crypto.NewService(cryptoMgr)),
+			application.NewService(keychain.NewService(keys)),
 		},
 	})
 	return app.Run()

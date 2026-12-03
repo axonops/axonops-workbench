@@ -19,6 +19,7 @@ import (
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 )
 
@@ -45,6 +46,9 @@ type world struct {
 
 	// crypto
 	cr cryptoState
+
+	// keychain
+	kc keychainState
 
 	// logging
 	clock      time.Time
@@ -134,6 +138,13 @@ var failureKinds = map[string]error{
 	"a key not found error":       crypto.ErrKeyNotFound,
 	"a key store error":           crypto.ErrKeyStore,
 	"an invalid key error":        crypto.ErrInvalidKey,
+
+	"a keychain not found error":       keychain.ErrNotFound,
+	"an invalid slot error":            keychain.ErrInvalidSlot,
+	"an invalid connection id error":   keychain.ErrInvalidID,
+	"a rejected keychain value error":  keychain.ErrInvalidValue,
+	"a keychain value too large error": keychain.ErrTooLarge,
+	"a keychain unavailable error":     keychain.ErrUnavailable,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

@@ -210,3 +210,79 @@ Feature: Workbench configuration file
       """
     When I load the configuration after the request was cancelled
     Then the operation fails with a cancelled error
+
+  Scenario: Several settings are saved together in one write
+    Given a config file containing:
+      """
+      [security]
+      loggingEnabled=false
+
+      [limit]
+      sessions=10
+      sandbox=1
+
+      [ui]
+      language=en
+      """
+    And the configuration service reports to the session log
+    When I set these settings together:
+      | section  | key            | value |
+      | security | loggingEnabled | true  |
+      | limit    | sessions       | 25    |
+      | limit    | sandbox        | 3     |
+      | ui       | language       | fr    |
+    Then the operation succeeds
+    And the value of "loggingEnabled" in section "security" is "true"
+    And the value of "sessions" in section "limit" is "25"
+    And the value of "sandbox" in section "limit" is "3"
+    And the value of "language" in section "ui" is "fr"
+
+  Scenario: An empty list of settings changes nothing
+    Given a config file containing:
+      """
+      [ui]
+      language=en
+      """
+    When I set these settings together:
+      | section | key | value |
+    Then the operation succeeds
+    And the config file is unchanged
+
+  Scenario: When a setting is repeated the last value wins
+    Given a config file containing:
+      """
+      [limit]
+      sessions=10
+      """
+    When I set these settings together:
+      | section | key      | value |
+      | limit   | sessions | 5     |
+      | limit   | sessions | 7     |
+    Then the operation succeeds
+    And the value of "sessions" in section "limit" is "7"
+
+  Scenario: A cancelled request does not save settings
+    Given a config file containing:
+      """
+      [limit]
+      sessions=10
+      """
+    When I set these settings together after the request was cancelled:
+      | section | key      | value |
+      | limit   | sessions | 5     |
+    Then the operation fails with a cancelled error
+    And the config file is unchanged
+
+  Scenario: Settings for a section missing from the file are not partly saved
+    Given a config file containing:
+      """
+      [ui]
+      language=en
+      """
+    When I set these settings together:
+      | section | key      | value |
+      | ui      | language | fr    |
+      | limit   | sessions | 5     |
+    Then the operation fails with a missing section error
+    And the config file is unchanged
+

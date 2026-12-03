@@ -12,8 +12,8 @@ Feature: Configuration safety against a compromised renderer
   Background:
     Given an empty workbench folder
 
-  Scenario: The web view can read values, read everything and set a setting, and nothing else
-    Then the renderer is limited to reading a value, reading everything and setting a value
+  Scenario: The web view can read values, read everything and set settings, and nothing else
+    Then the renderer is limited to reading a value, reading everything and setting one or several values
 
   Scenario Outline: Settings the settings dialog manages accept valid values
     Given a config file containing:
@@ -222,3 +222,38 @@ Feature: Configuration safety against a compromised renderer
     And the stale temporary config file is gone
     And the recent temporary config file still exists
     And the value of "language" in section "ui" is "en"
+
+  Scenario Outline: One refused setting among several leaves the whole file untouched
+    Given a config file containing:
+      """
+      [security]
+      loggingEnabled=false
+
+      [features]
+      containersManagementTool=docker
+
+      [limit]
+      sessions=10
+
+      [ui]
+      language=en
+      """
+    When I set these settings together:
+      | section  | key                      | value   |
+      | security | loggingEnabled           | true    |
+      | features | containersManagementTool | podman  |
+      | <section> | <key>                   | <value> |
+      | limit    | sessions                 | 25      |
+      | ui       | language                 | fr      |
+    Then the operation fails with <error>
+    And the error message does not contain "<value>"
+    And the config file is unchanged
+
+    Examples:
+      | section  | key                      | value                  | error                    |
+      | limit    | sessions                 | 5000                   | an invalid value error   |
+      | ui       | language                 | ../../escape           | an invalid value error   |
+      | ui       | language                 | %(secret)s             | an invalid value error   |
+      | ui       | theme                    | dark-secret            | a rejected setting error |
+      | sidebar  | x                        | leaked-value           | a rejected setting error |
+      | updates  | feedURL                  | http://evil.test       | a rejected setting error |

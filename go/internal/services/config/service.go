@@ -60,17 +60,41 @@ func (s *Service) Set(ctx context.Context, section, key, value string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	check, ok := allowedSettings[[2]string{section, key}]
+	if err := validateSetting(Setting{Section: section, Key: key, Value: value}); err != nil {
+		return err
+	}
+	return public(s.store.Set(ctx, section, key, value))
+}
+
+// SetMany changes several settings as one unit: every entry is checked first
+// as Set would, and if any fails nothing is written. Otherwise the file is
+// loaded once, all entries are applied in order (a repeated key keeps its last
+// value) and it is saved once. The error is a bare sentinel and never says
+// which entry or value was refused.
+func (s *Service) SetMany(ctx context.Context, settings []Setting) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, st := range settings {
+		if err := validateSetting(st); err != nil {
+			return err
+		}
+	}
+	return public(s.store.SetMany(ctx, settings))
+}
+
+func validateSetting(st Setting) error {
+	check, ok := allowedSettings[[2]string{st.Section, st.Key}]
 	if !ok {
 		return ErrNotAllowed
 	}
 	// No renderer-written setting is a template. Rejecting placeholders here
 	// keeps %(key)s expansion a file-only feature.
-	if strings.Contains(value, "%(") {
+	if strings.Contains(st.Value, "%(") {
 		return ErrInvalid
 	}
-	if err := check(value); err != nil {
+	if err := check(st.Value); err != nil {
 		return ErrInvalid
 	}
-	return public(s.store.Set(ctx, section, key, value))
+	return nil
 }

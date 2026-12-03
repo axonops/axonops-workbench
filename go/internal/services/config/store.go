@@ -4,7 +4,7 @@
 // Two layers exist on purpose. Store does the file work and is meant for Go
 // code only (startup merge, temp sweep). Service is the narrow facade bound to
 // the webview: every exported method of a bound service is callable by the
-// renderer, so Service exposes only Get, GetAll and an allowlisted Set, and
+// renderer, so Service exposes only Get, GetAll and the allowlisted Set and SetMany, and
 // never takes a path.
 package config
 
@@ -288,6 +288,37 @@ func (s *Store) Set(ctx context.Context, section, key, value string) error {
 	}
 	if err := f.Set(section, key, value); err != nil {
 		return err
+	}
+	return s.save(ctx, f)
+}
+
+// Setting is one (section, key, value) change for SetMany.
+type Setting struct {
+	Section string `json:"section"`
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+}
+
+// SetMany applies all changes in order, so a later duplicate wins, with one
+// load and one save. If any change cannot be applied the file is not written.
+// Like Set it only checks that the result can be read back.
+func (s *Store) SetMany(ctx context.Context, changes []Setting) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range changes {
+		if err := f.Set(c.Section, c.Key, c.Value); err != nil {
+			return err
+		}
 	}
 	return s.save(ctx, f)
 }

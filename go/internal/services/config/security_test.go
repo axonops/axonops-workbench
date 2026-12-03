@@ -29,7 +29,7 @@ func exportedMethods(v any) []string {
 }
 
 func TestService_BoundSurface(t *testing.T) {
-	want := []string{"Get", "GetAll", "Set"}
+	want := []string{"Get", "GetAll", "Set", "SetMany"}
 	if got := exportedMethods(&Service{}); !slices.Equal(got, want) {
 		t.Fatalf("methods bound to the webview = %v, want %v", got, want)
 	}

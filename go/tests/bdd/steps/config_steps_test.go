@@ -165,6 +165,39 @@ func (w *world) iSetQuotedKey(quoted, section, value string) error {
 	return w.iSet(key, section, value)
 }
 
+// settingsFromTable reads a table with a header row of section, key, value.
+func settingsFromTable(t *godog.Table) ([]config.Setting, error) {
+	if t == nil || len(t.Rows) == 0 {
+		return nil, fmt.Errorf("the table needs a header row")
+	}
+	var out []config.Setting
+	for _, r := range t.Rows[1:] {
+		if len(r.Cells) != 3 {
+			return nil, fmt.Errorf("each row needs section, key and value")
+		}
+		out = append(out, config.Setting{Section: r.Cells[0].Value, Key: r.Cells[1].Value, Value: r.Cells[2].Value})
+	}
+	return out, nil
+}
+
+func (w *world) iSetTogether(t *godog.Table) error {
+	settings, err := settingsFromTable(t)
+	if err != nil {
+		return err
+	}
+	return w.record(w.service().SetMany(context.Background(), settings))
+}
+
+func (w *world) iSetTogetherAfterCancel(t *godog.Table) error {
+	settings, err := settingsFromTable(t)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return w.record(w.service().SetMany(ctx, settings))
+}
+
 func (w *world) iMerge() error {
 	return w.record(w.store().Merge(context.Background(), w.newPath))
 }
@@ -424,7 +457,7 @@ func (w *world) theErrorDoesNotMentionTheFolder() error {
 }
 
 func (w *world) theRendererIsLimited() error {
-	const list = "Get, GetAll, Set" // read a value, read everything, set a value
+	const list = "Get, GetAll, Set, SetMany" // read a value, read everything, set one or several values
 	typ := reflect.TypeOf(w.service())
 	var got []string
 	for i := 0; i < typ.NumMethod(); i++ {
@@ -475,6 +508,8 @@ func registerConfig(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^I load the configuration and save it again$`, w.iLoadAndSaveAgain)
 	sc.Step(`^I save an empty document$`, w.iSaveAnEmptyDocument)
 	sc.Step(`^I set "([^"]*)" in section "([^"]*)" to "([^"]*)"$`, w.iSet)
+	sc.Step(`^I set these settings together:$`, w.iSetTogether)
+	sc.Step(`^I set these settings together after the request was cancelled:$`, w.iSetTogetherAfterCancel)
 	sc.Step(`^I set "([^"]*)" in section "([^"]*)" to a value containing a ([a-z ]+)$`, w.iSetToValueContaining)
 	sc.Step(`^I set the extra paths of "(docker|podman)" to (a folder that exists|two folders that exist|a folder that does not exist|a relative folder|a folder name containing a quote|a folder name using a variable|a long list of folders)$`, w.iSetExtraPaths)
 	sc.Step(`^I set "([^"]*)" in section "([^"]*)" to a text of (\d+) characters$`, w.iSetToValueOfLength)
@@ -493,7 +528,7 @@ func registerConfig(sc *godog.ScenarioContext, w *world) {
 	})
 	sc.Step(`^the error message does not contain "([^"]*)"$`, w.theErrorDoesNotContain)
 	sc.Step(`^the error message does not mention the workbench folder$`, w.theErrorDoesNotMentionTheFolder)
-	sc.Step(`^the renderer is limited to reading a value, reading everything and setting a value$`, w.theRendererIsLimited)
+	sc.Step(`^the renderer is limited to reading a value, reading everything and setting one or several values$`, w.theRendererIsLimited)
 	sc.Step(`^the renderer reads the whole configuration without learning where the file is$`, w.theRendererConfigAnswerDoesNotShowThePath)
 	sc.Step(`^I set the key ("[^"]*") in section "([^"]*)" to "([^"]*)"$`, w.iSetQuotedKey)
 	sc.Step(`^I merge the previous config into the new release layout$`, w.iMerge)

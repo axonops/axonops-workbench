@@ -18,6 +18,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 )
 
@@ -41,6 +42,9 @@ type world struct {
 	resolved  string
 	err       error
 	opRan     bool
+
+	// crypto
+	cr cryptoState
 
 	// logging
 	clock      time.Time
@@ -124,6 +128,12 @@ var failureKinds = map[string]error{
 	"a rejected setting error":  config.ErrNotAllowed,
 	"an io error":               logging.ErrIO,
 	"a cancelled error":         context.Canceled,
+
+	"an invalid ciphertext error": crypto.ErrInvalidCiphertext,
+	"an input too large error":    crypto.ErrTooLarge,
+	"a key not found error":       crypto.ErrKeyNotFound,
+	"a key store error":           crypto.ErrKeyStore,
+	"an invalid key error":        crypto.ErrInvalidKey,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

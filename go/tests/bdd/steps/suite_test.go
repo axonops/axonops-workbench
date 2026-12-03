@@ -15,6 +15,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerShared(sc, w)
 	registerConfig(sc, w)
 	registerLogging(sc, w)
+	registerCrypto(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

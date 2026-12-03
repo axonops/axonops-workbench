@@ -17,6 +17,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerLogging(sc, w)
 	registerCrypto(sc, w)
 	registerKeychain(sc, w)
+	registerFiles(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

@@ -39,18 +39,24 @@ type Logger interface {
 	AddLog(ctx context.Context, logType, message string) error
 }
 
-// ResolvePath returns where app-config.cfg lives. A packaged build keeps it in
-// the user's home (`~/.axonops-workbench`, no leading dot on Windows); a
-// development build uses the source tree.
-func ResolvePath(goos string, packaged bool, homeDir, appRoot string) string {
+// ResolveBase returns the folder that holds the app's own data (config/,
+// data/, internal_data/). A packaged build keeps it in the user's home
+// (`~/.axonops-workbench`, no leading dot on Windows); a development build
+// uses the source tree.
+func ResolveBase(goos string, packaged bool, homeDir, appRoot string) string {
 	if !packaged {
-		return filepath.Join(appRoot, DirName, FileName)
+		return appRoot
 	}
 	dir := ".axonops-workbench"
 	if goos == "windows" {
 		dir = "axonops-workbench"
 	}
-	return filepath.Join(homeDir, dir, DirName, FileName)
+	return filepath.Join(homeDir, dir)
+}
+
+// ResolvePath returns where app-config.cfg lives, below ResolveBase.
+func ResolvePath(goos string, packaged bool, homeDir, appRoot string) string {
+	return filepath.Join(ResolveBase(goos, packaged, homeDir, appRoot), DirName, FileName)
 }
 
 // Store gives Go code access to one config file. The mutex serialises

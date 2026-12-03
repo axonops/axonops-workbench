@@ -19,6 +19,7 @@ import (
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 )
@@ -49,6 +50,9 @@ type world struct {
 
 	// keychain
 	kc keychainState
+
+	// files
+	fl filesState
 
 	// logging
 	clock      time.Time
@@ -145,6 +149,19 @@ var failureKinds = map[string]error{
 	"a rejected keychain value error":  keychain.ErrInvalidValue,
 	"a keychain value too large error": keychain.ErrTooLarge,
 	"a keychain unavailable error":     keychain.ErrUnavailable,
+
+	"an invalid path error":       files.ErrInvalidPath,
+	"an unknown root error":       files.ErrUnknownRoot,
+	"a read only root error":      files.ErrReadOnly,
+	"a path not found error":      files.ErrNotFound,
+	"an already exists error":     files.ErrExists,
+	"a not a regular file error":  files.ErrNotRegular,
+	"a too large error":           files.ErrTooLarge,
+	"a too many entries error":    files.ErrTooMany,
+	"an invalid grant error":      files.ErrGrant,
+	"a dialog already open error": files.ErrBusy,
+	"a dialog unavailable error":  files.ErrDialog,
+	"a filesystem error":          files.ErrIO,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

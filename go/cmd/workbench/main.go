@@ -5,16 +5,20 @@ import (
 	"context"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
+	"github.com/axonops/axonops-workbench/go/internal/services/credits"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 )
 
 // devRootEnv points at the source tree for development runs; it is only read
@@ -65,7 +69,8 @@ func run() error {
 		return err
 	}
 	defer os.RemoveAll(tempDir)
-	fileMgr, err := files.NewManager(files.DefaultRoots(runtime.GOOS, packaged, root, home, logDir, tempDir))
+	roots := files.DefaultRoots(runtime.GOOS, packaged, root, home, logDir, tempDir)
+	fileMgr, err := files.NewManager(roots)
 	if err != nil {
 		return err
 	}
@@ -73,15 +78,64 @@ func run() error {
 		_ = logMgr.AddLog(context.Background(), "error", "Error sweeping temporary files. Details: "+err.Error())
 	}
 
+	// SSH tunnels: readyTimeout and forwardTimeout come from the config, a
+	// private key file is only read through a dialog grant, and host keys are
+	// pinned on first use in a file next to the config (not in a files root).
+	// Tunnels are closed when the app exits.
+	sshMgr := sshtunnel.NewManager(
+		sshtunnel.NewFileHostKeys(knownHostsPath(cfgPath)),
+		sshtunnel.WithConfig(store),
+		sshtunnel.WithKeyReader(fileMgr),
+		sshtunnel.WithLogger(logMgr),
+	)
+	defer sshMgr.Shutdown()
+
+	// CQL sessions: cqlai is called in-process. Credentials come per call or
+	// from the keychain slot of a saved connection, a tunnel is named by ID,
+	// and TLS files arrive as content or dialog grants, never as paths.
+	// Sessions are closed when the app exits.
+	// The driver keeps its config and TLS key files in a folder of its own,
+	// outside every files root: the webview can read and write the roots.
+	cqlDriver, _, closeCQLDriver, err := newCQLDriver(roots)
+	if err != nil {
+		return err
+	}
+	defer closeCQLDriver()
+	cqlMgr := cqlai.NewManager(
+		cqlDriver,
+		cqlai.WithTunnels(tunnelPorts{m: sshMgr}),
+		cqlai.WithSecrets(keys),
+		cqlai.WithGrants(fileMgr),
+		cqlai.WithLogger(logMgr),
+	)
+	defer cqlMgr.Shutdown()
+
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	creditsMgr := credits.New(creditsPath(packaged, root, filepath.Dir(exe)))
+	defer creditsMgr.Close()
+
 	// Only the narrow facades are bound to the webview. The Stores and
 	// Managers (paths, merge, keys, any keychain service) stay in Go.
 	app := application.New(application.Options{
 		Name: "AxonOps Workbench",
+		// The deferred closes below cover a normal return of Run; this also
+		// covers a quit the platform handles itself. Both are idempotent.
+		OnShutdown: func() {
+			cqlMgr.Shutdown()
+			sshMgr.Shutdown()
+			_ = creditsMgr.Close()
+		},
 		Services: []application.Service{
 			application.NewService(config.NewService(store)),
 			application.NewService(logging.NewService(logMgr)),
 			application.NewService(crypto.NewService(cryptoMgr)),
 			application.NewService(keychain.NewService(keys)),
+			application.NewService(sshtunnel.NewService(sshMgr)),
+			application.NewService(credits.NewService(creditsMgr)),
+			application.NewService(cqlai.NewService(cqlMgr)),
 		},
 	})
 	// The dialogs need the app, which needs the services, so the files

@@ -18,10 +18,13 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
+	"github.com/axonops/axonops-workbench/go/internal/services/credits"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 )
 
 // world is the state of one scenario. godog calls InitializeScenario once per
@@ -53,6 +56,15 @@ type world struct {
 
 	// files
 	fl filesState
+
+	// sshtunnel
+	tun sshState
+
+	// credits
+	cd creditsState
+
+	// cqlai
+	cq cqlState
 
 	// logging
 	clock      time.Time
@@ -162,6 +174,46 @@ var failureKinds = map[string]error{
 	"a dialog already open error": files.ErrBusy,
 	"a dialog unavailable error":  files.ErrDialog,
 	"a filesystem error":          files.ErrIO,
+
+	"a rejected request error":        sshtunnel.ErrInvalidRequest,
+	"a too many tunnels error":        sshtunnel.ErrTooMany,
+	"an unknown tunnel error":         sshtunnel.ErrNotFound,
+	"a connection error":              sshtunnel.ErrConnect,
+	"a handshake error":               sshtunnel.ErrHandshake,
+	"an authentication error":         sshtunnel.ErrAuth,
+	"a changed host key error":        sshtunnel.ErrHostKeyChanged,
+	"a host key store error":          sshtunnel.ErrHostKeyStore,
+	"a private key error":             sshtunnel.ErrKey,
+	"a key grant error":               sshtunnel.ErrGrant,
+	"a destination unreachable error": sshtunnel.ErrForward,
+	"a timeout error":                 sshtunnel.ErrTimeout,
+	"a shut down tunnels error":       sshtunnel.ErrClosed,
+
+	"a credits not found error":   credits.ErrNotFound,
+	"a credits unavailable error": credits.ErrUnavailable,
+	"a database busy error":       credits.ErrBusy,
+	"a credits too large error":   credits.ErrTooLarge,
+	"a shut down credits error":   credits.ErrClosed,
+	"a deadline exceeded error":   context.DeadlineExceeded,
+
+	"a cql invalid request error":     cqlai.ErrInvalidRequest,
+	"a cql unsupported option error":  cqlai.ErrUnsupported,
+	"a cql too many sessions error":   cqlai.ErrTooMany,
+	"a cql unknown session error":     cqlai.ErrNotFound,
+	"a cql busy error":                cqlai.ErrBusy,
+	"a cql connect error":             cqlai.ErrConnect,
+	"a cql authentication error":      cqlai.ErrAuth,
+	"a cql tls error":                 cqlai.ErrTLS,
+	"a cql credentials error":         cqlai.ErrCredentials,
+	"a cql tunnel error":              cqlai.ErrTunnel,
+	"a cql grant error":               cqlai.ErrGrant,
+	"a cql ambient credentials error": cqlai.ErrAmbientConfig,
+	"a cql request failed error":      cqlai.ErrExecute,
+	"a cql result too large error":    cqlai.ErrResultTooLarge,
+	"a cql timeout error":             cqlai.ErrTimeout,
+	"a cql canceled error":            cqlai.ErrCanceled,
+	"a cql no trace error":            cqlai.ErrNoTrace,
+	"a cql shut down error":           cqlai.ErrClosed,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

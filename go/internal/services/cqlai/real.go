@@ -1,0 +1,391 @@
+//go:build cqlai_public
+
+package cqlai
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
+	"github.com/axonops/cqlai/pkg/config"
+	"github.com/axonops/cqlai/pkg/db"
+	cqlsession "github.com/axonops/cqlai/pkg/session"
+)
+
+// Driver implementation over github.com/axonops/cqlai/pkg/db.
+//
+// cqlai's only constructor (db.NewSessionWithOptions) starts from the user's
+// own configuration (cqlshrc, cqlai.json, CASSANDRA_* and CQLAI_* variables)
+// and lays the options over it. This driver therefore always passes a
+// service-owned empty config file, a non-nil SSL config, explicit timeouts
+// and consistency, and refuses to connect without complete credentials when
+// the environment or a cqlshrc holds some (ErrAmbientConfig), so those are
+// never sent to a host the webview chose. What it cannot override from here:
+// keyspace from CASSANDRA_KEYSPACE or CQLAI_KEYSPACE when the request has
+// none. cqlai's debug log is off unless its CLI switches it on, which this
+// package never does.
+
+// CQLAIDriver is the Driver backed by cqlai.
+type CQLAIDriver struct {
+	dir        string
+	configFile string
+	cfgMu      sync.Mutex
+}
+
+const emptyConfig = "{}\n"
+
+// ensureConfig makes sure the service-owned config file is there and empty.
+// cqlai falls back to its own defaults (user cassandra, password cassandra)
+// when the file cannot be loaded, so a missing or altered file must stop the
+// connection rather than be used.
+func (d *CQLAIDriver) ensureConfig() error {
+	d.cfgMu.Lock()
+	defer d.cfgMu.Unlock()
+	if b, err := os.ReadFile(d.configFile); err == nil && string(b) == emptyConfig {
+		return nil
+	}
+	if err := os.MkdirAll(d.dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(d.configFile, []byte(emptyConfig), 0o600)
+}
+
+// NewDriver returns the cqlai Driver. dir is a private folder (0700) for the
+// empty config file and for the short-lived PEM files of a TLS connection;
+// "" creates one in the system temp folder, which Close removes. The folder
+// holds the TLS private key during a connect, so it must not lie inside
+// anything the webview can read or write (a files root).
+func NewDriver(dir string) (*CQLAIDriver, error) {
+	var err error
+	if dir == "" {
+		if dir, err = os.MkdirTemp("", "axonops-cqlai-"); err != nil {
+			return nil, err
+		}
+	} else if dir, err = os.MkdirTemp(dir, "cqlai-"); err != nil {
+		return nil, err
+	}
+	cf := filepath.Join(dir, "cqlai.json")
+	d := &CQLAIDriver{dir: dir, configFile: cf}
+	if err := d.ensureConfig(); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	return d, nil
+}
+
+// Close removes the driver's folder.
+func (d *CQLAIDriver) Close() error { return os.RemoveAll(d.dir) }
+
+// ambientAuth reports whether cqlai would find credentials outside the
+// options: in the environment or in a cqlshrc (which may name a credentials
+// file). The check is deliberately crude and errs towards true.
+func ambientAuth() bool {
+	for _, k := range []string{"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD", "CQLAI_USERNAME", "CQLAI_PASSWORD"} {
+		if os.Getenv(k) != "" {
+			return true
+		}
+	}
+	paths := []string{
+		filepath.Join(os.Getenv("HOME"), ".cassandra", "cqlshrc"),
+		filepath.Join(os.Getenv("HOME"), ".cqlshrc"),
+	}
+	if rc := os.Getenv("CQLSH_RC"); rc != "" {
+		paths = []string{rc}
+	}
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(f, 1<<20))
+		_ = f.Close()
+		if rcMentionsCredentials(string(b)) {
+			return true
+		}
+	}
+	return false
+}
+
+func secondsCeil(d time.Duration) int { return int((d + time.Second - 1) / time.Second) }
+
+// writePEM writes the TLS material to files only this process can read, for
+// cqlai to load by path, and returns the paths and the cleanup.
+func (d *CQLAIDriver) writePEM(s SSLParams) (ca, cert, key string, cleanup func(), err error) {
+	dir, err := os.MkdirTemp(d.dir, "tls-")
+	if err != nil {
+		return "", "", "", func() {}, err
+	}
+	cleanup = func() { _ = os.RemoveAll(dir) }
+	write := func(name string, b []byte) (string, error) {
+		if len(b) == 0 {
+			return "", nil
+		}
+		p := filepath.Join(dir, name)
+		return p, os.WriteFile(p, b, 0o600)
+	}
+	if ca, err = write("ca.pem", s.CACert); err == nil {
+		if cert, err = write("cert.pem", s.ClientCert); err == nil {
+			key, err = write("key.pem", s.ClientKey)
+		}
+	}
+	if err != nil {
+		cleanup()
+		return "", "", "", func() {}, err
+	}
+	return ca, cert, key, cleanup, nil
+}
+
+// Open implements Driver. cqlai's constructor takes no context, so ctx only
+// stops it from starting.
+func (d *CQLAIDriver) Open(ctx context.Context, p ConnectParams) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if (p.Username == "" || p.Password == "") && ambientAuth() {
+		return nil, ErrAmbientConfig
+	}
+	if err := d.ensureConfig(); err != nil {
+		return nil, ErrConnect
+	}
+	ssl := &config.SSLConfig{}
+	if p.SSL.Enabled {
+		ca, cert, key, cleanup, err := d.writePEM(p.SSL)
+		if err != nil {
+			return nil, ErrTLS
+		}
+		defer cleanup()
+		ssl = &config.SSLConfig{
+			Enabled: true, CAPath: ca, CertPath: cert, KeyPath: key,
+			HostVerification: p.SSL.HostVerification, InsecureSkipVerify: p.SSL.InsecureSkipVerify,
+			AllowLegacyCN: p.SSL.AllowLegacyCN,
+		}
+	}
+	s, err := db.NewSessionWithOptions(db.SessionOptions{
+		Host: p.Host, Port: p.Port, Keyspace: p.Keyspace,
+		Username: p.Username, Password: p.Password,
+		Consistency: p.Consistency, SSL: ssl,
+		BatchMode:      true, // no schema cache: the metadata getters query on demand
+		ConnectTimeout: secondsCeil(p.ConnectTimeout),
+		RequestTimeout: secondsCeil(p.RequestTimeout),
+		ConfigFile:     d.configFile,
+	})
+	if err != nil {
+		return nil, connectError(err)
+	}
+	return &realSession{s: s}, nil
+}
+
+// connectError maps cqlai's connect failure to a sentinel. gocql's errors are
+// flattened to text by cqlai (%v), so the class is read from the text, which
+// is then dropped. Only phrases of the server's refusal and of Go's TLS and
+// cqlai's TLS setup count: a host name can contain "tls" or "ssl".
+func connectError(err error) error {
+	t := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(t, "and/or password are incorrect"), strings.Contains(t, "bad credentials"),
+		strings.Contains(t, "authentication failed"), strings.Contains(t, "failed to authenticate"):
+		return ErrAuth
+	case strings.Contains(t, "failed to create tls configuration"), strings.Contains(t, "failed to load client certificate"),
+		strings.Contains(t, "failed to read ca certificate"), strings.Contains(t, "failed to parse ca certificate"),
+		strings.Contains(t, "tls: "), strings.Contains(t, "x509: "):
+		return ErrTLS
+	}
+	return ErrConnect
+}
+
+type realSession struct {
+	s *db.Session
+}
+
+func (r *realSession) Version() string { return r.s.CassandraVersion() }
+func (r *realSession) Close()          { r.s.Close() }
+
+// execError maps a driver error: the server's answer to a statement is kept
+// as a StatementError, anything else is dropped to a sentinel.
+func execError(err error) error {
+	if err == nil {
+		return nil
+	}
+	// A context error can wrap the driver's own text: map it, never pass it.
+	if errors.Is(err, context.Canceled) {
+		return ErrCanceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, gocql.ErrTimeoutNoResponse) {
+		return ErrTimeout
+	}
+	var re gocql.RequestError
+	if errors.As(err, &re) {
+		return &StatementError{Code: re.Code(), Message: re.Message()}
+	}
+	return ErrExecute
+}
+
+func (r *realSession) Query(ctx context.Context, req PageRequest) (Page, error) {
+	p, err := r.s.QueryPage(ctx, db.PageRequest{
+		Statement: req.Statement, Consistency: req.Consistency, PageSize: req.PageSize,
+		PageState: req.PageState, Trace: req.Trace,
+	})
+	if err != nil {
+		return Page{}, execError(err)
+	}
+	out := Page{Keyspace: p.Keyspace, PageState: p.PageState, Warnings: p.Warnings}
+	for _, c := range p.Columns {
+		out.Columns = append(out.Columns, Column{Name: c.Name, Type: c.Type})
+	}
+	out.Rows = convertRows(out.Columns, p.Rows)
+	return out, nil
+}
+
+// convertRows puts the maps cqlai returns in column order, with every value
+// made JSON-safe: db.JSONValue for the CQL types, then safeJSON for what
+// JSON or a JavaScript number cannot hold.
+func convertRows(cols []Column, rows []map[string]interface{}) [][]any {
+	out := make([][]any, 0, len(rows))
+	for _, row := range rows {
+		vals := make([]any, len(cols))
+		for i, c := range cols {
+			vals[i] = safeJSON(db.JSONValue(row[c.Name]))
+		}
+		out = append(out, vals)
+	}
+	return out
+}
+
+// The metadata calls of cqlai take no context; the Manager abandons them when
+// the caller's ends.
+
+func (r *realSession) Keyspaces(_ context.Context) ([]KeyspaceInfo, error) {
+	l, err := r.s.DescribeKeyspacesQuery()
+	if err != nil {
+		return nil, ErrExecute
+	}
+	out := make([]KeyspaceInfo, 0, len(l))
+	for _, k := range l {
+		out = append(out, KeyspaceInfo{Name: k.Name, Replication: k.Replication, Virtual: k.Virtual})
+	}
+	return out, nil
+}
+
+func (r *realSession) Tables(ctx context.Context, keyspace string) ([]TableSummary, error) {
+	if r.s.IsVirtualKeyspace(keyspace) {
+		l, err := r.s.DescribeTablesQuery(keyspace)
+		if err != nil {
+			return nil, ErrExecute
+		}
+		out := make([]TableSummary, 0, len(l))
+		for _, t := range l {
+			out = append(out, TableSummary{Name: t.Name, Virtual: true})
+		}
+		return out, nil
+	}
+	iter := r.s.Query("SELECT table_name FROM system_schema.tables WHERE keyspace_name = ?", keyspace).IterContext(ctx)
+	var out []TableSummary
+	var name string
+	for iter.Scan(&name) {
+		out = append(out, TableSummary{Name: name})
+	}
+	if err := iter.Close(); err != nil {
+		return nil, execError(err)
+	}
+	return out, nil
+}
+
+func (r *realSession) Objects(_ context.Context, keyspace string) (map[string][]string, error) {
+	return r.s.KeyspaceObjects(keyspace), nil
+}
+
+func (r *realSession) Table(_ context.Context, keyspace, table string) (TableDetail, error) {
+	t, err := r.s.DescribeTableQuery(keyspace, table)
+	if err != nil || t == nil {
+		return TableDetail{}, ErrExecute
+	}
+	out := TableDetail{
+		Keyspace: t.KeyspaceName, Name: t.TableName,
+		PartitionKeys: t.PartitionKeys, ClusteringKeys: t.ClusteringKeys,
+		Columns: make([]ColumnInfo, 0, len(t.Columns)),
+	}
+	for _, c := range t.Columns {
+		out.Columns = append(out.Columns, ColumnInfo{
+			Name: c.Name, Type: c.DataType, Kind: c.Kind, Position: c.Position, ClusteringOrder: c.ClusteringOrder,
+		})
+	}
+	return out, nil
+}
+
+func (r *realSession) DDL(_ context.Context, kind, keyspace, name string) (string, error) {
+	var text string
+	var err error
+	switch kind {
+	case "cluster", "keyspace":
+		// cqlai does not use the session manager argument for this call.
+		var v interface{}
+		v, err = r.s.DBDescribeFullSchema(cqlsession.NewManager(nil), keyspace)
+		if s, ok := v.(string); ok {
+			text = s
+		} else if err == nil {
+			err = ErrExecute
+		}
+	case "tables":
+		var t *db.TableInfo
+		if t, err = r.s.DescribeTableQuery(keyspace, name); err == nil && t != nil {
+			text = db.FormatTableCreateStatement(t, false)
+		}
+	default:
+		text, err = r.s.DescribeSchemaObject(kind, keyspace, name)
+	}
+	if err != nil {
+		return "", ErrExecute
+	}
+	return text, nil
+}
+
+func (r *realSession) Info(ctx context.Context) (Info, error) {
+	info := Info{Version: r.s.CassandraVersion()}
+	var dc string
+	if err := r.s.Query("SELECT data_center FROM system.local").WithContext(ctx).Scan(&dc); err != nil {
+		return Info{}, execError(err)
+	}
+	info.Datacenter = dc
+	seen := map[string]bool{dc: true}
+	info.Datacenters = []string{dc}
+	for _, table := range []string{"system.peers_v2", "system.peers"} {
+		iter := r.s.Query("SELECT data_center FROM " + table).IterContext(ctx)
+		var peer string
+		for iter.Scan(&peer) {
+			if peer != "" && !seen[peer] {
+				seen[peer] = true
+				info.Datacenters = append(info.Datacenters, peer)
+			}
+		}
+		if iter.Close() == nil {
+			break // peers_v2 exists from 4.0; older servers only have peers
+		}
+	}
+	return info, nil
+}
+
+// Use reconnects with keyspace as the session's keyspace: gocql sessions are
+// bound to one keyspace and USE is not usable through a pool.
+func (r *realSession) Use(_ context.Context, keyspace string) error {
+	if err := r.s.SetKeyspace(keyspace); err != nil {
+		return ErrConnect
+	}
+	return nil
+}
+
+func (r *realSession) Trace(_ context.Context) (Trace, error) {
+	rows, headers, _, err := r.s.GetTraceData()
+	if err != nil {
+		if strings.Contains(err.Error(), "no trace data") {
+			return Trace{}, ErrNoTrace
+		}
+		return Trace{}, ErrExecute
+	}
+	return Trace{Headers: headers, Rows: rows}, nil
+}

@@ -47,6 +47,7 @@ func (c *fakeClock) advance(d time.Duration) {
 // filesState is the files part of a scenario. godog builds a new world per
 // scenario, so nothing here is shared.
 type filesState struct {
+	mgr       *files.Manager // for steps of services that compose the files service
 	svc       *files.Service
 	limits    files.Limits
 	clock     *fakeClock
@@ -115,6 +116,7 @@ func (w *world) filesRebuild() error {
 		}
 		f.dirs[s.Name] = dir
 	}
+	f.mgr = m
 	f.svc = files.NewService(m)
 	return nil
 }

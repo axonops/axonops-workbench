@@ -22,6 +22,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerCredits(sc, w)
 	registerCQL(sc, w)
 	registerDocker(sc, w)
+	registerTransform(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

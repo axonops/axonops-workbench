@@ -20,6 +20,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
 // devRootEnv points at the source tree for development runs; it is only read
@@ -114,6 +115,18 @@ func run() error {
 	)
 	defer cqlMgr.Shutdown()
 
+	// Work the Electron app ran in its hidden window: text diff, blob hex
+	// conversion and the encrypted metadata files. A file is read only
+	// through a dialog grant, and previews and blobs go through the files
+	// service, so no path is taken from the webview. Opening a preview file
+	// in the OS viewer is not part of this service.
+	transformMgr := transform.NewManager(
+		transform.WithGrants(fileMgr),
+		transform.WithFiles(fileMgr),
+		transform.WithSealer(cryptoMgr),
+	)
+	defer transformMgr.Shutdown()
+
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -139,6 +152,7 @@ func run() error {
 		OnShutdown: func() {
 			cqlMgr.Shutdown()
 			sshMgr.Shutdown()
+			transformMgr.Shutdown()
 			if dockerMgr != nil {
 				dockerMgr.Shutdown()
 			}
@@ -156,6 +170,7 @@ func run() error {
 			application.NewService(sshtunnel.NewService(sshMgr)),
 			application.NewService(credits.NewService(creditsMgr)),
 			application.NewService(cqlai.NewService(cqlMgr)),
+			application.NewService(transform.NewService(transformMgr)),
 		},
 	})
 	// The dialogs need the app, which needs the services, so the files

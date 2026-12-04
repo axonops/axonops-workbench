@@ -26,6 +26,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
 // world is the state of one scenario. godog calls InitializeScenario once per
@@ -63,6 +64,9 @@ type world struct {
 
 	// docker
 	dk dockerState
+
+	// transform
+	tf transformState
 
 	// credits
 	cd creditsState
@@ -229,6 +233,16 @@ var failureKinds = map[string]error{
 	"a local cluster timeout error":          docker.ErrTimeout,
 	"a local cluster storage error":          docker.ErrStorage,
 	"a shut down local clusters error":       docker.ErrClosed,
+
+	"a transform invalid input error": transform.ErrInvalidInput,
+	"a transform too large error":     transform.ErrTooLarge,
+	"a transform not found error":     transform.ErrNotFound,
+	"a transform grant error":         transform.ErrGrant,
+	"a transform crypto error":        transform.ErrCrypto,
+	"a transform file error":          transform.ErrIO,
+	"a transform unavailable error":   transform.ErrUnavailable,
+	"a transform timeout error":       transform.ErrTimeout,
+	"a shut down transform error":     transform.ErrClosed,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

@@ -1112,6 +1112,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
           // Attempt to Update the workspace
           Modules.Workspaces.updateWorkspace({
+            id: workspaceID,
             name: name.val(),
             color: color.val(),
             originalFolder: getAttributes(workspaceElement, 'data-folder'),

@@ -22,6 +22,20 @@ import (
 //go:embed shim/*.js
 var shimFS embed.FS
 
+// bundlesFS holds the esbuild bundles of the pages (make bundle writes them to
+// bundles/). A page with a bundle runs it in place of its own script tags and
+// does not get the node-compat shim; a page without one, or a build made
+// before the bundles were, keeps the transitional loader.
+//
+//go:embed all:bundles
+var bundlesFS embed.FS
+
+// bundledPages maps a page to its bundle and to the script tag the bundle
+// replaces. The Electron build keeps using the tag.
+var bundledPages = map[string]struct{ bundle, tag string }{
+	"renderer/views/intro.html": {"intro.js", `<script src="../js/intro.js"></script>`},
+}
+
 // Virtual layout. The renderer finds its files by walking up from its page
 // (Path.join(__dirname, '..', 'js', ...)), so the handler serves the source
 // tree under the same names it has on disk.
@@ -34,6 +48,7 @@ var shimFS embed.FS
 //	/package.json              the app's name and version
 //	/wails/...                 the Wails runtime
 //	/shim/...                  the two injected scripts
+//	/bundles/<page>.js         the page's bundle, when the build has one
 var (
 	servedDirs = []string{"renderer", "custom_modules/renderer", "localization", "node_modules"}
 
@@ -53,13 +68,25 @@ var (
 // pageHead is put right after <head> of every page, before any page script.
 const pageHead = `<script src="/shim/ipc-shim.js"></script><script src="/shim/node-compat.js"></script>` + pageHeadExtra
 
+// bundledHead is the head of a page that runs from its bundle: no loader.
+const bundledHead = `<script src="/shim/ipc-shim.js"></script>` + pageHeadExtra
+
 // newAssetHandler serves the renderer from root (the source tree). Every
 // response, errors included, carries the security headers.
 func newAssetHandler(root string, shimSrc fs.FS, fqn string) http.Handler {
-	return withSecurityHeaders(assetHandler(root, shimSrc, fqn))
+	bundles, err := fs.Sub(bundlesFS, "bundles")
+	if err != nil {
+		bundles = nil
+	}
+	return newAssetHandlerWith(root, shimSrc, fqn, bundles)
 }
 
-func assetHandler(root string, shimSrc fs.FS, fqn string) http.Handler {
+// newAssetHandlerWith is newAssetHandler with the bundles given (nil: none).
+func newAssetHandlerWith(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {
+	return withSecurityHeaders(assetHandler(root, shimSrc, fqn, bundles))
+}
+
+func assetHandler(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {
 	if root == "" {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the renderer is not embedded in this build; run a -tags dev build", http.StatusServiceUnavailable)
@@ -80,8 +107,10 @@ func assetHandler(root string, shimSrc fs.FS, fqn string) http.Handler {
 			serveListing(w, r, root, strings.TrimPrefix(p, "/__ls/"))
 		case strings.HasPrefix(p, "/shim/"):
 			serveShim(w, r, shimSrc, strings.TrimPrefix(p, "/"), fqn)
+		case strings.HasPrefix(p, "/bundles/"):
+			serveBundle(w, r, bundles, strings.TrimPrefix(p, "/bundles/"))
 		case allowed(p):
-			serveSource(w, r, root, disk, strings.TrimPrefix(p, "/"))
+			serveSource(w, r, root, disk, strings.TrimPrefix(p, "/"), bundles)
 		default:
 			http.NotFound(w, r)
 		}
@@ -166,7 +195,23 @@ func serveShim(w http.ResponseWriter, r *http.Request, shimSrc fs.FS, name, fqn 
 	_, _ = w.Write(b)
 }
 
-func serveSource(w http.ResponseWriter, r *http.Request, root string, disk fs.FS, rel string) {
+// serveBundle answers one of the page bundles: a file name only, ending in .js.
+func serveBundle(w http.ResponseWriter, r *http.Request, bundles fs.FS, name string) {
+	if bundles == nil || name == "" || strings.ContainsAny(name, "/\\") || path.Ext(name) != ".js" || strings.HasPrefix(name, ".") {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := fs.ReadFile(bundles, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b)
+}
+
+func serveSource(w http.ResponseWriter, r *http.Request, root string, disk fs.FS, rel string, bundles fs.FS) {
 	// A link inside the tree must not lead out of it.
 	if !insideRoot(root, rel) {
 		http.NotFound(w, r)
@@ -180,7 +225,11 @@ func serveSource(w http.ResponseWriter, r *http.Request, root string, disk fs.FS
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", contentType(rel))
 	if strings.HasSuffix(rel, ".html") && strings.HasPrefix(rel, "renderer/views/") {
-		b = injectHead(b)
+		if page, ok := bundledPage(rel, b, bundles); ok {
+			b = page
+		} else {
+			b = injectHead(b)
+		}
 	}
 	_, _ = w.Write(b)
 }
@@ -214,13 +263,36 @@ func insideRoot(root, rel string) bool {
 	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }
 
-func injectHead(page []byte) []byte {
+// bundledPage turns a page that has a bundle into one that runs it: the
+// page's script tag becomes the bundle's and only the IPC shim is injected.
+// It reports false, and the page is served as before, when the build has no
+// bundle for it or the page no longer has the tag.
+func bundledPage(rel string, page []byte, bundles fs.FS) ([]byte, bool) {
+	bp, ok := bundledPages[rel]
+	if !ok || bundles == nil {
+		return nil, false
+	}
+	if _, err := fs.Stat(bundles, bp.bundle); err != nil {
+		return nil, false
+	}
 	s := string(page)
+	if strings.Count(s, bp.tag) != 1 {
+		return nil, false
+	}
+	s = strings.Replace(s, bp.tag, `<script src="/bundles/`+bp.bundle+`"></script>`, 1)
+	return []byte(withHead(s, bundledHead)), true
+}
+
+func injectHead(page []byte) []byte {
+	return []byte(withHead(string(page), pageHead))
+}
+
+func withHead(s, head string) string {
 	if i := strings.Index(strings.ToLower(s), "<head>"); i >= 0 {
 		i += len("<head>")
-		return []byte(s[:i] + pageHead + s[i:])
+		return s[:i] + head + s[i:]
 	}
-	return []byte(pageHead + s)
+	return head + s
 }
 
 func contentType(rel string) string {

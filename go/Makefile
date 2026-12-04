@@ -32,6 +32,7 @@ VET_WINDOWS    ?= ./...
 VET_DARWIN     ?= ./internal/...
 
 PROBE_OUT ?=
+NODE ?= node
 
 EXE :=
 ifeq ($(HOST_OS),windows)
@@ -41,7 +42,7 @@ BIN       := bin/workbench$(EXE)
 BIN_CQLAI := bin/workbench-cqlai$(EXE)
 
 .DEFAULT_GOAL := help
-.PHONY: help build run run-clean build-cqlai run-cqlai test bdd probe vet \
+.PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
         fmt-check deps-linux clean
 
 help: ## List the targets
@@ -55,6 +56,13 @@ help: ## List the targets
 	@echo "  AXONOPS_WORKBENCH_ASSETS  where renderer/, custom_modules/, localization/ and"
 	@echo "                            node_modules/ are served from (default: the root)."
 	@echo "The renderer needs node_modules: run 'npm ci --ignore-scripts' in $(REPO)."
+
+# esbuild writes one IIFE per page to cmd/workbench/bundles/, which the build
+# embeds. A page with a bundle runs it without the node-compat loader; run this
+# before build for that. Needs node and esbuild (npm ci --ignore-scripts in the
+# repo root, or BUNDLE_NODE_MODULES=<folder with esbuild and path-browserify>).
+bundle: ## Bundle the renderer pages (esbuild) into cmd/workbench/bundles
+	$(NODE) $(REPO)/tools/bundle/build.mjs
 
 build: ## Build bin/workbench (tags: gtk3 dev on Linux, dev elsewhere)
 	@mkdir -p bin
@@ -121,5 +129,6 @@ deps-linux: ## Print the packages needed for gtk3, webkit2gtk-4.1 and the probe
 	@echo "       xorg-x11-server-Xvfb dbus-daemon ImageMagick python3 nodejs npm"
 	@echo "xvfb, dbus, imagemagick, python3 and node are only for 'make probe'."
 
-clean: ## Remove bin/
+clean: ## Remove bin/ and the page bundles
 	rm -rf bin
+	find cmd/workbench/bundles -type f ! -name .gitkeep -delete 2>/dev/null || true

@@ -1,0 +1,99 @@
+{
+  "custom_modules/renderer/cli.js": {
+    "fs_sync": 12
+  },
+  "custom_modules/renderer/config.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/connections.js": {
+    "fs_sync": 24,
+    "go_ipc": 1,
+    "require": 2
+  },
+  "custom_modules/renderer/consts.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/docker-migration.js": {
+    "fs_sync": 5,
+    "require": 2
+  },
+  "custom_modules/renderer/docker.js": {
+    "fs_sync": 10,
+    "go_ipc": 2,
+    "require": 2
+  },
+  "custom_modules/renderer/localization.js": {
+    "fs_sync": 1,
+    "require": 1
+  },
+  "custom_modules/renderer/logging.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/snippets.js": {
+    "fs_sync": 7,
+    "go_ipc": 1
+  },
+  "custom_modules/renderer/update.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/workspaces.js": {
+    "fs_sync": 18,
+    "go_ipc": 2
+  },
+  "renderer/js/axonops/agent-webview.js": {
+    "require": 2
+  },
+  "renderer/js/background_processes.js": {
+    "fs_sync": 5,
+    "require": 15
+  },
+  "renderer/js/events/common/navigation.js": {
+    "webview": 4
+  },
+  "renderer/js/events/common/settings.js": {
+    "go_ipc": 3
+  },
+  "renderer/js/events/connections/events-connection-dialogs.js": {
+    "fs_sync": 4,
+    "go_ipc": 22
+  },
+  "renderer/js/events/connections/events-get-connections.js": {
+    "fs_sync": 3,
+    "go_ipc": 14,
+    "webview": 6
+  },
+  "renderer/js/events/connections/ipc-cql-operations.js": {
+    "go_ipc": 2
+  },
+  "renderer/js/events/connections/ipc-misc.js": {
+    "webview": 1
+  },
+  "renderer/js/events/workspaces.js": {
+    "fs_sync": 4,
+    "go_ipc": 8
+  },
+  "renderer/js/init.js": {
+    "fs_sync": 2,
+    "go_ipc": 4,
+    "require": 11
+  },
+  "renderer/js/intro.js": {
+    "require": 4
+  },
+  "renderer/js/libs.js": {
+    "fs_sync": 1,
+    "require": 49
+  },
+  "renderer/js/utils/app.js": {
+    "fs_sync": 3,
+    "go_ipc": 4,
+    "require": 2,
+    "webview": 1
+  },
+  "renderer/js/utils/crypto.js": {
+    "go_ipc": 2
+  },
+  "renderer/views/index.html": {
+    "webview": 3
+  }
+}

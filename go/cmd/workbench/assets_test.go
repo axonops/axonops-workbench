@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func write(t *testing.T, root, rel, body string) {
@@ -237,5 +238,88 @@ func TestAssets_ShimDiagnosticsAreOffOutsideAProbeBuild(t *testing.T) {
 	}
 	if !probeBuild && strings.Contains(get(h, http.MethodGet, "/shim/ipc-shim.js").Body.String(), "'true' === 'true'") {
 		t.Fatal("diagnostics are on in a build without the probe tag")
+	}
+}
+
+const bundledIntro = `<html><head><link rel="stylesheet" href="../styles/a.css"><script src="../js/intro.js"></script></head></html>`
+
+func bundleTree(t *testing.T, bundles fstest.MapFS) http.Handler {
+	t.Helper()
+	root := t.TempDir()
+	write(t, root, "renderer/views/intro.html", bundledIntro)
+	write(t, root, "renderer/views/index.html", "<html><head></head></html>")
+	return newAssetHandlerWith(root, shimFS, "pkg.Service", bundles)
+}
+
+func TestAssets_PageWithABundleRunsItWithoutTheLoader(t *testing.T) {
+	h := bundleTree(t, fstest.MapFS{"intro.js": {Data: []byte("/* bundle */")}})
+	body := get(h, http.MethodGet, "/renderer/views/intro.html").Body.String()
+	if !strings.Contains(body, `<script src="/bundles/intro.js"></script>`) {
+		t.Errorf("the page does not load its bundle: %s", body)
+	}
+	if strings.Contains(body, "../js/intro.js") {
+		t.Errorf("the page still loads its own script: %s", body)
+	}
+	if !strings.Contains(body, "/shim/ipc-shim.js") {
+		t.Errorf("the IPC shim is missing: %s", body)
+	}
+	if strings.Contains(body, "node-compat.js") {
+		t.Errorf("the loader is still injected: %s", body)
+	}
+	// Pages without a bundle keep the loader.
+	other := get(h, http.MethodGet, "/renderer/views/index.html").Body.String()
+	if !strings.Contains(other, "/shim/node-compat.js") {
+		t.Errorf("a page without a bundle lost the loader: %s", other)
+	}
+}
+
+func TestAssets_PageWithoutItsBundleKeepsTheScriptTagPath(t *testing.T) {
+	for name, bundles := range map[string]fstest.MapFS{"none built": nil, "other bundle": {"init.js": {Data: []byte("x")}}} {
+		t.Run(name, func(t *testing.T) {
+			body := get(bundleTree(t, bundles), http.MethodGet, "/renderer/views/intro.html").Body.String()
+			if !strings.Contains(body, "../js/intro.js") || !strings.Contains(body, "/shim/node-compat.js") {
+				t.Errorf("the page changed without a bundle: %s", body)
+			}
+			if strings.Contains(body, "/bundles/") {
+				t.Errorf("the page loads a bundle that is not there: %s", body)
+			}
+		})
+	}
+}
+
+func TestAssets_BundleIsServedByNameOnly(t *testing.T) {
+	h := bundleTree(t, fstest.MapFS{
+		"intro.js":     {Data: []byte("/* bundle */")},
+		"intro.js.map": {Data: []byte("{}")},
+		".hidden.js":   {Data: []byte("x")},
+		"sub/x.js":     {Data: []byte("x")},
+	})
+	rec := get(h, http.MethodGet, "/bundles/intro.js")
+	if rec.Code != 200 || rec.Body.String() != "/* bundle */" {
+		t.Fatalf("bundle: %d %q", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Errorf("content type %q", ct)
+	}
+	if rec.Header().Get("Content-Security-Policy") == "" {
+		t.Error("the bundle response has no security policy")
+	}
+	for _, p := range []string{"/bundles/", "/bundles/missing.js", "/bundles/intro.js.map", "/bundles/.hidden.js", "/bundles/sub/x.js", "/bundles/..%2fintro.js", "/bundles/sub%5cx.js"} {
+		if c := get(h, http.MethodGet, p).Code; c != 404 {
+			t.Errorf("%s: %d, want 404", p, c)
+		}
+	}
+	if c := get(newAssetHandlerWith(t.TempDir(), shimFS, "x", nil), http.MethodGet, "/bundles/intro.js").Code; c != 404 {
+		t.Errorf("without bundles: %d, want 404", c)
+	}
+}
+
+func TestAssets_PageWhoseTagChangedIsNotRewritten(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "renderer/views/intro.html", "<html><head><script src=\"../js/other.js\"></script></head></html>")
+	h := newAssetHandlerWith(root, shimFS, "pkg.Service", fstest.MapFS{"intro.js": {Data: []byte("x")}})
+	body := get(h, http.MethodGet, "/renderer/views/intro.html").Body.String()
+	if strings.Contains(body, "/bundles/") || !strings.Contains(body, "node-compat.js") {
+		t.Errorf("rewritten although the tag is gone: %s", body)
 	}
 }

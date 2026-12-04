@@ -240,10 +240,12 @@
     "babel-jest": "^30.5.2",
     "electron": "^44.9.1",
     "electron-builder": "^26.7.0",
+    "esbuild": "^0.28.2",
     "eslint": "^8.57.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "license-checker": "^25.0.1"
+    "license-checker": "^25.0.1",
+    "path-browserify": "^1.0.1"
   },
   "dependencies": {
     "@axonops/cqlai-node": "^0.3.0",

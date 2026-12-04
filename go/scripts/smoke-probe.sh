@@ -26,11 +26,6 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 case "$out" in "$repo"|"$repo"/*) echo "out-dir must be outside the repository" >&2; exit 2;; esac
 
-bin=${PROBE_BIN:-$out/workbench-probe}
-if [ ! -x "$bin" ]; then
-  (cd "$here" && go build -tags 'gtk3 dev probe' -o "$bin" ./cmd/workbench)
-fi
-
 # The renderer is served from a folder of links to the source tree, with the
 # npm packages beside it. The repository's node_modules is used when it is
 # installed; otherwise the packages are installed (scripts off) into <out-dir>.
@@ -46,6 +41,19 @@ if [ -z "$nm" ]; then
     fi
     nm=$out/nm/node_modules
   fi
+fi
+
+# The page bundles are embedded in the binary: build them first when esbuild
+# is installed, so the probe runs the pages as the Go build ships them. Without
+# esbuild the pages keep the node-compat loader.
+bin=${PROBE_BIN:-$out/workbench-probe}
+if [ ! -x "$bin" ]; then
+  if [ -d "$nm/esbuild" ] || [ -n "${BUNDLE_NODE_MODULES:-}" ]; then
+    node "$repo/tools/bundle/build.mjs" --node-modules "${BUNDLE_NODE_MODULES:-$nm}"
+  else
+    echo "esbuild not installed: probing without the page bundles" >&2
+  fi
+  (cd "$here" && go build -tags 'gtk3 dev probe' -o "$bin" ./cmd/workbench)
 fi
 
 run_scenario() {

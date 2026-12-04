@@ -2,3 +2,7 @@
 /bin/
 *.pem
 *.key
+
+# esbuild output embedded by cmd/workbench (make bundle)
+/cmd/workbench/bundles/*
+!/cmd/workbench/bundles/.gitkeep

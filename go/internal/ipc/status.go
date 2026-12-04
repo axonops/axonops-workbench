@@ -92,16 +92,14 @@ func merge(parts ...map[string]string) map[string]string {
 // deferred lists the channels the layer does not handle yet, each with the
 // reason. A channel can leave this table only by being registered.
 var deferred = merge(
-	group("cqlai group: the pty:* payloads and the cqlsh-style output blocks have to be adapted to cqlai.Service; "+
-		"not on the first-paint path",
-		"pty:create", "pty:command", "pty:fetch-next-query", "pty:stop-source-execution",
-		"pty:stop-source-execution:*", "pty:metadata", "pty:cql-desc", "pty:query-tracing", "pty:close",
-		"pty:test-connection", "pty:test-connection:*", "pty:get-info", "pty:set-paging",
-		"pty:connection-status:*", "pty:data:*", "cql:file:execute:data:*",
-		"connection:metadata:*:*", "connection:cql-desc:*:*", "connection:query-tracing:*",
-		"process:can-be-terminated:*", "process:terminate:*"),
-	group("no Go home: cqlai.Service cancels a session, not a test by request ID",
-		"pty:test-connection:terminate"),
+	group("cqlai group, not wired yet: the metadata tree, CQL descriptions, tracing, SOURCE files and the stop "+
+		"of a file run need cqlai calls the page's payloads do not map to yet",
+		"pty:stop-source-execution", "pty:stop-source-execution:*", "pty:metadata", "pty:cql-desc",
+		"pty:query-tracing", "cql:file:execute:data:*",
+		"connection:metadata:*:*", "connection:cql-desc:*:*", "connection:query-tracing:*"),
+	group("no registered name: the channel carries the page's process ID, and a channel is registered by exact "+
+		"name; the Go build's call sites stop a test through pty:test-connection:terminate",
+		"process:terminate:*"),
 	group("ssh tunnel group: the renderer passes key file paths and picks the local port; the service takes "+
 		"a key grant or content and chooses its own port",
 		"ssh-tunnel:create", "ssh-tunnel:create:result:*", "ssh-tunnel:close"),

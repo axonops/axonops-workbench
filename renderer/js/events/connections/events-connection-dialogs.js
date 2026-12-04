@@ -327,6 +327,10 @@
               if (!isAstraDBConnectionType)
                 throw 0
 
+              // The Go/Wails build has no secure connection bundle support yet
+              if (window.__goIPC !== undefined)
+                return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter('testing a connection with a secure connection bundle is not supported in this build yet') + '.', 'failure')
+
               let astraDBConnectionData = {
                   ClientID: $('#astraDBClientID').val(),
                   ClientSecret: $('#astraDBClientSecret').val(),
@@ -514,8 +518,10 @@
             tempConnectionID = getRandom.id(30)
 
             // Attempt to close the created SSH tunnel - if exists -
+            // In the Go/Wails build the main process opens and closes the tunnel of a test itself
             try {
-              IPCRenderer.send('ssh-tunnel:close', tempConnectionID)
+              if (window.__goIPC === undefined)
+                IPCRenderer.send('ssh-tunnel:close', tempConnectionID)
             } catch (e) {}
 
             try {
@@ -621,6 +627,10 @@
               if (ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].every((secret) => secret.trim().length <= 0)))
                 return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter(I18next.replaceData('username [code]$data[/code] has been provided for creating an SSH tunnel without providing neither a password nor private key, please consider to provide one of them and try again', [ssh.username])) + '.', 'failure')
 
+              // The Go/Wails build tests a tunnel with a password; a key file cannot be read by the main process without a grant
+              if (window.__goIPC !== undefined && ssh.username.trim().length != 0 && ssh.privatekey.trim().length != 0)
+                return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter('testing a connection through an SSH private key is not supported in this build yet, please use an SSH password') + '.', 'failure')
+
               // If both username and (password or private key) have been provided then an SSH tunnel should be created
               sshTunnel = ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].some((secret) => secret.trim().length != 0))
 
@@ -716,8 +726,40 @@
                   }
                 } catch (e) {}
 
-                // If there's a need to wait for the encryption of the username and password before starting the connection test
-                if (waitForEncryption) {
+                if (window.__goIPC !== undefined) {
+                  /**
+                   * The Go/Wails build: the main process tests what the dialog shows
+                   * The credentials go as typed and are not kept nor echoed; no file is written
+                   */
+                  let sshInfo = null
+
+                  if (sshTunnel)
+                    sshInfo = {
+                      host: `${$('[info-section="none"][info-key="ssh-host"]').val()}`.trim(),
+                      port: parseInt($('[info-section="none"][info-key="ssh-port"]').val()) || 22,
+                      username: ssh.username,
+                      password: ssh.password
+                    }
+
+                  IPCRenderer.send('pty:test-connection', {
+                    requestID: cqlshrc.name,
+                    processID: testConnectionProcessID,
+                    host: `${hostname}`.trim(),
+                    port: parseInt(port),
+                    username: vault.enabled ? '' : `${username}`,
+                    password: vault.enabled ? '' : `${password}`,
+                    tls: `${cqlshValues.connection.ssl}`.toLowerCase() == 'true',
+                    validate: `${(cqlshValues.ssl || {}).validate}`.toLowerCase() != 'false',
+                    vault: vault.enabled,
+                    ...(sshInfo != null ? {
+                      ssh: sshInfo
+                    } : {}),
+                    ...(getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') != undefined ? {
+                      workspaceID: getActiveWorkspaceID(),
+                      connectionID: getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id')
+                    } : {})
+                  })
+                } else if (waitForEncryption) {
                   // Get the app's RSA public key - for encryption we use the public key -
                   getRSAKey('public', async (key) => {
                     try {
@@ -971,15 +1013,16 @@
                */
               let cqlshrc = {
                   value: addEditConnectionEditor.getValue(),
-                  name: `${getRandom.id(10)}.cwb` // [C]assandra [W]ork[B]ench
+                  // The name is also the ID of the test's reply channel in the Go/Wails build, which takes no file
+                  name: window.__goIPC !== undefined ? getRandom.id(10) : `${getRandom.id(10)}.cwb` // [C]assandra [W]ork[B]ench
                 },
                 /**
                  * Get the OS temp folder path
                  * `OS` module will handle this for all operating systems
                  */
-                tempConfigFile = Path.join(OS.tmpdir(), cqlshrc.name),
+                tempConfigFile = window.__goIPC !== undefined ? null : Path.join(OS.tmpdir(), cqlshrc.name),
                 // Create the temp `*.cwb` file with the `cqlsh.rc` content from the editor
-                saveTemp = await FS.writeFileSync(tempConfigFile, cqlshrc.value)
+                saveTemp = window.__goIPC !== undefined ? undefined : await FS.writeFileSync(tempConfigFile, cqlshrc.value)
 
               try {
                 // If the app has successfully created the temp file then skip this try-catch block
@@ -1106,7 +1149,8 @@
                   setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('pre')])), I18next.capitalizeFirstLetter(I18next.replaceData('all $data-connection scripts of the connection have been successfully executed', [I18next.t('pre')])) + '.', 'success'), 50)
 
                   // If there's no need to create an SSH tunnel then directly call the `afterSSHProcess` function
-                  if (!sshTunnel)
+                  // The Go/Wails build opens the tunnel of a test in the main process, with the test itself
+                  if (!sshTunnel || window.__goIPC !== undefined)
                     return afterSSHProcess(null)
 
                   // Otherwise, call the `checkAndCreateSSHTunnel` function
@@ -1150,7 +1194,8 @@
             } catch (e) {}
 
             // Call the `afterSSHProcess` function if there's no need to create an SSH tunnel
-            if (!sshTunnel)
+            // The Go/Wails build opens the tunnel of a test in the main process, with the test itself
+            if (!sshTunnel || window.__goIPC !== undefined)
               return afterSSHProcess(null)
 
             // Call the `checkAndCreateSSHTunnel` function as there's a need to create an SSH tunnel
@@ -1159,6 +1204,13 @@
 
           // Clicks the process termination button
           $('#terminateConnectionTestProcess').add('#terminateConnectionTestProcessAstraDB').click(() => {
+            // The Go/Wails build stops a test by its process ID; the main process answers on the test's reply channel
+            if (window.__goIPC !== undefined) {
+              IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
+
+              return showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process of the connection to be added/edited in workspace [b]$data[/b] has been terminated with success', [getWorkspaceName(getActiveWorkspaceID())]) + '.'), 'success')
+            }
+
             try {
               if (!isSSHTunnelNeeded)
                 throw 0
@@ -1448,7 +1500,7 @@
 
                   try {
                     // The Go build has no key here; the new element is drawn from the saved ciphertexts
-                    if (!secrets[0] || window.__ipcDiag !== undefined)
+                    if (!secrets[0] || window.__goIPC !== undefined)
                       throw 0
 
                     getRSAKey('public', (key) => {
@@ -2028,7 +2080,7 @@
                 connectionsCallFunction(workspaceID, finalConnection).then((status) => postProcess(status, editingMode ? {
                   ...savedSecrets,
                   ...finalConnection.info.credentials
-                } : (window.__ipcDiag !== undefined ? [true] : [true, ...secrets])))
+                } : (window.__goIPC !== undefined ? [true] : [true, ...secrets])))
               })
 
               // Skip the upcoming code

@@ -1,0 +1,858 @@
+package ipc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
+	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+)
+
+// The Electron app ran a cqlsh-like process per connection in its main
+// process: the renderer sent pty:* messages and read the answers from
+// pty:* pushes. These channels keep those names and are served by the cqlai
+// service. The payloads are the ones of the Go build, which differ from the
+// Electron ones where those carried a file path or a ciphertext:
+//
+//   - pty:test-connection takes what the dialog shows (host, port, the
+//     credentials as typed, an optional SSH hop with a password) and answers
+//     on pty:test-connection:<requestID> in the shape the dialog reads.
+//   - pty:create takes the workspace and the ID of a saved connection. The
+//     host, port, tunnel and credentials are read here from the store and
+//     the keychain; none of them comes from the page.
+//   - pty:command runs one statement. The answer is the cqlai-node output the
+//     terminal block renders.
+//
+// Whatever goes wrong in a call that has a reply channel is an answer on that
+// channel with a fixed text, so a dialog is never left waiting; the texts
+// carry nothing from the driver (hosts, users, paths, statements).
+const (
+	PtyTestConnection = "pty:test-connection"
+	PtyTestTerminate  = "pty:test-connection:terminate"
+	PtyCreate         = "pty:create"
+	PtyCommand        = "pty:command"
+	PtyFetchNext      = "pty:fetch-next-query"
+	PtyClose          = "pty:close"
+	PtyGetInfo        = "pty:get-info"
+	PtySetPaging      = "pty:set-paging"
+)
+
+const (
+	cqlMaxPayload     = 64 << 10
+	cqlMaxCommand     = 300 << 10
+	cqlMaxTests       = 8
+	cqlMaxSessions    = 16
+	cqlMaxPageSize    = 5000
+	cqlConnectTimeout = 2 * time.Minute
+	cqlExecTimeout    = 3 * time.Minute
+	cqlCloseTimeout   = 10 * time.Second
+)
+
+// cqlIDRe is what the page may use as a request, process or connection ID:
+// they become part of a reply channel's name.
+var cqlIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+// The parts of the services the handlers use, so tests can stand in for them.
+type cqlAPI interface {
+	Connect(ctx context.Context, req cqlai.ConnectRequest) (cqlai.ConnectResult, error)
+	Close(ctx context.Context, id string) error
+	Execute(ctx context.Context, id string, req cqlai.ExecuteRequest) (cqlai.ExecuteResult, error)
+	NextPage(ctx context.Context, id, cursor string, timeoutSeconds int) (cqlai.ExecuteResult, error)
+	TestConnection(ctx context.Context, req cqlai.ConnectRequest) (cqlai.TestResult, error)
+}
+
+type tunnelAPI interface {
+	Open(ctx context.Context, req sshtunnel.OpenRequest) (sshtunnel.OpenResult, error)
+	Close(ctx context.Context, id string) error
+}
+
+type secretOpener interface {
+	Decrypt(ctx context.Context, ciphertext string) (string, error)
+}
+
+type cqlPusher interface {
+	Push(window, channel string, payload any) error
+}
+
+func init() { RegisterGroup("cql", cqlGroup) }
+
+func cqlGroup(d *Deps) []Entry {
+	h := &cqlHandlers{
+		host:     d.Host,
+		sessions: map[cqlKey]*cqlSession{},
+		pending:  map[cqlKey]context.CancelFunc{},
+		tests:    map[cqlKey]*cqlTest{},
+	}
+	// A nil service pointer in an interface is not a nil interface: keep the
+	// fields nil when there is no service, so a missing one is a refusal.
+	if d.CQL != nil {
+		h.cql = d.CQL
+	}
+	if d.SSHTunnel != nil {
+		h.tunnels = d.SSHTunnel
+	}
+	if d.Crypto != nil {
+		h.crypto = d.Crypto
+	}
+	if d.Files != nil && d.Keychain != nil && d.Crypto != nil {
+		h.store = &connectionStore{fs: d.Files, ws: newWorkspaceStore(d.Files), kc: d.Keychain, enc: d.Crypto}
+	}
+	return h.entries()
+}
+
+// cqlKey names a session or a test: the window that made it and the page's
+// ID for it. A window cannot reach another window's.
+type cqlKey struct{ window, id string }
+
+type cqlSession struct {
+	id       string // the cqlai session
+	tunnelID string
+	host     string
+	pageSize int
+}
+
+type cqlTest struct {
+	cancel     context.CancelFunc
+	terminated bool // under cqlHandlers.mu
+}
+
+type cqlHandlers struct {
+	host    cqlPusher
+	cql     cqlAPI
+	tunnels tunnelAPI
+	crypto  secretOpener
+	store   connectionSource
+
+	mu       sync.Mutex
+	sessions map[cqlKey]*cqlSession
+	pending  map[cqlKey]context.CancelFunc // sessions being opened
+	tests    map[cqlKey]*cqlTest
+}
+
+func (h *cqlHandlers) entries() []Entry {
+	spec := func(channel string, kind Kind, max int, timeout time.Duration, replies []string, targets ...string) Spec {
+		return Spec{
+			Channel: channel, Kind: kind, Windows: []string{WindowMain}, MaxPayload: max,
+			Timeout: timeout, Replies: replies, Targets: targets,
+		}
+	}
+	const (
+		test    = "cqlai.Service.TestConnection"
+		connect = "cqlai.Service.Connect"
+		exec    = "cqlai.Service.Execute"
+		next    = "cqlai.Service.NextPage"
+		closeS  = "cqlai.Service.Close"
+		open    = "sshtunnel.Service.Open"
+		closeT  = "sshtunnel.Service.Close"
+		decrypt = "crypto.Service.Decrypt"
+		kget    = "keychain.Service.Get"
+		read    = "files.Service.ReadText"
+	)
+	testSpec := spec(PtyTestConnection, KindSend, cqlMaxPayload, cqlConnectTimeout,
+		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, kget, read)
+	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop; no cqlsh.rc path, no TLS files, no Vault"
+	createSpec := spec(PtyCreate, KindSend, 4<<10, cqlConnectTimeout,
+		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
+	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection"
+	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*"}, exec)
+	cmdSpec.Note = "one statement; SOURCE, COPY and the cqlsh shell commands are not run"
+	return []Entry{
+		Handle(testSpec, h.testConnection),
+		Handle(spec(PtyTestTerminate, KindSend, 1<<10, 0, nil, test), h.terminateTest),
+		Handle(createSpec, h.create),
+		Handle(cmdSpec, h.command),
+		Handle(spec(PtyFetchNext, KindSend, 4<<10, cqlExecTimeout, []string{"pty:data:*"}, next), h.fetchNext),
+		Handle(spec(PtyClose, KindSend, 1<<10, 0, nil, closeS, closeT), h.closeSession),
+		Handle(spec(PtyGetInfo, KindInvoke, 1<<10, 0, nil, exec), h.getInfo),
+		Handle(spec(PtySetPaging, KindSend, 1<<10, 0, nil, exec), h.setPaging),
+	}
+}
+
+// ---- failures ----
+
+// failureText is the one text a failure is shown with, and its short code (the
+// Electron app showed "message [code]"). Nothing here comes from the driver.
+func failureText(err error) string {
+	type rule struct {
+		is   error
+		text string
+		code string
+	}
+	rules := []rule{
+		{cqlai.ErrAuth, "authentication failed", "auth"},
+		{cqlai.ErrConnect, "the node could not be reached", "connect"},
+		{cqlai.ErrTLS, "the TLS settings could not be used or verified", "tls"},
+		{cqlai.ErrTunnel, "the SSH tunnel is not available", "tunnel"},
+		{cqlai.ErrTimeout, "the request timed out", "timeout"},
+		{cqlai.ErrInvalidRequest, "the connection settings are not valid", "invalid"},
+		{cqlai.ErrUnsupported, "this option is not supported", "unsupported"},
+		{cqlai.ErrCredentials, "the saved credentials are not available", "credentials"},
+		{cqlai.ErrAmbientConfig, "give a username and password explicitly", "ambient"},
+		{cqlai.ErrGrant, "a certificate file could not be used", "grant"},
+		{cqlai.ErrTooMany, "too many open sessions", "limit"},
+		{cqlai.ErrBusy, "the session is busy", "busy"},
+		{cqlai.ErrNotFound, "no such session", "session"},
+		{cqlai.ErrClosed, "the service is shutting down", "closed"},
+		{cqlai.ErrCanceled, "the request was canceled", "canceled"},
+		{cqlai.ErrResultTooLarge, "the result is too large, use a smaller page", "size"},
+		{sshtunnel.ErrAuth, "SSH authentication failed", "ssh-auth"},
+		{sshtunnel.ErrHostKeyChanged, "the SSH host key changed", "ssh-hostkey"},
+		{sshtunnel.ErrKey, "the SSH private key could not be used", "ssh-key"},
+		{sshtunnel.ErrForward, "the SSH server could not reach the node", "ssh-forward"},
+		{sshtunnel.ErrTimeout, "the SSH connection timed out", "ssh-timeout"},
+		{sshtunnel.ErrInvalidRequest, "the SSH settings are not valid", "ssh-invalid"},
+		{sshtunnel.ErrTooMany, "too many open tunnels", "limit"},
+		{ErrConnectionNotFound, "the saved connection was not found", "not-found"},
+		{errRCTarget, "the saved connection has no usable host", "invalid"},
+	}
+	for _, r := range rules {
+		if errors.Is(err, r.is) {
+			return r.text + " [" + r.code + "]"
+		}
+	}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "the request timed out [timeout]"
+	case errors.Is(err, context.Canceled):
+		return "the request was canceled [canceled]"
+	}
+	if errors.Is(err, sshtunnel.ErrConnect) || errors.Is(err, sshtunnel.ErrHandshake) || errors.Is(err, sshtunnel.ErrListen) {
+		return "the SSH server could not be reached [ssh-connect]"
+	}
+	return "the request failed [failed]"
+}
+
+// ---- test connection ----
+
+type testSSH struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type testPayload struct {
+	RequestID string `json:"requestID"`
+	ProcessID string `json:"processID"`
+	Host      string `json:"host"`
+	Port      int    `json:"port"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	// TLS asks for an encrypted connection; Validate says the certificate
+	// and host name are checked. No certificate files are taken.
+	TLS      bool     `json:"tls"`
+	Validate bool     `json:"validate"`
+	Vault    bool     `json:"vault"`
+	SSH      *testSSH `json:"ssh,omitempty"`
+	// WorkspaceID and ConnectionID name a saved connection whose stored
+	// credentials stand in for a username and password left empty.
+	WorkspaceID  string `json:"workspaceID"`
+	ConnectionID string `json:"connectionID"`
+}
+
+type dataCenterView struct {
+	Datacenter string `json:"datacenter"`
+}
+
+// testReply is what the dialog reads. Terminated is absent unless the test
+// was stopped: the dialog treats any value as a stop.
+type testReply struct {
+	Connected   bool             `json:"connected"`
+	Version     string           `json:"version"`
+	Datacenter  string           `json:"datacenter,omitempty"`
+	Datacenters []dataCenterView `json:"datacenters,omitempty"`
+	Error       string           `json:"error,omitempty"`
+	Terminated  *bool            `json:"terminated,omitempty"`
+	RequestID   string           `json:"requestID"`
+}
+
+func testAnswer(requestID string, r testReply) Result {
+	r.RequestID = requestID
+	return Result{Replies: []Reply{{Channel: "pty:test-connection:" + requestID, Payload: r}}}
+}
+
+func testFailure(requestID string, err error) Result {
+	return testAnswer(requestID, testReply{Version: "-", Error: failureText(err)})
+}
+
+// requestIDOf finds the request ID of a payload that did not decode, so the
+// dialog can still be answered.
+func requestIDOf(raw json.RawMessage) (string, bool) {
+	var p struct {
+		RequestID string `json:"requestID"`
+	}
+	if json.Unmarshal(raw, &p) != nil || !cqlIDRe.MatchString(p.RequestID) {
+		return "", false
+	}
+	return p.RequestID, true
+}
+
+func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMessage) (Result, error) {
+	var p testPayload
+	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.RequestID) || !cqlIDRe.MatchString(p.ProcessID) {
+		if id, ok := requestIDOf(raw); ok {
+			return testFailure(id, cqlai.ErrInvalidRequest), nil
+		}
+		return Result{}, ErrBadPayload
+	}
+	if h.cql == nil {
+		return testFailure(p.RequestID, cqlai.ErrUnsupported), nil
+	}
+	key := cqlKey{c.Window, p.ProcessID}
+	tctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	run := &cqlTest{cancel: cancel}
+	h.mu.Lock()
+	inWindow := 0
+	for k := range h.tests {
+		if k.window == c.Window {
+			inWindow++
+		}
+	}
+	if _, dup := h.tests[key]; dup || inWindow >= cqlMaxTests {
+		h.mu.Unlock()
+		return testFailure(p.RequestID, cqlai.ErrBusy), nil
+	}
+	h.tests[key] = run
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.tests, key)
+		h.mu.Unlock()
+	}()
+
+	// The terminate button appears once the test is under way. A reply only
+	// reaches the page when the call returns, so this goes out as a push.
+	if h.host != nil {
+		_ = h.host.Push(c.Window, "process:can-be-terminated:"+p.ProcessID, true)
+	}
+
+	res, err := h.runTest(tctx, p)
+	h.mu.Lock()
+	stopped := run.terminated
+	h.mu.Unlock()
+	if stopped {
+		t := true
+		return testAnswer(p.RequestID, testReply{Terminated: &t}), nil
+	}
+	if err != nil {
+		return testFailure(p.RequestID, err), nil
+	}
+	dcs := make([]dataCenterView, 0, len(res.Datacenters))
+	for _, dc := range res.Datacenters {
+		dcs = append(dcs, dataCenterView{Datacenter: dc})
+	}
+	return testAnswer(p.RequestID, testReply{Connected: true, Version: res.Version, Datacenter: res.Datacenter, Datacenters: dcs}), nil
+}
+
+func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestResult, error) {
+	if p.Vault {
+		return cqlai.TestResult{}, cqlai.ErrUnsupported
+	}
+	req := cqlai.ConnectRequest{
+		Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
+		SSL: tlsRequest(p.TLS, p.Validate),
+	}
+	if p.Username == "" && p.Password == "" && p.ConnectionID != "" {
+		sc, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
+		if err != nil {
+			return cqlai.TestResult{}, err
+		}
+		if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
+			return cqlai.TestResult{}, err
+		}
+	}
+	if p.SSH != nil {
+		if h.tunnels == nil {
+			return cqlai.TestResult{}, cqlai.ErrTunnel
+		}
+		tun, err := h.tunnels.Open(ctx, sshtunnel.OpenRequest{
+			Host: p.SSH.Host, Port: p.SSH.Port, Username: p.SSH.Username, Password: p.SSH.Password,
+			DstAddr: p.Host, DstPort: p.Port,
+		})
+		if err != nil {
+			return cqlai.TestResult{}, err
+		}
+		defer h.closeTunnel(ctx, tun.ID)
+		req.TunnelID = tun.ID
+	}
+	return h.cql.TestConnection(ctx, req)
+}
+
+func tlsRequest(enabled, validate bool) cqlai.SSLRequest {
+	if !enabled {
+		return cqlai.SSLRequest{}
+	}
+	return cqlai.SSLRequest{Enabled: true, HostVerification: validate, InsecureSkipVerify: !validate}
+}
+
+func (h *cqlHandlers) closeTunnel(ctx context.Context, id string) {
+	if h.tunnels == nil || id == "" {
+		return
+	}
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cqlCloseTimeout)
+	defer cancel()
+	_ = h.tunnels.Close(cctx, id)
+}
+
+func (h *cqlHandlers) terminateTest(_ context.Context, c Call, id string) (Result, error) {
+	if !cqlIDRe.MatchString(id) {
+		return Result{}, ErrBadPayload
+	}
+	h.mu.Lock()
+	run := h.tests[cqlKey{c.Window, id}]
+	if run != nil {
+		run.terminated = true
+	}
+	h.mu.Unlock()
+	if run != nil {
+		run.cancel()
+	}
+	return Result{}, nil
+}
+
+// ---- saved connections ----
+
+func (h *cqlHandlers) lookup(ctx context.Context, workspaceID, connectionID string) (storedConnection, error) {
+	if h.store == nil {
+		return storedConnection{}, cqlai.ErrCredentials
+	}
+	return h.store.stored(ctx, workspaceID, connectionID)
+}
+
+func (h *cqlHandlers) open(ctx context.Context, sc storedConnection, name string) (string, error) {
+	v := sc.Secrets[name]
+	if v == "" {
+		return "", nil
+	}
+	if h.crypto == nil {
+		return "", cqlai.ErrCredentials
+	}
+	out, err := h.crypto.Decrypt(ctx, v)
+	if err != nil {
+		return "", cqlai.ErrCredentials
+	}
+	return out, nil
+}
+
+func (h *cqlHandlers) credentials(ctx context.Context, sc storedConnection) (user, pass string, err error) {
+	if user, err = h.open(ctx, sc, "username"); err != nil {
+		return "", "", err
+	}
+	if pass, err = h.open(ctx, sc, "password"); err != nil {
+		return "", "", err
+	}
+	return user, pass, nil
+}
+
+// ---- sessions ----
+
+type createPayload struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceID"`
+}
+
+type statusReply struct {
+	Connected bool    `json:"connected"`
+	Version   string  `json:"version,omitempty"`
+	Error     string  `json:"error,omitempty"`
+	Data      *string `json:"data"`
+}
+
+func statusAnswer(id string, r statusReply) Result {
+	return Result{Replies: []Reply{{Channel: "pty:connection-status:" + id, Payload: r}}}
+}
+
+func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (Result, error) {
+	var p createPayload
+	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.ID) {
+		var peek struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &peek) == nil && cqlIDRe.MatchString(peek.ID) {
+			return statusAnswer(peek.ID, statusReply{Error: failureText(cqlai.ErrInvalidRequest)}), nil
+		}
+		return Result{}, ErrBadPayload
+	}
+	fail := func(err error) (Result, error) {
+		return statusAnswer(p.ID, statusReply{Error: failureText(err)}), nil
+	}
+	if h.cql == nil {
+		return fail(cqlai.ErrUnsupported)
+	}
+	key := cqlKey{c.Window, p.ID}
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	h.mu.Lock()
+	_, busy := h.pending[key]
+	inWindow := 0
+	for k := range h.pending {
+		if k.window == c.Window {
+			inWindow++
+		}
+	}
+	for k := range h.sessions {
+		if k.window == c.Window {
+			inWindow++
+		}
+	}
+	old := h.sessions[key]
+	if old != nil {
+		inWindow-- // replaced below
+	}
+	if busy || inWindow >= cqlMaxSessions {
+		h.mu.Unlock()
+		return fail(cqlai.ErrTooMany)
+	}
+	delete(h.sessions, key)
+	h.pending[key] = cancel
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.pending, key)
+		h.mu.Unlock()
+	}()
+	if old != nil {
+		h.release(ctx, old)
+	}
+
+	sc, err := h.lookup(cctx, p.WorkspaceID, p.ID)
+	if err != nil {
+		return fail(err)
+	}
+	target, err := parseRC(sc.CQLSHRC)
+	if err != nil {
+		return fail(err)
+	}
+	req := cqlai.ConnectRequest{Host: target.Host, Port: target.Port, SSL: tlsRequest(target.TLS, target.Validate)}
+	if req.Username, req.Password, err = h.credentials(cctx, sc); err != nil {
+		return fail(err)
+	}
+	sess := &cqlSession{host: target.Host, pageSize: 100}
+	if sc.SSH != nil {
+		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target); err != nil {
+			return fail(err)
+		}
+		req.TunnelID = sess.tunnelID
+	}
+	res, err := h.cql.Connect(cctx, req)
+	if err != nil {
+		h.closeTunnel(ctx, sess.tunnelID)
+		return fail(err)
+	}
+	sess.id = res.ID
+
+	h.mu.Lock()
+	// A close that arrived while connecting cancelled cctx.
+	if cctx.Err() != nil {
+		h.mu.Unlock()
+		h.release(ctx, sess)
+		return fail(cqlai.ErrCanceled)
+	}
+	h.sessions[key] = sess
+	h.mu.Unlock()
+	return statusAnswer(p.ID, statusReply{Connected: true, Version: res.Version}), nil
+}
+
+func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget) (string, error) {
+	if h.tunnels == nil {
+		return "", cqlai.ErrTunnel
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(sc.SSH.Port))
+	if sc.SSH.Port == "" {
+		port, err = 22, nil
+	}
+	if err != nil {
+		return "", sshtunnel.ErrInvalidRequest
+	}
+	req := sshtunnel.OpenRequest{Host: sc.SSH.Host, Port: port, DstAddr: t.Host, DstPort: t.Port}
+	if sc.SSH.DstAddr != "" {
+		req.DstAddr = sc.SSH.DstAddr
+	}
+	if n, err := strconv.Atoi(sc.SSH.DstPort); err == nil && n > 0 {
+		req.DstPort = n
+	}
+	for _, f := range []struct {
+		name string
+		to   *string
+	}{
+		{"sshUsername", &req.Username}, {"sshPassword", &req.Password},
+		{"sshPassphrase", &req.Passphrase}, {"sshPrivatekey", &req.PrivateKey},
+	} {
+		if *f.to, err = h.open(ctx, sc, f.name); err != nil {
+			return "", err
+		}
+	}
+	// A key kept as a path cannot be read here: only key content, or a
+	// grant from a dialog, is taken.
+	if req.PrivateKey != "" && !strings.Contains(req.PrivateKey, "-----BEGIN ") {
+		req.PrivateKey = ""
+		if req.Password == "" {
+			return "", sshtunnel.ErrKey
+		}
+	}
+	tun, err := h.tunnels.Open(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	return tun.ID, nil
+}
+
+// release closes a session and its tunnel.
+func (h *cqlHandlers) release(ctx context.Context, s *cqlSession) {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cqlCloseTimeout)
+	defer cancel()
+	if s.id != "" && h.cql != nil {
+		_ = h.cql.Close(cctx, s.id)
+	}
+	h.closeTunnel(cctx, s.tunnelID)
+}
+
+func (h *cqlHandlers) closeSession(ctx context.Context, c Call, id string) (Result, error) {
+	if !cqlIDRe.MatchString(id) {
+		return Result{}, ErrBadPayload
+	}
+	key := cqlKey{c.Window, id}
+	h.mu.Lock()
+	s := h.sessions[key]
+	delete(h.sessions, key)
+	cancel := h.pending[key]
+	h.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if s != nil {
+		h.release(ctx, s)
+	}
+	return Result{}, nil
+}
+
+func (h *cqlHandlers) session(c Call, id string) (*cqlSession, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s, ok := h.sessions[cqlKey{c.Window, id}]
+	if !ok {
+		return nil, false
+	}
+	cp := *s
+	return &cp, true
+}
+
+type pagingPayload struct {
+	ID    string `json:"id"`
+	Value int    `json:"value"`
+}
+
+func (h *cqlHandlers) setPaging(_ context.Context, c Call, p pagingPayload) (Result, error) {
+	if !cqlIDRe.MatchString(p.ID) || p.Value < 1 || p.Value > cqlMaxPageSize {
+		return Result{}, ErrBadPayload
+	}
+	h.mu.Lock()
+	if s := h.sessions[cqlKey{c.Window, p.ID}]; s != nil {
+		s.pageSize = p.Value
+	}
+	h.mu.Unlock()
+	return Result{}, nil
+}
+
+// infoQuery reads what the terminal shows when a session starts.
+const infoQuery = "SELECT cluster_name, data_center, rack FROM system.local"
+
+func (h *cqlHandlers) getInfo(ctx context.Context, c Call, id string) (Result, error) {
+	if !cqlIDRe.MatchString(id) {
+		return Result{}, ErrBadPayload
+	}
+	gone := Result{Value: map[string]any{"success": false}}
+	s, ok := h.session(c, id)
+	if !ok || h.cql == nil {
+		return gone, nil
+	}
+	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{Statement: infoQuery, PageSize: 1})
+	if err != nil || res.Error != nil {
+		return gone, nil
+	}
+	data := map[string]any{"host": s.host, "clusterName": "", "datacenter": "", "rack": "", "username": ""}
+	if len(res.Rows) > 0 {
+		for i, col := range res.Columns {
+			key := map[string]string{"cluster_name": "clusterName", "data_center": "datacenter", "rack": "rack"}[col.Name]
+			if str, ok := res.Rows[0][i].(string); ok && key != "" {
+				data[key] = str
+			}
+		}
+	}
+	return Result{Value: map[string]any{"success": true, "data": data}}, nil
+}
+
+// ---- statements ----
+
+type commandPayload struct {
+	ID       string `json:"id"`
+	Cmd      string `json:"cmd"`
+	BlockID  string `json:"blockID"`
+	IsSource bool   `json:"isSourceCommand"`
+	// StopOnError belongs to SOURCE, which is not run; it is accepted so the
+	// page's payload decodes.
+	StopOnError bool `json:"stopOnError"`
+}
+
+type fetchPayload struct {
+	ID          string `json:"id"`
+	QueryID     string `json:"queryID"`
+	SubOutputID string `json:"subOutputID"`
+	BlockID     string `json:"blockID"`
+}
+
+func dataAnswer(id string, d dataReply) Result {
+	return Result{Replies: []Reply{{Channel: "pty:data:" + id, Payload: d}}}
+}
+
+func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Result, error) {
+	if !cqlIDRe.MatchString(p.ID) || !validBlockID(p.BlockID) || !utf8.ValidString(p.Cmd) {
+		return Result{}, ErrBadPayload
+	}
+	stmt := strings.TrimSpace(p.Cmd)
+	if lower := strings.ToLower(strings.TrimRight(stmt, "; ")); lower == "quit" || lower == "exit" {
+		return Result{}, nil // the page closes the session itself
+	}
+	reply := func(o cqlOutput) (Result, error) {
+		return dataAnswer(p.ID, dataReply{Output: o, BlockID: p.BlockID}), nil
+	}
+	s, ok := h.session(c, p.ID)
+	if !ok || h.cql == nil {
+		return reply(failedOutput(stmt, cqlai.ErrNotFound))
+	}
+	if p.IsSource || stmt == "" {
+		return reply(failedOutput(stmt, cqlai.ErrInvalidRequest))
+	}
+	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{Statement: stmt, PageSize: s.pageSize})
+	if err != nil {
+		return reply(failedOutput(stmt, err))
+	}
+	return reply(resultOutput(stmt, res))
+}
+
+func (h *cqlHandlers) fetchNext(ctx context.Context, c Call, p fetchPayload) (Result, error) {
+	if !cqlIDRe.MatchString(p.ID) || !validBlockID(p.BlockID) || !validBlockID(p.SubOutputID) || len(p.QueryID) > 128 || p.QueryID == "" {
+		return Result{}, ErrBadPayload
+	}
+	reply := func(o cqlOutput) (Result, error) {
+		return dataAnswer(p.ID, dataReply{Output: o, BlockID: p.BlockID, SubOutputID: p.SubOutputID, FromNextPage: true}), nil
+	}
+	s, ok := h.session(c, p.ID)
+	if !ok || h.cql == nil {
+		return reply(failedOutput("select", cqlai.ErrNotFound))
+	}
+	res, err := h.cql.NextPage(ctx, s.id, p.QueryID, 0)
+	if err != nil {
+		return reply(failedOutput("select", err))
+	}
+	return reply(resultOutput("select", res))
+}
+
+// validBlockID accepts what the page makes block IDs of; empty is allowed.
+func validBlockID(s string) bool {
+	return s == "" || len(s) <= 64 && cqlIDRe.MatchString(s)
+}
+
+// ---- output in the shape of the terminal blocks ----
+
+type dataReply struct {
+	Output       cqlOutput `json:"output"`
+	BlockID      string    `json:"blockID"`
+	SubOutputID  string    `json:"subOutputID,omitempty"`
+	FromNextPage bool      `json:"fromNextPage,omitempty"`
+}
+
+type cqlOutput struct {
+	Success      bool        `json:"success"`
+	Identifier   string      `json:"identifier,omitempty"`
+	SecondToken  string      `json:"secondToken,omitempty"`
+	ThirdToken   string      `json:"thirdToken,omitempty"`
+	Error        string      `json:"error,omitempty"`
+	Code         int         `json:"code,omitempty"`
+	AllCompleted bool        `json:"allCompleted"`
+	Data         *cqlOutData `json:"data,omitempty"`
+}
+
+type cqlOutData struct {
+	Rows    []orderedRow `json:"rows"`
+	HasMore *bool        `json:"hasMore,omitempty"`
+	QueryID string       `json:"queryId,omitempty"`
+	Message string       `json:"message,omitempty"`
+}
+
+// orderedRow is a row as an object whose keys follow the column order, which
+// is the order the table shows them in.
+type orderedRow struct {
+	cols []cqlai.Column
+	vals []any
+}
+
+func (r orderedRow) MarshalJSON() ([]byte, error) {
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, c := range r.cols {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(c.Name)
+		v, err := json.Marshal(r.vals[i])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(v)
+	}
+	b.WriteByte('}')
+	return []byte(b.String()), nil
+}
+
+func tokens(stmt string) (first, second, third string) {
+	f := strings.Fields(strings.TrimRight(strings.TrimSpace(stmt), ";"))
+	get := func(i int) string {
+		if i < len(f) && len(f[i]) <= 32 {
+			return f[i]
+		}
+		return ""
+	}
+	return strings.ToUpper(get(0)), get(1), get(2)
+}
+
+func failedOutput(stmt string, err error) cqlOutput {
+	id, second, third := tokens(stmt)
+	return cqlOutput{Identifier: id, SecondToken: second, ThirdToken: third, Error: failureText(err), AllCompleted: true}
+}
+
+func resultOutput(stmt string, res cqlai.ExecuteResult) cqlOutput {
+	id, second, third := tokens(stmt)
+	out := cqlOutput{Identifier: id, SecondToken: second, ThirdToken: third}
+	if res.Error != nil {
+		out.Error, out.Code, out.AllCompleted = res.Error.Message, res.Error.Code, true
+		return out
+	}
+	out.Success = true
+	data := &cqlOutData{Rows: make([]orderedRow, 0, len(res.Rows))}
+	for _, row := range res.Rows {
+		if len(row) == len(res.Columns) {
+			data.Rows = append(data.Rows, orderedRow{cols: res.Columns, vals: row})
+		}
+	}
+	if id == "SELECT" {
+		more := res.Cursor != ""
+		data.HasMore, data.QueryID = &more, res.Cursor
+		out.AllCompleted = !more
+	} else {
+		out.AllCompleted = true
+	}
+	out.Data = data
+	return out
+}

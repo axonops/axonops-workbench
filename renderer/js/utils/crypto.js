@@ -227,7 +227,7 @@ let printMessageInBasicTerminal = (terminal, type, message, hideIcon = false) =>
  * and `encryptText(key, text)` where a secret is saved. The Electron build is
  * unchanged.
  */
-let getSecretsKey = (callback) => window.__ipcDiag !== undefined ? callback('main-process') : getRSAKey('public', callback)
+let getSecretsKey = (callback) => window.__goIPC !== undefined ? callback('main-process') : getRSAKey('public', callback)
 
 let sealSecret = (key, text) => key == 'main-process' ? text : encryptText(key, text)
 

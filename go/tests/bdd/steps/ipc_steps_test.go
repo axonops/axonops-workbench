@@ -48,6 +48,7 @@ type ipcState struct {
 	probs []string
 
 	fileMgr      *files.Manager // workspaces scenarios
+	cqlOn        bool           // serve the cql channels over the scenario's fake cluster
 	conn         *connWorld     // connections scenarios
 	manifestSeed string
 }

@@ -77,6 +77,9 @@ type world struct {
 	// cqlai
 	cq cqlState
 
+	// pty channels
+	cqx cqlChannelState
+
 	// logging
 	clock      time.Time
 	loc        *time.Location

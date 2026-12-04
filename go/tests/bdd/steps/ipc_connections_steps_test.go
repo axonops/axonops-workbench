@@ -50,12 +50,16 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	if err != nil {
 		return err
 	}
-	reg, err := ipc.NewRegistry(&ipc.Deps{
+	deps := &ipc.Deps{
 		Host:     quietHost{},
 		Files:    files.NewService(mgr),
 		Crypto:   crypto.NewService(c.mgr),
 		Keychain: keychain.NewService(c.secrets),
-	})
+	}
+	if w.ip.cqlOn {
+		deps.CQL = w.cqService()
+	}
+	reg, err := ipc.NewRegistry(deps)
 	if err != nil {
 		return err
 	}

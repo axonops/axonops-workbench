@@ -18,9 +18,9 @@
  * In the Go/Wails build the page has no Node `fs`; the workspaces are read and
  * written by the main process through the `workspaces:*` channels, and a
  * workspace is named by its ID, never by a path. The Electron build keeps
- * using the file system directly. The shim defines `window.__ipcDiag`.
+ * using the file system directly. The shim defines `window.__goIPC`.
  */
-const viaIPC = () => typeof window != 'undefined' && window.__ipcDiag !== undefined,
+const viaIPC = () => typeof window != 'undefined' && window.__goIPC !== undefined,
   // Workspaces as last listed; `getWorkspacesNoAsync` answers from it
   workspacesCache = {
     list: []

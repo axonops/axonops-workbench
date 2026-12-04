@@ -312,7 +312,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
         try {
           // A connection the main process listed was readable a moment ago; the watcher below keeps checking
-          inAccessible = window.__ipcDiag !== undefined ? false : !pathIsAccessible(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder')))
+          inAccessible = window.__goIPC !== undefined ? false : !pathIsAccessible(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder')))
         } catch (e) {}
 
         // Connection UI element structure
@@ -9002,11 +9002,19 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 } catch (e) {}
 
                 // Send a request to create a pty instance and connect with the connection
-                IPCRenderer.send('pty:create', {
-                  ...creationData,
-                  terminalID: info.terminalID,
-                  workspaceID: getActiveWorkspaceID()
-                })
+                if (window.__goIPC !== undefined) {
+                  // The Go/Wails build: the main process reads the saved connection and its credentials itself
+                  IPCRenderer.send('pty:create', {
+                    id: connectionID,
+                    workspaceID: getActiveWorkspaceID()
+                  })
+                } else {
+                  IPCRenderer.send('pty:create', {
+                    ...creationData,
+                    terminalID: info.terminalID,
+                    workspaceID: getActiveWorkspaceID()
+                  })
+                }
 
                 try {
                   IPCRenderer.removeAllListeners(`pty:connection-status:${connectionID}`)

@@ -33,7 +33,7 @@ const Extract = require('extract-string'),
  * its folder name, never by a path, and the credentials are encrypted there.
  * The Electron build keeps using the file system and the keychain directly.
  */
-const viaIPC = () => typeof window != 'undefined' && window.__ipcDiag !== undefined
+const viaIPC = () => typeof window != 'undefined' && window.__goIPC !== undefined
 
 // The payload of a save or an update, with only what the main process takes
 let connectionPayload = (connection) => {

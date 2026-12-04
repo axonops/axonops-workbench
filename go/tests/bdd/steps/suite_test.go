@@ -26,6 +26,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPC(sc, w)
 	registerIPCWorkspaces(sc, w)
 	registerIPCConnections(sc, w)
+	registerIPCCQL(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

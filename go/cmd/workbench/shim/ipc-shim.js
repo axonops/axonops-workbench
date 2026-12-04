@@ -27,6 +27,8 @@
     cspViolations: []
   }
   if (PROBE) window.__ipcDiag = diag
+  // Always present in the Go build; the renderer keys its IPC code paths on it.
+  window.__goIPC = true
 
   window.addEventListener('error', function (e) {
     diag.pageErrors.push((e.message || 'error') + (e.filename ? ' @' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno : ''))

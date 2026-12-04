@@ -68,6 +68,9 @@ type world struct {
 	// transform
 	tf transformState
 
+	// ipc
+	ip ipcState
+
 	// credits
 	cd creditsState
 

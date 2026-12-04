@@ -1,1 +1,4 @@
 /workbench
+/bin/
+*.pem
+*.key

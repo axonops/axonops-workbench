@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/axonops/axonops-workbench/go/internal/ipc"
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/go/internal/services/credits"
@@ -38,6 +40,9 @@ func main() {
 }
 
 func run() error {
+	if assetsRoot() == "" {
+		return errors.New("this build has no embedded renderer yet: build with -tags dev and set " + devRootEnv)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -62,7 +67,7 @@ func run() error {
 
 	// The OS keychain store reads any service, the RSA key pair included, so
 	// it only backs the crypto Manager and the keychain facade.
-	keys := keychain.NewStore()
+	keys := newKeyStore()
 	cryptoMgr := crypto.NewManager(keys, logMgr)
 
 	// A private temp folder (0700) for the files service, replacing files the
@@ -138,8 +143,21 @@ func run() error {
 	// shutdown hook reads it then.
 	var dockerMgr *docker.Manager
 
-	// Only the narrow facades are bound to the webview. The Stores and
-	// Managers (paths, merge, keys, any keychain service) stay in Go.
+	// The facades below are not bound to the webview: only the ipc service
+	// is (see services.go), and it reaches them through its channel registry.
+	// The Stores and Managers (paths, merge, keys) stay in Go.
+	assetHandler := newAssetHandler(assetsRoot(), shimFS, serviceName())
+	cfgSvc := config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
+		return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
+	}))
+	logSvc := logging.NewService(logMgr)
+	cryptoSvc := crypto.NewService(cryptoMgr)
+	keychainSvc := keychain.NewService(keys)
+	sshSvc := sshtunnel.NewService(sshMgr)
+	creditsSvc := credits.NewService(creditsMgr)
+	cqlSvc := cqlai.NewService(cqlMgr)
+	transformSvc := transform.NewService(transformMgr)
+
 	app := application.New(application.Options{
 		Name: "AxonOps Workbench",
 		// One instance per user. A second launch exits inside New, before
@@ -158,25 +176,17 @@ func run() error {
 			}
 			_ = creditsMgr.Close()
 		},
-		Services: []application.Service{
-			// A folder the webview can write to (a files root) cannot be added
-			// to the folders searched for docker or podman.
-			application.NewService(config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
-				return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
-			}))),
-			application.NewService(logging.NewService(logMgr)),
-			application.NewService(crypto.NewService(cryptoMgr)),
-			application.NewService(keychain.NewService(keys)),
-			application.NewService(sshtunnel.NewService(sshMgr)),
-			application.NewService(credits.NewService(creditsMgr)),
-			application.NewService(cqlai.NewService(cqlMgr)),
-			application.NewService(transform.NewService(transformMgr)),
-		},
+		Assets: application.AssetOptions{Handler: assetHandler},
 	})
-	// The dialogs need the app, which needs the services, so the files
-	// service is registered once the app exists.
+	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
+		return err
+	}
+	watchForgedPushes(app, func(sender string) {
+		_ = logMgr.AddLog(context.Background(), "error", "A page emitted the ipc:push event; it was ignored. Window: "+sanitizeLog(sender))
+	})
+	// The dialogs need the app.
 	fileMgr.SetDialogs(wailsDialogs{app: app})
-	app.RegisterService(application.NewService(files.NewService(fileMgr)))
+	filesSvc := files.NewService(fileMgr)
 
 	// Local clusters: the docker or podman CLI is run with arguments only,
 	// the project folders live in the localclusters root of the files
@@ -190,6 +200,44 @@ func run() error {
 		docker.WithLogger(logMgr),
 	)
 	defer dockerMgr.Shutdown()
-	app.RegisterService(application.NewService(docker.NewService(dockerMgr)))
-	return app.Run()
+	dockerSvc := docker.NewService(dockerMgr)
+
+	// The IPCRenderer compatibility layer: the one bound service, in front of
+	// the services above and made last because it needs all of them.
+	host := &wailsHost{app: app}
+	reg, err := ipc.NewRegistry(&ipc.Deps{
+		Host:      host,
+		AppFormat: ipc.AppFormat{DevMode: !packaged, LinuxSnap: firstEnv("SNAP", "SNAP_REVISION"), LinuxFlatpak: os.Getenv("FLATPAK_ID")},
+		Config:    cfgSvc,
+		Logging:   logSvc,
+		Crypto:    cryptoSvc,
+		Keychain:  keychainSvc,
+		Files:     filesSvc,
+		SSHTunnel: sshSvc,
+		Credits:   creditsSvc,
+		CQL:       cqlSvc,
+		Docker:    dockerSvc,
+		Transform: transformSvc,
+	})
+	if err != nil {
+		return err
+	}
+	ipcSvc := ipc.NewService(reg, ipc.WithWindowResolver(callingWindow))
+	bindServices(app, ipcSvc)
+	newWindows(app)
+	installProbe(app)
+	if err := app.Run(); err != nil {
+		return err
+	}
+	return probeResult()
+}
+
+// firstEnv returns the first of the named environment variables that is set.
+func firstEnv(names ...string) string {
+	for _, n := range names {
+		if v := os.Getenv(n); v != "" {
+			return v
+		}
+	}
+	return ""
 }

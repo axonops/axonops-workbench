@@ -1,16 +1,13 @@
-let encryptTextBG = (text, keychainOSName = null) => getRSAKey('public', (key) => IPCRenderer.send(`background:text:encrypt`, {
-  key,
+let encryptTextBG = (text, keychainOSName = null) => IPCRenderer.send(`background:text:encrypt`, {
   text,
   keychainOSName
-}))
+})
 
-let decryptTextBG = (text, callback, keychainOSName = null) => getRSAKey('private', (key) => {
+let decryptTextBG = (text, callback, keychainOSName = null) => {
   let requestID = `_${getRandom.id()}`
 
   IPCRenderer.send(`background:text:decrypt`, {
     requestID,
-    key,
-    text,
     keychainOSName
   })
 
@@ -21,7 +18,7 @@ let decryptTextBG = (text, callback, keychainOSName = null) => getRSAKey('privat
       IPCRenderer.removeAllListeners(`background:text:decrypt:result:${requestID}`)
     } catch (e) {}
   })
-})
+}
 
 /**
  * Find a suitable suggestion from a group of given suggestions

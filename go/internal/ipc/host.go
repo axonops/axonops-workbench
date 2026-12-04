@@ -1,0 +1,80 @@
+package ipc
+
+import (
+	"context"
+
+	"github.com/axonops/axonops-workbench/go/internal/services/config"
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
+	"github.com/axonops/axonops-workbench/go/internal/services/credits"
+	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/docker"
+	"github.com/axonops/axonops-workbench/go/internal/services/files"
+	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
+	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/transform"
+)
+
+// Window names used by the application shell.
+const (
+	WindowMain  = "main"
+	WindowIntro = "intro"
+)
+
+// Host is what the application shell gives the channel handlers: delivery of
+// messages to a window and control of the windows. cmd/workbench implements
+// it with Wails; tests use a fake.
+type Host interface {
+	// Push delivers a message from Go to the listeners of one window.
+	Push(window, channel string, payload any) error
+	// Show makes a window visible.
+	Show(window string)
+	// Maximise maximises a window.
+	Maximise(window string)
+	// Close destroys a window.
+	Close(window string)
+	// ToggleFullscreen switches a window in or out of full screen.
+	ToggleFullscreen(window string)
+	// IsFocused reports whether a window has the focus.
+	IsFocused(window string) bool
+	// Quit ends the application.
+	Quit()
+	// IsDarkMode reports whether the operating system theme is dark.
+	IsDarkMode() bool
+}
+
+// AppFormat says how the app was packaged, for the update check.
+type AppFormat struct {
+	DevMode      bool
+	LinuxSnap    string
+	LinuxFlatpak string
+}
+
+// Deps is everything the channel groups may use. The services are the
+// facades, not the Managers behind them, so a group cannot reach a path, a key
+// or a store the services keep to themselves. They are not bound to the
+// webview: the ipc Service is the only bound service, and a channel's Spec is
+// the only way a page reaches one of these. Every service is here from the start so that adding a group
+// needs no change to the code that builds Deps.
+type Deps struct {
+	Host Host
+	// ExtraResourcesPath is what the renderer is told the extra-resources
+	// path is. Empty is sent as null, as a development run of the Electron
+	// app did.
+	ExtraResourcesPath string
+	AppFormat          AppFormat
+
+	Config    *config.Service
+	Logging   *logging.Service
+	Crypto    *crypto.Service
+	Keychain  *keychain.Service
+	Files     *files.Service
+	SSHTunnel *sshtunnel.Service
+	Credits   *credits.Service
+	CQL       *cqlai.Service
+	Docker    *docker.Service
+	Transform *transform.Service
+}
+
+// WindowResolver names the window a bound call came from.
+type WindowResolver func(ctx context.Context) string

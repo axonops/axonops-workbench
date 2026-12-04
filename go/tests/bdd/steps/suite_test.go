@@ -23,6 +23,8 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerCQL(sc, w)
 	registerDocker(sc, w)
 	registerTransform(sc, w)
+	registerIPC(sc, w)
+	registerIPCWorkspaces(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

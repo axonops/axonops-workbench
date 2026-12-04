@@ -73,6 +73,7 @@ type world struct {
 	cu  customState
 	sf  stagedState
 	win windowWorld
+	lbl *labelRecorder
 
 	// credits
 	cd creditsState

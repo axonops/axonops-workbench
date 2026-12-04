@@ -107,6 +107,7 @@ type sshState struct {
 	pending  *pendingTunnel
 
 	decoded   sshtunnel.OpenRequest
+	renamed   bool
 	decodeErr error
 }
 

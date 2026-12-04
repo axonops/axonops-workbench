@@ -46,12 +46,16 @@ var (
 	ErrListen = errors.New("sshtunnel: cannot listen locally")
 	// ErrClosed means the Manager is shut down.
 	ErrClosed = errors.New("sshtunnel: closed")
+	// ErrTerminated means the creation was ended on its owner's request (see
+	// Manager.Terminate) before the tunnel was ready, or the request was made
+	// after its owner had asked for it to be ended.
+	ErrTerminated = errors.New("sshtunnel: terminated")
 )
 
 var sentinels = []error{
 	ErrInvalidRequest, ErrTooMany, ErrNotFound, ErrConnect, ErrHandshake, ErrAuth,
 	ErrHostKeyChanged, ErrHostKeyStore, ErrKey, ErrGrant, ErrForward, ErrTimeout,
-	ErrListen, ErrClosed,
+	ErrListen, ErrClosed, ErrTerminated,
 }
 
 // public keeps only this package's sentinels and context errors, so no

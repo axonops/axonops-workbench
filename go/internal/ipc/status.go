@@ -92,19 +92,13 @@ func merge(parts ...map[string]string) map[string]string {
 // deferred lists the channels the layer does not handle yet, each with the
 // reason. A channel can leave this table only by being registered.
 var deferred = merge(
-	group("cqlai group, not wired yet: tracing, SOURCE files and the stop of a file run need cqlai calls "+
-		"the page's payloads do not map to yet",
-		"pty:stop-source-execution", "pty:stop-source-execution:*",
-		"pty:query-tracing", "cql:file:execute:data:*", "connection:query-tracing:*"),
 	group("no registered name: the channel carries the page's process ID, and a channel is registered by exact "+
 		"name; the Go build's call sites stop a test through pty:test-connection:terminate",
 		"process:terminate:*"),
 	group("ssh tunnel group: the renderer passes key file paths and picks the local port; the service takes "+
 		"a key grant or content and chooses its own port. The Go build opens a connection's tunnel inside "+
 		"pty:test-connection and pty:create, so the renderer does not ask for one",
-		"ssh-tunnel:create", "ssh-tunnel:create:result:*"),
-	group("no Go home: sshtunnel.Service has no update, no terminate of a creation in flight and no close queue",
-		"ssh-tunnel:update", "ssh-tunnel:terminate", "ssh-tunnel:close:queue"),
+		"ssh-tunnel:create"),
 	group("by design: no public key or key material is handed to the renderer; the call sites that fetch a key "+
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
@@ -125,6 +119,9 @@ var orphans = merge(
 	group("listened on, never sent by the main process", "connection:check-connection:*:*", "process:terminate:*:result"),
 	group("bash terminal: the code that creates the session is commented out",
 		"pty:*-bash-*:command:bash-session", "pty:*-bash-*:data:bash-session", "pty:create:bash-session"),
+	group("only the main process sends it, to its hidden window, as part of ssh-tunnel:terminate; no page sends it. "+
+		"The Go build does the same inside ssh-tunnel:terminate (the manager remembers an ID whose creation has not started)",
+		"ssh-tunnel:close:queue"),
 	group("commented out in the renderer", "pty:cqlsh:initialize", "pty:cqlsh:initialize:finished"),
 	group("dead pair in the background window: neither side has a counterpart",
 		"cql:file:execute", "cql:file:execute:data"),

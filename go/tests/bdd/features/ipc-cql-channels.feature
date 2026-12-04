@@ -145,7 +145,7 @@ Feature: Testing and opening connections through the pty channels
     When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"   ","blockID":"blk1"}
     Then the reply on "pty:data:connection-aaaa111111" has "output.error" equal to "the connection settings are not valid [invalid]"
     When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"/tmp/x.cql","blockID":"blk1","isSourceCommand":true}
-    Then the reply on "pty:data:connection-aaaa111111" has "output.success" equal to false
+    Then the reply on "cql:file:execute:data:connection-aaaa111111" has "output.success" equal to false
     When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"quit"}
     Then the call has no replies
 

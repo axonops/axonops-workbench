@@ -21,6 +21,7 @@ var hostTargets = map[string]bool{
 	"protection": true, // screenshot and recording protection of a window
 	"badge":      true, // the number on the app's icon
 	"box":        true, // a native message box
+	"tunnels":    true, // the Go-only label API of the SSH tunnel manager
 	"opener":     true, // the operating system's handler for a link or a preview file
 }
 

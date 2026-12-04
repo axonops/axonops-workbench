@@ -163,11 +163,19 @@ type Manager struct {
 	mu      sync.Mutex
 	closed  bool
 	entries map[string]*entry
+	// labels maps an owner's label to the ID of the entry that carries it, and
+	// queued holds labels whose creation was terminated before it began (see
+	// labels.go). Both are guarded by mu.
+	labels map[string]string
+	queued map[string]time.Time
+	now    func() time.Time
 }
 
 type entry struct {
-	cancel context.CancelFunc // set while connecting
-	t      *tunnel            // set once open
+	cancel     context.CancelFunc // set while connecting
+	t          *tunnel            // set once open
+	label      string             // the owner's name for it, or ""
+	terminated bool               // ended by Terminate; under Manager.mu
 }
 
 // NewManager returns a Manager. A nil hosts store keeps trusted keys in
@@ -176,7 +184,7 @@ func NewManager(hosts HostKeyStore, opts ...Option) *Manager {
 	if hosts == nil {
 		hosts = NewMemoryHostKeys()
 	}
-	m := &Manager{limits: DefaultLimits, hosts: hosts, entries: make(map[string]*entry)}
+	m := &Manager{limits: DefaultLimits, hosts: hosts, entries: make(map[string]*entry), labels: map[string]string{}, queued: map[string]time.Time{}, now: time.Now}
 	for _, o := range opts {
 		o(m)
 	}
@@ -306,20 +314,46 @@ func (m *Manager) reserve(e *entry) (string, error) {
 	if len(m.entries) >= m.limits.MaxTunnels {
 		return "", ErrTooMany
 	}
+	if e.label != "" {
+		if m.takeQueued(e.label) {
+			return "", ErrTerminated
+		}
+		if _, taken := m.labels[e.label]; taken {
+			return "", ErrInvalidRequest
+		}
+		m.labels[e.label] = id
+	}
 	m.entries[id] = e
 	return id, nil
 }
 
 func (m *Manager) release(id string) {
 	m.mu.Lock()
-	delete(m.entries, id)
+	m.drop(id)
 	m.mu.Unlock()
+}
+
+// drop removes an entry and its label. The caller holds mu.
+func (m *Manager) drop(id string) *entry {
+	e, ok := m.entries[id]
+	if !ok {
+		return nil
+	}
+	delete(m.entries, id)
+	if e.label != "" && m.labels[e.label] == id {
+		delete(m.labels, e.label)
+	}
+	return e
 }
 
 // Open connects to the SSH server, checks the destination and starts
 // forwarding. It blocks until the tunnel is ready, fails or ctx ends;
 // cancelling ctx (or CloseAll) aborts a tunnel that is still connecting.
 func (m *Manager) Open(ctx context.Context, req OpenRequest) (OpenResult, error) {
+	return m.open(ctx, "", req)
+}
+
+func (m *Manager) open(ctx context.Context, label string, req OpenRequest) (OpenResult, error) {
 	if err := ctx.Err(); err != nil {
 		return OpenResult{}, err
 	}
@@ -329,7 +363,7 @@ func (m *Manager) Open(ctx context.Context, req OpenRequest) (OpenResult, error)
 	}
 	octx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	e := &entry{cancel: cancel}
+	e := &entry{cancel: cancel, label: label}
 	id, err := m.reserve(e)
 	if err != nil {
 		return OpenResult{}, err
@@ -339,7 +373,7 @@ func (m *Manager) Open(ctx context.Context, req OpenRequest) (OpenResult, error)
 	if err != nil {
 		m.release(id)
 		if ctx.Err() == nil && octx.Err() != nil {
-			err = ErrClosed // CloseAll or shutdown aborted it
+			err = m.abortReason(e) // CloseAll, shutdown or Terminate aborted it
 		}
 		m.logf(ctx, "SSH tunnel could not be opened: "+reason(err))
 		return OpenResult{}, err
@@ -360,7 +394,7 @@ func (m *Manager) Open(ctx context.Context, req OpenRequest) (OpenResult, error)
 		if ctx.Err() != nil {
 			return OpenResult{}, ctx.Err()
 		}
-		return OpenResult{}, ErrClosed
+		return OpenResult{}, m.abortReason(e)
 	}
 	m.logf(ctx, "An SSH tunnel is open")
 	return OpenResult{ID: id, LocalPort: t.port}, nil
@@ -400,12 +434,9 @@ func (m *Manager) Status(ctx context.Context, id string) (Status, error) {
 // goroutines and frees its slot.
 func (m *Manager) Close(ctx context.Context, id string) error {
 	m.mu.Lock()
-	e, ok := m.entries[id]
-	if ok {
-		delete(m.entries, id)
-	}
+	e := m.drop(id)
 	m.mu.Unlock()
-	if !ok {
+	if e == nil {
 		return ErrNotFound
 	}
 	m.stop(e)
@@ -430,7 +461,7 @@ func (m *Manager) CloseAll(ctx context.Context) error {
 	all := make([]*entry, 0, len(m.entries))
 	for id, e := range m.entries {
 		all = append(all, e)
-		delete(m.entries, id)
+		m.drop(id)
 	}
 	m.mu.Unlock()
 	for _, e := range all {

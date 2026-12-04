@@ -45,6 +45,8 @@ const (
 	PtyGetInfo        = "pty:get-info"
 	PtySetPaging      = "pty:set-paging"
 	SSHTunnelClose    = "ssh-tunnel:close"
+	PtyStopSource     = "pty:stop-source-execution"
+	PtyQueryTracing   = "pty:query-tracing"
 )
 
 const (
@@ -67,6 +69,7 @@ var cqlIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 type cqlAPI interface {
 	Connect(ctx context.Context, req cqlai.ConnectRequest) (cqlai.ConnectResult, error)
 	Close(ctx context.Context, id string) error
+	Cancel(ctx context.Context, id string) (bool, error)
 	Execute(ctx context.Context, id string, req cqlai.ExecuteRequest) (cqlai.ExecuteResult, error)
 	NextPage(ctx context.Context, id, cursor string, timeoutSeconds int) (cqlai.ExecuteResult, error)
 	TestConnection(ctx context.Context, req cqlai.ConnectRequest) (cqlai.TestResult, error)
@@ -78,6 +81,22 @@ type tunnelAPI interface {
 	Open(ctx context.Context, req sshtunnel.OpenRequest) (sshtunnel.OpenResult, error)
 	Close(ctx context.Context, id string) error
 }
+
+// TunnelLabels is the Go-only part of the SSH tunnel manager the channels use
+// to name the tunnels they open after the page's own IDs, so that the page can
+// end or rename one before it has an ID of its own (see group_sshtunnel.go).
+// It is not part of the bound service: the webview cannot name a tunnel, only
+// ask for the one a channel opened under its own ID.
+type TunnelLabels interface {
+	OpenLabeled(ctx context.Context, label string, req sshtunnel.OpenRequest) (sshtunnel.OpenResult, error)
+	Relabel(oldLabel, newLabel string) bool
+	Terminate(label string) bool
+}
+
+// tunnelLabel is the name of a tunnel in the manager: the window and the ID the
+// page uses for the test or session it belongs to. A window cannot name
+// another window's.
+func tunnelLabel(window, id string) string { return window + "/" + id }
 
 type secretOpener interface {
 	Decrypt(ctx context.Context, ciphertext string) (string, error)
@@ -104,6 +123,9 @@ func cqlGroup(d *Deps) []Entry {
 	}
 	if d.SSHTunnel != nil {
 		h.tunnels = d.SSHTunnel
+	}
+	if d.TunnelLabels != nil {
+		h.labels = d.TunnelLabels
 	}
 	if d.Crypto != nil {
 		h.crypto = d.Crypto
@@ -137,6 +159,7 @@ type cqlHandlers struct {
 	host    cqlPusher
 	cql     cqlAPI
 	tunnels tunnelAPI
+	labels  TunnelLabels
 	crypto  secretOpener
 	store   connectionSource
 	stage   *fileStage
@@ -172,14 +195,23 @@ func (h *cqlHandlers) entries() []Entry {
 	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a secure connection bundle is refused"
-	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*"}, exec)
-	cmdSpec.Note = "one statement; SOURCE, COPY and the cqlsh shell commands are not run"
+	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
+	cmdSpec.Note = "one statement; COPY and the cqlsh shell commands are not run. SOURCE (isSourceCommand) is refused with a fixed " +
+		"text on cql:file:execute:data:<id>, complete, so the page's file run ends: cqlai's statement splitter and file runner are " +
+		"not public"
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
 		[]string{"connection:metadata:*:*"}, "cqlai.Service.Metadata")
 	metaSpec.Note = "keyspaces and tables with columns and keys; views, indexes, types, functions, aggregates, roles and nodes are empty lists"
 	descSpec := spec(PtyCQLDesc, KindSend, descPayload, descTimeout,
 		[]string{"connection:cql-desc:*:*"}, "cqlai.Service.DDL")
 	descSpec.Note = "cluster, keyspace, table, index, type, function, aggregate and view scopes; a column has no description"
+	stopSpec := spec(PtyStopSource, KindSend, 1<<10, cqlCloseTimeout, []string{"pty:stop-source-execution:*"}, "cqlai.Service.Cancel")
+	stopSpec.Note = "aborts the statement the session is running (there is no file run to stop) and answers {output: {success, cancelled}}; " +
+		"the answer is the same when the session has nothing running or does not exist"
+	traceSpec := spec(PtyQueryTracing, KindSend, 1<<10, 0, []string{"connection:query-tracing:*"}, HostTarget+"app")
+	traceSpec.Note = "refused: the page asks for a trace by Cassandra's trace session ID, and cqlai's public API has no trace by session " +
+		"ID, no session ID in a result and no tracing switch (only the last traced statement, as a table). Answers null, which the page " +
+		"takes as no result; the page never has an ID to ask with, as the statement output carries no trace session ID"
 	return []Entry{
 		Handle(testSpec, h.testConnection),
 		Handle(spec(PtyTestTerminate, KindSend, 1<<10, 0, nil, test), h.terminateTest),
@@ -192,6 +224,8 @@ func (h *cqlHandlers) entries() []Entry {
 		Handle(metaSpec, h.metadata),
 		Handle(descSpec, h.cqlDesc),
 		Handle(spec(SSHTunnelClose, KindSend, 1<<10, cqlCloseTimeout, nil, closeT), h.closeTunnelOf),
+		Handle(stopSpec, h.stopSource),
+		Handle(traceSpec, h.queryTracing),
 	}
 }
 
@@ -233,6 +267,7 @@ func failureText(err error) string {
 		{sshtunnel.ErrTimeout, "the SSH connection timed out", "ssh-timeout"},
 		{sshtunnel.ErrInvalidRequest, "the SSH settings are not valid", "ssh-invalid"},
 		{sshtunnel.ErrTooMany, "too many open tunnels", "limit"},
+		{sshtunnel.ErrTerminated, "the SSH tunnel creation was terminated", "terminated"},
 		{ErrConnectionNotFound, "the saved connection was not found", "not-found"},
 		{errRCTarget, "the saved connection has no usable host", "invalid"},
 	}
@@ -369,7 +404,7 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 		_ = h.host.Push(c.Window, "process:can-be-terminated:"+p.ProcessID, true)
 	}
 
-	res, err := h.runTest(tctx, p, staged)
+	res, err := h.runTest(tctx, c.Window, p, staged)
 	h.mu.Lock()
 	stopped := run.terminated
 	h.mu.Unlock()
@@ -387,12 +422,12 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 	return testAnswer(p.RequestID, testReply{Connected: true, Version: res.Version, Datacenter: res.Datacenter, Datacenters: dcs}), nil
 }
 
-func (h *cqlHandlers) runTest(ctx context.Context, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
+func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
 	if p.Vault {
 		return cqlai.TestResult{}, cqlai.ErrUnsupported
 	}
 	if p.Host == "" && p.ConnectionID != "" {
-		return h.runStoredTest(ctx, p, staged)
+		return h.runStoredTest(ctx, window, p, staged)
 	}
 	req := cqlai.ConnectRequest{
 		Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
@@ -442,7 +477,7 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload, staged stagedC
 				}
 			}
 		}
-		tun, err := h.tunnels.Open(ctx, oreq)
+		tun, err := h.openTunnel(ctx, tunnelLabel(window, p.ProcessID), oreq)
 		if err != nil {
 			return cqlai.TestResult{}, err
 		}
@@ -455,7 +490,7 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload, staged stagedC
 // runStoredTest tests a saved connection named by workspace and connection
 // ID, as the card's Test connection button does: the host, port, tunnel and
 // credentials are read here from the store and the keychain.
-func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
+func (h *cqlHandlers) runStoredTest(ctx context.Context, window string, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
 	sc, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
 	if err != nil {
 		return cqlai.TestResult{}, err
@@ -473,7 +508,7 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload, staged s
 		return cqlai.TestResult{}, err
 	}
 	if sc.SSH != nil {
-		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target, p.Credentials, staged); err != nil {
+		if req.TunnelID, err = h.openStoredTunnel(ctx, tunnelLabel(window, p.ProcessID), sc, target, p.Credentials, staged); err != nil {
 			return cqlai.TestResult{}, err
 		}
 		defer h.closeTunnel(ctx, req.TunnelID)
@@ -517,6 +552,15 @@ func (h *cqlHandlers) addTLSFiles(ctx context.Context, ssl *cqlai.SSLRequest, sc
 		return cqlai.ErrInvalidRequest
 	}
 	return nil
+}
+
+// openTunnel opens a tunnel under the label when the manager can name it, so
+// ssh-tunnel:terminate and ssh-tunnel:update can reach it; otherwise plainly.
+func (h *cqlHandlers) openTunnel(ctx context.Context, label string, req sshtunnel.OpenRequest) (sshtunnel.OpenResult, error) {
+	if h.labels != nil {
+		return h.labels.OpenLabeled(ctx, label, req)
+	}
+	return h.tunnels.Open(ctx, req)
 }
 
 func (h *cqlHandlers) closeTunnel(ctx context.Context, id string) {
@@ -675,7 +719,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	}
 	sess := &cqlSession{host: target.Host, pageSize: 100}
 	if sc.SSH != nil {
-		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target, p.Credentials, staged); err != nil {
+		if sess.tunnelID, err = h.openStoredTunnel(cctx, tunnelLabel(c.Window, p.ID), sc, target, p.Credentials, staged); err != nil {
 			return fail(err)
 		}
 		req.TunnelID = sess.tunnelID
@@ -699,7 +743,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	return statusAnswer(p.ID, statusReply{Connected: true, Version: res.Version}), nil
 }
 
-func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget, typed *typedCredentials, staged stagedContent) (string, error) {
+func (h *cqlHandlers) openStoredTunnel(ctx context.Context, label string, sc storedConnection, t rcTarget, typed *typedCredentials, staged stagedContent) (string, error) {
 	if h.tunnels == nil {
 		return "", cqlai.ErrTunnel
 	}
@@ -740,7 +784,7 @@ func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection,
 			return "", sshtunnel.ErrKey
 		}
 	}
-	tun, err := h.tunnels.Open(ctx, req)
+	tun, err := h.openTunnel(ctx, label, req)
 	if err != nil {
 		return "", err
 	}
@@ -886,11 +930,15 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 	reply := func(o cqlOutput) (Result, error) {
 		return dataAnswer(p.ID, dataReply{Output: o, BlockID: p.BlockID}), nil
 	}
+	// A file run is waited for on its own channel, session or not.
+	if p.IsSource {
+		return sourceRefused(p.ID, p.BlockID), nil
+	}
 	s, ok := h.session(c, p.ID)
 	if !ok || h.cql == nil {
 		return reply(failedOutput(stmt, cqlai.ErrNotFound))
 	}
-	if p.IsSource || stmt == "" {
+	if stmt == "" {
 		return reply(failedOutput(stmt, cqlai.ErrInvalidRequest))
 	}
 	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{Statement: stmt, PageSize: s.pageSize})
@@ -898,6 +946,66 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 		return reply(failedOutput(stmt, err))
 	}
 	return reply(resultOutput(stmt, res))
+}
+
+// sourceText is what a refused file run says. cqlai splits and runs the
+// statements of a file in packages that are not public, so this build cannot
+// run one; a statement-by-statement run built here would have its own splitter
+// to get right (strings, comments, $$ bodies, batches).
+const sourceText = "running a file of CQL statements is not available in this build"
+
+// sourceRefused answers a file run on the channel the page waits on, complete,
+// so the page ends the run instead of waiting for progress that never comes.
+func sourceRefused(id, blockID string) Result {
+	return Result{Replies: []Reply{{Channel: "cql:file:execute:data:" + id, Payload: map[string]any{
+		"output": map[string]any{
+			"success": false, "isComplete": true, "cancelled": false,
+			"statementsTotal": 0, "statementsRun": 0, "statementsFailed": 1,
+			"errors": []string{sourceText},
+		},
+		"blockID": blockID,
+	}}}}
+}
+
+type stopPayloadAnswer struct {
+	Output stopOutput `json:"output"`
+}
+
+type stopOutput struct {
+	Success   bool `json:"success"`
+	Cancelled bool `json:"cancelled"`
+}
+
+// stopSource is the page's stop button of a running file. There is no file run
+// here, so it stops what the session is running, if anything, and always
+// answers so the page's work area is released.
+func (h *cqlHandlers) stopSource(ctx context.Context, c Call, id string) (Result, error) {
+	if !cqlIDRe.MatchString(id) {
+		return Result{}, ErrBadPayload
+	}
+	cancelled := false
+	if s, ok := h.session(c, id); ok && h.cql != nil {
+		cancelled, _ = h.cql.Cancel(ctx, s.id)
+	}
+	return Result{Replies: []Reply{{
+		Channel: PtyStopSource + ":" + id,
+		Payload: stopPayloadAnswer{Output: stopOutput{Success: true, Cancelled: cancelled}},
+	}}}, nil
+}
+
+type tracingPayload struct {
+	ID           string `json:"id"`
+	ConnectionID string `json:"connectionID"`
+	SessionID    string `json:"sessionID"`
+}
+
+var traceSessionRe = regexp.MustCompile(`^[0-9A-Fa-f-]{1,64}$`)
+
+func (h *cqlHandlers) queryTracing(_ context.Context, _ Call, p tracingPayload) (Result, error) {
+	if !cqlIDRe.MatchString(p.ID) || !cqlIDRe.MatchString(p.ConnectionID) || !traceSessionRe.MatchString(p.SessionID) {
+		return Result{}, ErrBadPayload
+	}
+	return Result{Replies: []Reply{{Channel: "connection:query-tracing:" + p.ID, Payload: nil}}}, nil
 }
 
 func (h *cqlHandlers) fetchNext(ctx context.Context, c Call, p fetchPayload) (Result, error) {

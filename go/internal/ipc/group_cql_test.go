@@ -41,13 +41,15 @@ type fakeCQL struct {
 	metaIDs   []string
 	ddls      [][4]string
 
-	tests    []cqlai.ConnectRequest
-	connects []cqlai.ConnectRequest
-	execs    []cqlai.ExecuteRequest
-	nexts    []string
-	closed   []string
-	opened   int
-	started  chan struct{}
+	tests     []cqlai.ConnectRequest
+	connects  []cqlai.ConnectRequest
+	execs     []cqlai.ExecuteRequest
+	nexts     []string
+	closed    []string
+	cancels   []string
+	cancelRes bool
+	opened    int
+	started   chan struct{}
 }
 
 func newFakeCQL() *fakeCQL { return &fakeCQL{started: make(chan struct{}, 32)} }
@@ -88,6 +90,13 @@ func (f *fakeCQL) Close(_ context.Context, id string) error {
 	defer f.mu.Unlock()
 	f.closed = append(f.closed, id)
 	return nil
+}
+
+func (f *fakeCQL) Cancel(_ context.Context, id string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancels = append(f.cancels, id)
+	return f.cancelRes, nil
 }
 
 func (f *fakeCQL) Execute(_ context.Context, id string, req cqlai.ExecuteRequest) (cqlai.ExecuteResult, error) {
@@ -730,14 +739,9 @@ func TestPtyCommand_QuitIsSilentAndSourceAndEmptyAreRefused(t *testing.T) {
 			t.Errorf("%q answered", c)
 		}
 	}
-	for _, body := range []string{
-		`{"id":"conn1","cmd":"/tmp/x.cql","blockID":"b","isSourceCommand":true,"stopOnError":true}`,
-		`{"id":"conn1","cmd":"   ","blockID":"b"}`,
-	} {
-		got := asJSON(t, r.send(t, PtyCommand, body)[0].Payload)
-		if !strings.Contains(got, `"success":false`) || !strings.Contains(got, "not valid [invalid]") {
-			t.Errorf("%s: %s", body, got)
-		}
+	got0 := asJSON(t, r.send(t, PtyCommand, `{"id":"conn1","cmd":"   ","blockID":"b"}`)[0].Payload)
+	if !strings.Contains(got0, `"success":false`) || !strings.Contains(got0, "not valid [invalid]") {
+		t.Errorf("empty: %s", got0)
 	}
 	if len(r.cql.execs) != 0 {
 		t.Fatal("a refused command reached the service")
@@ -1015,6 +1019,108 @@ func TestSSHTunnelClose_RefusesOtherWindowsAndNonStrings(t *testing.T) {
 	for _, bad := range []string{`{"id":"conn1"}`, `42`, `null`, `""`, `"` + strings.Repeat("a", 65) + `"`} {
 		if _, err := r.svc.Send(context.Background(), SSHTunnelClose, json.RawMessage(bad)); err == nil {
 			t.Errorf("payload %s accepted", bad)
+		}
+	}
+}
+
+const sourceBody = `{"id":"conn1","cmd":"/home/u/secret/x.cql","blockID":"b","isSourceCommand":true,"stopOnError":true}`
+
+func TestPtyCommand_SourceIsRefusedCompleteOnTheFileChannel(t *testing.T) {
+	for name, withSession := range map[string]bool{"a session": true, "no session": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newCQLRig(t, storedSource())
+			if withSession {
+				openSession(t, r)
+			}
+			rep := r.send(t, PtyCommand, sourceBody)
+			if len(rep) != 1 || rep[0].Channel != "cql:file:execute:data:conn1" {
+				t.Fatalf("replies %+v", rep)
+			}
+			got := asJSON(t, rep[0].Payload)
+			want := `{"blockID":"b","output":{"cancelled":false,"errors":["running a file of CQL statements is not available in this build"],"isComplete":true,"statementsFailed":1,"statementsRun":0,"statementsTotal":0,"success":false}}`
+			if got != want {
+				t.Fatalf("\n got %s\nwant %s", got, want)
+			}
+			if strings.Contains(got, "/home/u") || strings.Contains(got, "x.cql") {
+				t.Fatalf("the answer repeats the path: %s", got)
+			}
+			if len(r.cql.execs) != 0 {
+				t.Fatal("a file run reached the service")
+			}
+		})
+	}
+}
+
+func TestPtyStopSource_CancelsWhatTheSessionRunsAndAlwaysAnswers(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openSession(t, r)
+	r.cql.cancelRes = true
+	rep := r.send(t, PtyStopSource, `"conn1"`)
+	if len(rep) != 1 || rep[0].Channel != "pty:stop-source-execution:conn1" {
+		t.Fatalf("replies %+v", rep)
+	}
+	if got := asJSON(t, rep[0].Payload); got != `{"output":{"success":true,"cancelled":true}}` {
+		t.Fatalf("answer %s", got)
+	}
+	if len(r.cql.cancels) != 1 {
+		t.Fatalf("cancels %v", r.cql.cancels)
+	}
+	// Nothing running: the same answer shape, cancelled false.
+	r.cql.cancelRes = false
+	if got := asJSON(t, r.send(t, PtyStopSource, `"conn1"`)[0].Payload); got != `{"output":{"success":true,"cancelled":false}}` {
+		t.Fatalf("idle answer %s", got)
+	}
+	// An unknown session is answered the same and the service is not asked.
+	before := len(r.cql.cancels)
+	if got := asJSON(t, r.send(t, PtyStopSource, `"nope"`)[0].Payload); got != `{"output":{"success":true,"cancelled":false}}` {
+		t.Fatalf("unknown answer %s", got)
+	}
+	if len(r.cql.cancels) != before {
+		t.Fatal("an unknown session reached the service")
+	}
+}
+
+func TestPtyStopSource_AWindowCannotStopAnotherWindowsSession(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openSession(t, r)
+	other := serviceOf(t, WindowIntro, r.h.entries())
+	if _, err := other.Send(context.Background(), PtyStopSource, json.RawMessage(`"conn1"`)); !errors.Is(err, ErrForbiddenWindow) {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.cql.cancels) != 0 {
+		t.Fatal("cancelled")
+	}
+}
+
+func TestPtyStopSource_RefusesBadIDs(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	for _, body := range []string{`""`, `"a:b"`, `5`, `{"id":"x"}`, `null`, `"` + strings.Repeat("a", 65) + `"`} {
+		if _, err := r.svc.Send(context.Background(), PtyStopSource, json.RawMessage(body)); !errors.Is(err, ErrBadPayload) {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}
+
+func TestPtyQueryTracing_IsRefusedWithNoResultAndSaysNothingOfTheSession(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openSession(t, r)
+	rep := r.send(t, PtyQueryTracing, `{"id":"req9","connectionID":"conn1","sessionID":"e5a0b6d0-0000-11ef-8000-000000000001"}`)
+	if len(rep) != 1 || rep[0].Channel != "connection:query-tracing:req9" || rep[0].Payload != nil {
+		t.Fatalf("replies %+v", rep)
+	}
+	if len(r.cql.execs) != 0 {
+		t.Fatal("tracing reached the service")
+	}
+	for _, body := range []string{
+		`{"id":"a:b","connectionID":"conn1","sessionID":"abc"}`,
+		`{"id":"r","connectionID":"c:1","sessionID":"abc"}`,
+		`{"id":"r","connectionID":"conn1","sessionID":"not a uuid"}`,
+		`{"id":"r","connectionID":"conn1","sessionID":""}`,
+		`{"id":"r","connectionID":"conn1","sessionID":"abc","x":1}`,
+		`{"id":"r","connectionID":"conn1"}`,
+	} {
+		if _, err := r.svc.Send(context.Background(), PtyQueryTracing, json.RawMessage(body)); !errors.Is(err, ErrBadPayload) {
+			t.Errorf("%s: %v", body, err)
 		}
 	}
 }

@@ -221,6 +221,7 @@ func run() error {
 		Files:           filesSvc,
 		Roots:           fileMgr,
 		SSHTunnel:       sshSvc,
+		TunnelLabels:    sshMgr,
 		Credits:         creditsSvc,
 		CQL:             cqlSvc,
 		Docker:          dockerSvc,

@@ -7453,6 +7453,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         } catch (e) {}
 
                         filesExecutionBtn.click(function() {
+                          // The Go build cannot run a file of statements: the statement splitter and the file runner of cqlai are not public
+                          if (window.__goIPC !== undefined) {
+                            $(this).data('filesPaths', null)
+
+                            return showToast(I18next.capitalize(I18next.t('execute file(s)')), I18next.capitalizeFirstLetter(I18next.t('running a file of CQL statements is not available in this build')) + '.', 'failure')
+                          }
+
                           // Get a random ID for the dialog request
                           let requestID = getRandom.id(10),
                             // Set other attributes to be used to create the dialog

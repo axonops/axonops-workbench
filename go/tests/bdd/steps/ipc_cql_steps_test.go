@@ -140,6 +140,33 @@ func (w *world) replyHas(channel, path, want string) error {
 	return nil
 }
 
+func (w *world) replyIsEmpty(channel string) error {
+	if err := w.theCallSucceeds(); err != nil {
+		return err
+	}
+	for _, r := range w.ip.replies {
+		if r.Channel == channel {
+			if r.Payload != nil {
+				return fmt.Errorf("the reply on %q is not empty", channel)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("no reply on %q; the replies are on %v", channel, w.replyChannels())
+}
+
+func (w *world) clusterSawNoStatementMentioning(text string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, r := range c.requests {
+		if strings.Contains(r.Statement, text) {
+			return fmt.Errorf("the cluster ran a statement mentioning %q", text)
+		}
+	}
+	return nil
+}
+
 func (w *world) replyHasNo(channel, path string) error {
 	v, err := w.replyOn(channel)
 	if err != nil {
@@ -262,6 +289,8 @@ func registerIPCCQL(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the cluster fails metadata reads with an error mentioning "([^"]*)"$`, w.theClusterFailsMetadataReadsMentioning)
 	sc.Step(`^the reply on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.replyHas)
 	sc.Step(`^the reply on "([^"]*)" has no "([^"]*)"$`, w.replyHasNo)
+	sc.Step(`^the reply on "([^"]*)" is empty$`, w.replyIsEmpty)
+	sc.Step(`^the cluster saw no statement mentioning "([^"]*)"$`, w.clusterSawNoStatementMentioning)
 	sc.Step(`^the reply on "([^"]*)" does not contain "([^"]*)"$`, w.replyDoesNotContain)
 	sc.Step(`^the main window fetches the next page of "([^"]*)" for the block "([^"]*)" and the sub-output "([^"]*)"$`, w.fetchNextFromLastReply)
 	sc.Step(`^the call has no replies$`, w.noReplies)

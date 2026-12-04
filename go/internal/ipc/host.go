@@ -122,11 +122,16 @@ type Deps struct {
 	// folders the user chose need. Without it only the default location works.
 	Roots     RootRegistry
 	SSHTunnel *sshtunnel.Service
-	Credits   *credits.Service
-	CQL       *cqlai.Service
-	Docker    *docker.Service
-	Transform *transform.Service
-	MachineID *machineid.Service
+	// TunnelLabels is the Go-only part of the tunnel manager that names a
+	// tunnel after the page's ID for the test or session it serves. Without it
+	// tunnels are opened unnamed and ssh-tunnel:terminate and
+	// ssh-tunnel:update find nothing.
+	TunnelLabels TunnelLabels
+	Credits      *credits.Service
+	CQL          *cqlai.Service
+	Docker       *docker.Service
+	Transform    *transform.Service
+	MachineID    *machineid.Service
 
 	// Launcher starts the system handler for a link or a preview file; the
 	// operating system's own is used when it is nil.

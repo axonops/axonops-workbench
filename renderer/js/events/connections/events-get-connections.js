@@ -8770,6 +8770,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   return
                 } catch (e) {}
 
+                // The Go/Wails build: one channel stops a test, and the main process closes the tunnel the test opened
+                if (window.__goIPC !== undefined) {
+                  IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
+
+                  return showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process for the connection [b]$data[/b] in workspace [b]$data[/b] has been terminated with success', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)]) + '.'), 'success')
+                }
+
                 try {
                   if (!isSSHTunnelNeeded)
                     throw 0
@@ -8831,7 +8838,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                  */
                 try {
                   // Read the `cqlsh.rc` file
-                  let content = await FS.readFile(cqlshrcPath, 'utf8')
+                  let content = window.__goIPC !== undefined ? ((await Modules.Connections.getConnections(workspaceID)).find((_connection) => _connection.info.id == connectionID) || {}).cqlshrc : await FS.readFile(cqlshrcPath, 'utf8')
 
                   // Convert content to UTF-8 string
                   content = content.toString()
@@ -8908,7 +8915,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   let [username, password] = getAttributes(connectionElement, ['data-username', 'data-password'])
 
                   // Make sure both are defined, and not empty, and the credentials don't come from Vault
-                  if (creationData.vault != undefined || [username, password].some((secret) => secret == undefined || secret.trim().length <= 0))
+                  if (window.__goIPC !== undefined || creationData.vault != undefined || [username, password].some((secret) => secret == undefined || secret.trim().length <= 0))
                     throw 0
 
                   // Add them in the `creationData.secrets`
@@ -8977,6 +8984,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                 // Get variables manifest and values
                 try {
+                  // The Go build passes no variables, and the session is created from the saved connection
+                  if (window.__goIPC !== undefined)
+                    throw 0
+
                   // Define JSON object which will hold the names of the temporary files
                   let files = {}
 
@@ -9223,7 +9234,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
         // Get variables manifest and values
         try {
-          if (isSCBConnection)
+          // The Go build has no variables in cqlsh.rc files, and no temporary files to pass them in
+          if (isSCBConnection || window.__goIPC !== undefined)
             throw 0
 
           // Define JSON object which will hold the names of the temporary files
@@ -9251,13 +9263,23 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
         } catch (e) {}
 
         // Send test request to the main thread and pass the final `testData`
-        IPCRenderer.send('pty:test-connection', {
-          workspaceID: getActiveWorkspaceID(),
-          processID: testConnectionProcessID,
-          requestID,
-          ...testData,
-          ...sshInfo
-        })
+        if (window.__goIPC !== undefined) {
+          // The Go/Wails build: the main process reads the saved connection and its credentials itself
+          IPCRenderer.send('pty:test-connection', {
+            workspaceID: getActiveWorkspaceID(),
+            processID: testConnectionProcessID,
+            requestID,
+            connectionID
+          })
+        } else {
+          IPCRenderer.send('pty:test-connection', {
+            workspaceID: getActiveWorkspaceID(),
+            processID: testConnectionProcessID,
+            requestID,
+            ...testData,
+            ...sshInfo
+          })
+        }
 
         // Once a response from the main thread has been received
         IPCRenderer.on(`pty:test-connection:${requestID}`, (_, result) => {

@@ -42,6 +42,7 @@ const (
 	PtyClose          = "pty:close"
 	PtyGetInfo        = "pty:get-info"
 	PtySetPaging      = "pty:set-paging"
+	SSHTunnelClose    = "ssh-tunnel:close"
 )
 
 const (
@@ -172,6 +173,7 @@ func (h *cqlHandlers) entries() []Entry {
 		Handle(spec(PtyClose, KindSend, 1<<10, 0, nil, closeS, closeT), h.closeSession),
 		Handle(spec(PtyGetInfo, KindInvoke, 1<<10, 0, nil, exec), h.getInfo),
 		Handle(spec(PtySetPaging, KindSend, 1<<10, 0, nil, exec), h.setPaging),
+		Handle(spec(SSHTunnelClose, KindSend, 1<<10, cqlCloseTimeout, nil, closeT), h.closeTunnelOf),
 	}
 }
 
@@ -356,6 +358,9 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestRes
 	if p.Vault {
 		return cqlai.TestResult{}, cqlai.ErrUnsupported
 	}
+	if p.Host == "" && p.ConnectionID != "" {
+		return h.runStoredTest(ctx, p)
+	}
 	req := cqlai.ConnectRequest{
 		Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
 		SSL: tlsRequest(p.TLS, p.Validate),
@@ -382,6 +387,31 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestRes
 		}
 		defer h.closeTunnel(ctx, tun.ID)
 		req.TunnelID = tun.ID
+	}
+	return h.cql.TestConnection(ctx, req)
+}
+
+// runStoredTest tests a saved connection named by workspace and connection
+// ID, as the card's Test connection button does: the host, port, tunnel and
+// credentials are read here from the store and the keychain.
+func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload) (cqlai.TestResult, error) {
+	sc, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
+	if err != nil {
+		return cqlai.TestResult{}, err
+	}
+	target, err := parseRC(sc.CQLSHRC)
+	if err != nil {
+		return cqlai.TestResult{}, err
+	}
+	req := cqlai.ConnectRequest{Host: target.Host, Port: target.Port, SSL: tlsRequest(target.TLS, target.Validate)}
+	if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
+		return cqlai.TestResult{}, err
+	}
+	if sc.SSH != nil {
+		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target); err != nil {
+			return cqlai.TestResult{}, err
+		}
+		defer h.closeTunnel(ctx, req.TunnelID)
 	}
 	return h.cql.TestConnection(ctx, req)
 }
@@ -632,6 +662,26 @@ func (h *cqlHandlers) closeSession(ctx context.Context, c Call, id string) (Resu
 	if s != nil {
 		h.release(ctx, s)
 	}
+	return Result{}, nil
+}
+
+// closeTunnelOf ends the SSH tunnel of the session the page calls by a
+// connection ID, as the Electron app did when a connection was disconnected
+// or a test failed. Tunnels are opened by pty:create and pty:test-connection,
+// and the latter closes its own, so only a session's can be left. A tunnel of
+// another window, or none, is a no-op; the answer never says which.
+func (h *cqlHandlers) closeTunnelOf(ctx context.Context, c Call, id string) (Result, error) {
+	if !cqlIDRe.MatchString(id) {
+		return Result{}, ErrBadPayload
+	}
+	key := cqlKey{c.Window, id}
+	h.mu.Lock()
+	var tunnelID string
+	if s := h.sessions[key]; s != nil {
+		tunnelID, s.tunnelID = s.tunnelID, ""
+	}
+	h.mu.Unlock()
+	h.closeTunnel(ctx, tunnelID)
 	return Result{}, nil
 }
 

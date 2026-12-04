@@ -101,8 +101,9 @@ var deferred = merge(
 		"name; the Go build's call sites stop a test through pty:test-connection:terminate",
 		"process:terminate:*"),
 	group("ssh tunnel group: the renderer passes key file paths and picks the local port; the service takes "+
-		"a key grant or content and chooses its own port",
-		"ssh-tunnel:create", "ssh-tunnel:create:result:*", "ssh-tunnel:close"),
+		"a key grant or content and chooses its own port. The Go build opens a connection's tunnel inside "+
+		"pty:test-connection and pty:create, so the renderer does not ask for one",
+		"ssh-tunnel:create", "ssh-tunnel:create:result:*"),
 	group("no Go home: sshtunnel.Service has no update, no terminate of a creation in flight and no close queue",
 		"ssh-tunnel:update", "ssh-tunnel:terminate", "ssh-tunnel:close:queue"),
 	group("transform group: transform.Service covers it, the payload adapter and the grant-based call sites "+

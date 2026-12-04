@@ -1632,6 +1632,10 @@ let getCQLDescription = (connectionID, scope, callback) => {
 let getSSHTunnelingInfo = async (workspaceID, connectionFolder, connectionID) => {
   let result = null // Final result which be returned
 
+  // The Go/Wails build opens a connection's tunnel in the main process, from the saved connection
+  if (viaIPC())
+    return result
+
   try {
     // Get the workspace's folder path
     let workspaceFolder = getWorkspaceFolderPath(workspaceID),

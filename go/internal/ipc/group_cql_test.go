@@ -879,3 +879,112 @@ func TestPtyCreate_WithTheRealStoreAndEncryption(t *testing.T) {
 		}
 	}
 }
+
+// ---- the connection card: test by ID, tunnel close ----
+
+const cardTestBody = `{"requestID":"req1","processID":"proc1","workspaceID":"ws1","connectionID":"conn1"}`
+
+func TestPtyTest_SavedConnectionByIDReadsHostCredentialsAndTunnelFromTheStore(t *testing.T) {
+	src := fakeSource{conn: storedConnection{
+		CQLSHRC: storedRC,
+		SSH:     &sshFile{Host: "bastion.example", Port: "2222"},
+		Secrets: map[string]string{"username": "enc:saved-user", "password": "enc:saved-pass", "sshUsername": "enc:tun", "sshPassword": "enc:tunpw"},
+	}}
+	r := newCQLRig(t, src)
+	r.cql.testRes = cqlai.TestResult{Version: "4.1.3", Datacenter: "dc1", Datacenters: []string{"dc1"}}
+	replies := r.send(t, PtyTestConnection, cardTestBody)
+	got := asJSON(t, replies[0].Payload)
+	if !strings.Contains(got, `"connected":true`) || !strings.Contains(got, `"requestID":"req1"`) {
+		t.Fatalf("reply %s", got)
+	}
+	for _, secret := range []string{"saved-pass", "tunpw", cqlHost, "bastion"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("reply carries %q: %s", secret, got)
+		}
+	}
+	req := r.cql.tests[0]
+	if req.Host != cqlHost || req.Port != 9142 || req.Username != "saved-user" || req.Password != "saved-pass" || req.TunnelID != "tun-1" || !req.SSL.Enabled {
+		t.Fatalf("request %+v", req)
+	}
+	if o := r.tun.reqs[0]; o.Host != "bastion.example" || o.Port != 2222 || o.Username != "tun" || o.Password != "tunpw" || o.DstAddr != cqlHost || o.DstPort != 9142 {
+		t.Fatalf("tunnel %+v", o)
+	}
+	if len(r.tun.closed) != 1 {
+		t.Fatalf("the test's tunnel was left open: %v", r.tun.closed)
+	}
+}
+
+func TestPtyTest_SavedConnectionByIDFailuresAreFixedTexts(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		src  connectionSource
+		want string
+	}{
+		{"missing", fakeSource{err: ErrConnectionNotFound}, "saved connection was not found [not-found]"},
+		{"no host", fakeSource{conn: storedConnection{CQLSHRC: "[connection]\nport = 9042\n"}}, "no usable host [invalid]"},
+		{"bad ciphertext", fakeSource{conn: storedConnection{CQLSHRC: storedRC, Secrets: map[string]string{"password": "plain"}}}, "saved credentials are not available [credentials]"},
+		{"no store", nil, "saved credentials are not available [credentials]"},
+	} {
+		r := newCQLRig(t, c.src)
+		replies := r.send(t, PtyTestConnection, cardTestBody)
+		got := asJSON(t, replies[0].Payload)
+		if !strings.Contains(got, c.want) || !strings.Contains(got, `"connected":false`) {
+			t.Errorf("%s: %s", c.name, got)
+		}
+		if strings.Contains(got, cqlHost) || len(r.cql.tests) != 0 {
+			t.Errorf("%s: host leaked or the node was tried: %s", c.name, got)
+		}
+	}
+}
+
+func TestPtyTest_SavedConnectionTunnelFailureIsAnsweredAndNothingIsLeftOpen(t *testing.T) {
+	src := fakeSource{conn: storedConnection{CQLSHRC: storedRC, SSH: &sshFile{Host: "bastion.example"}, Secrets: map[string]string{"sshPassword": "enc:tunpw"}}}
+	r := newCQLRig(t, src)
+	r.tun.err = sshtunnel.ErrAuth
+	got := asJSON(t, r.send(t, PtyTestConnection, cardTestBody)[0].Payload)
+	if !strings.Contains(got, "SSH authentication failed [ssh-auth]") || strings.Contains(got, "bastion") || len(r.cql.tests) != 0 {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestSSHTunnelClose_ClosesTheTunnelOfTheWindowsOwnSession(t *testing.T) {
+	src := fakeSource{conn: storedConnection{CQLSHRC: storedRC, SSH: &sshFile{Host: "bastion.example"}, Secrets: map[string]string{"sshPassword": "enc:tunpw"}}}
+	r := newCQLRig(t, src)
+	openSession(t, r)
+
+	// Another window, a malformed ID and an unknown ID change nothing.
+	if _, err := r.h.closeTunnelOf(context.Background(), Call{Window: "elsewhere"}, "conn1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.h.closeTunnelOf(context.Background(), Call{Window: WindowMain}, "no/such id"); !errors.Is(err, ErrBadPayload) {
+		t.Fatalf("malformed ID: %v", err)
+	}
+	r.send(t, SSHTunnelClose, `"nope"`)
+	if len(r.tun.closed) != 0 {
+		t.Fatalf("closed %v", r.tun.closed)
+	}
+
+	r.send(t, SSHTunnelClose, `"conn1"`)
+	if len(r.tun.closed) != 1 || r.tun.closed[0] != "tun-1" {
+		t.Fatalf("tunnel not closed: %v", r.tun.closed)
+	}
+	// Once; closing the session afterwards does not close it a second time.
+	r.send(t, SSHTunnelClose, `"conn1"`)
+	r.send(t, PtyClose, `"conn1"`)
+	if len(r.tun.closed) != 1 || len(r.cql.closed) != 1 {
+		t.Fatalf("tunnels %v sessions %v", r.tun.closed, r.cql.closed)
+	}
+}
+
+func TestSSHTunnelClose_RefusesOtherWindowsAndNonStrings(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	other := serviceOf(t, "elsewhere", r.h.entries())
+	if _, err := other.Send(context.Background(), SSHTunnelClose, json.RawMessage(`"conn1"`)); err == nil {
+		t.Fatal("a window other than the main one reached the channel")
+	}
+	for _, bad := range []string{`{"id":"conn1"}`, `42`, `null`, `""`, `"` + strings.Repeat("a", 65) + `"`} {
+		if _, err := r.svc.Send(context.Background(), SSHTunnelClose, json.RawMessage(bad)); err == nil {
+			t.Errorf("payload %s accepted", bad)
+		}
+	}
+}

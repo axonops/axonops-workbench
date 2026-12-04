@@ -162,6 +162,9 @@ Feature: Testing and opening connections through the pty channels
       | pty:close            | "a:b"                                                                          |
       | pty:set-paging       | {"id":"connection-aaaa111111","value":0}                                       |
       | pty:set-paging       | {"id":"connection-aaaa111111","value":100000}                                  |
+      | ssh-tunnel:close     | {"id":"connection-aaaa111111"}                                                 |
+      | ssh-tunnel:close     | "a:b"                                                                          |
+      | ssh-tunnel:close     | 42                                                                             |
 
   Scenario: A saved connection that is not there is answered on the status channel
     Given the ipc layer serves the cql channels over that cluster
@@ -170,3 +173,31 @@ Feature: Testing and opening connections through the pty channels
     Then the reply on "pty:connection-status:connection-zzzz999999" has "connected" equal to false
     And the reply on "pty:connection-status:connection-zzzz999999" has "error" equal to "the saved connection was not found [not-found]"
     And the cluster saw no connection attempt
+
+  Scenario: The connection card tests a saved connection by its ID, with the host and credentials read in Go
+    Given the cluster runs Cassandra version "4.1.3"
+    And the ipc layer serves the cql channels over that cluster
+    And a workspace "Main" exists with the ID "workspace-abc1234567"
+    And the main window invokes "connections:save" with the payload {"workspaceId":"workspace-abc1234567","connection":{"name":"Production","cqlshrc":"[connection]\nhostname = db-secret.internal\nport = 9042\n","info":{"id":"connection-aaaa111111","datacenter":"dc1","secrets":{"username":"cass-admin-7","password":"Zq9!hunter-two"}}}}
+    When the main window sends "pty:test-connection" with the payload {"requestID":"req1","processID":"proc1","workspaceID":"workspace-abc1234567","connectionID":"connection-aaaa111111"}
+    Then the reply on "pty:test-connection:req1" has "connected" equal to true
+    And the reply on "pty:test-connection:req1" has "version" equal to "4.1.3"
+    And the reply on "pty:test-connection:req1" does not contain "Zq9!hunter-two"
+    And the reply on "pty:test-connection:req1" does not contain "db-secret"
+    And the cluster saw the username "cass-admin-7" and the password "Zq9!hunter-two"
+    And 0 sessions are open at the cluster through the pty channels
+
+  Scenario: The card's test of a saved connection that is not there is answered with a fixed text
+    Given the ipc layer serves the cql channels over that cluster
+    And a workspace "Main" exists with the ID "workspace-abc1234567"
+    When the main window sends "pty:test-connection" with the payload {"requestID":"req1","processID":"proc1","workspaceID":"workspace-abc1234567","connectionID":"connection-zzzz999999"}
+    Then the reply on "pty:test-connection:req1" has "connected" equal to false
+    And the reply on "pty:test-connection:req1" has "error" equal to "the saved connection was not found [not-found]"
+    And the cluster saw no connection attempt
+
+  Scenario: Closing the tunnel of a connection that has none is quiet, and the intro window cannot do it
+    Given the ipc layer serves the cql channels over that cluster
+    When the main window sends "ssh-tunnel:close" with the payload "connection-aaaa111111"
+    Then the call has no replies
+    When the intro window sends "ssh-tunnel:close" with the payload "connection-aaaa111111"
+    Then the call is refused for this window

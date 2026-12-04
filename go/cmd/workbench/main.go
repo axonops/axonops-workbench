@@ -41,6 +41,8 @@ func main() {
 }
 
 func run() error {
+	// A restarted instance waits here for the one that started it to end.
+	waitForRelaunchParent()
 	if assetsRoot() == "" {
 		return errors.New("this build has no embedded renderer yet: build with -tags dev and set " + devRootEnv)
 	}
@@ -208,28 +210,30 @@ func run() error {
 	// The IPCRenderer compatibility layer: the one bound service, in front of
 	// the services above and made last because it needs all of them.
 	host := &wailsHost{app: app}
-	reg, err := ipc.NewRegistry(&ipc.Deps{
-		Host:      host,
-		AppFormat: ipc.AppFormat{DevMode: !packaged, LinuxSnap: firstEnv("SNAP", "SNAP_REVISION"), LinuxFlatpak: os.Getenv("FLATPAK_ID")},
-		Config:    cfgSvc,
-		Logging:   logSvc,
-		Crypto:    cryptoSvc,
-		Keychain:  keychainSvc,
-		Files:     filesSvc,
-		Roots:     fileMgr,
-		SSHTunnel: sshSvc,
-		Credits:   creditsSvc,
-		CQL:       cqlSvc,
-		Docker:    dockerSvc,
-		Transform: transformSvc,
-		MachineID: machineid.NewService(),
-	})
+	deps := &ipc.Deps{
+		Host:            host,
+		MinimiseOnClose: runtime.GOOS == "darwin",
+		AppFormat:       ipc.AppFormat{DevMode: !packaged, LinuxSnap: firstEnv("SNAP", "SNAP_REVISION"), LinuxFlatpak: os.Getenv("FLATPAK_ID")},
+		Config:          cfgSvc,
+		Logging:         logSvc,
+		Crypto:          cryptoSvc,
+		Keychain:        keychainSvc,
+		Files:           filesSvc,
+		Roots:           fileMgr,
+		SSHTunnel:       sshSvc,
+		Credits:         creditsSvc,
+		CQL:             cqlSvc,
+		Docker:          dockerSvc,
+		Transform:       transformSvc,
+		MachineID:       machineid.NewService(),
+	}
+	reg, err := ipc.NewRegistry(deps)
 	if err != nil {
 		return err
 	}
 	ipcSvc := ipc.NewService(reg, ipc.WithWindowResolver(callingWindow))
 	bindServices(app, ipcSvc)
-	newWindows(app)
+	newWindows(app, deps.Terminator())
 	installProbe(app)
 	if err := app.Run(); err != nil {
 		return err

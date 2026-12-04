@@ -48,9 +48,22 @@ func introWindowOptions() application.WebviewWindowOptions {
 // small frameless intro window shown meanwhile (it is closed by the
 // lifecycle handshake). The hidden background-processes window of Electron
 // has no counterpart: its work is done by Go services.
-func newWindows(app *application.App) {
-	guardNavigation(app.Window.NewWithOptions(mainWindowOptions()), mainPage)
+func newWindows(app *application.App, term *ipc.Terminator) {
+	mainWin := app.Window.NewWithOptions(mainWindowOptions())
+	guardNavigation(mainWin, mainPage)
+	holdClose(mainWin, term)
 	guardNavigation(app.Window.NewWithOptions(introWindowOptions()), introPage)
+}
+
+// holdClose cancels the first close of the main window so the page can close
+// its work areas before the app ends (see ipc.Terminator). The hook only
+// answers; the app is ended by the terminator's timer.
+func holdClose(w application.Window, term *ipc.Terminator) {
+	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if term.OnClose(w.Name()) {
+			e.Cancel()
+		}
+	})
 }
 
 // loadedEvents are the events each platform raises when the top frame has

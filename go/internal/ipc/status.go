@@ -105,11 +105,6 @@ var deferred = merge(
 		"ssh-tunnel:create", "ssh-tunnel:create:result:*"),
 	group("no Go home: sshtunnel.Service has no update, no terminate of a creation in flight and no close queue",
 		"ssh-tunnel:update", "ssh-tunnel:terminate", "ssh-tunnel:close:queue"),
-	group("transform group: transform.Service covers it, the payload adapter and the grant-based call sites "+
-		"come with the group",
-		"detect-differentiation", "detect-differentiation:result:*",
-		"blob:read-convert", "blob:read-convert:result:*"),
-	group("message boxes need a Host method", "box:create", "box:*"),
 	group("by design: no public key or key material is handed to the renderer; the call sites that fetch a key "+
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
@@ -120,10 +115,6 @@ var deferred = merge(
 		"cli:import-connection:result", "cli:import-connection:test-connection:result", "cli:import-workspace",
 		"cli:import-workspace:result", "cli:list-connections", "cli:list-connections:result",
 		"cli:list-workspaces", "cli:list-workspaces:result"),
-	group("window control: needs the close-prevention flow (app-terminating) and a relaunch",
-		"options:actions:quit", "options:actions:restart", "app-terminating"),
-	group("window control: platform calls not wired in this slice",
-		"content-protection", "badge:update"),
 	group("webview: the webview tag has no Wails equivalent (#1108)", "reload-webview"),
 	group("not needed: only stored the Electron webContents id", "view-content-id"),
 )

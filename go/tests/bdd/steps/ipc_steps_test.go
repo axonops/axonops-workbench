@@ -480,14 +480,22 @@ func (w *world) everySourceChannelIsAccountedFor() error {
 
 type quietHost struct{}
 
-func (quietHost) Push(string, string, any) error { return nil }
-func (quietHost) Show(string)                    {}
-func (quietHost) Maximise(string)                {}
-func (quietHost) Close(string)                   {}
-func (quietHost) ToggleFullscreen(string)        {}
-func (quietHost) IsFocused(string) bool          { return false }
-func (quietHost) Quit()                          {}
-func (quietHost) IsDarkMode() bool               { return false }
+func (quietHost) Push(string, string, any) error    { return nil }
+func (quietHost) Show(string)                       {}
+func (quietHost) Maximise(string)                   {}
+func (quietHost) Close(string)                      {}
+func (quietHost) ToggleFullscreen(string)           {}
+func (quietHost) IsFocused(string) bool             { return false }
+func (quietHost) Quit()                             {}
+func (quietHost) Minimise(string)                   {}
+func (quietHost) Hide(string)                       {}
+func (quietHost) Relaunch() error                   { return nil }
+func (quietHost) SetBadge(int)                      {}
+func (quietHost) SetContentProtection(string, bool) {}
+func (quietHost) ShowMessageBox(string, ipc.MessageBox, func(int)) error {
+	return nil
+}
+func (quietHost) IsDarkMode() bool { return false }
 func (quietHost) ShowContextMenu(string, []ipc.MenuItem, int, int, func(ipc.MenuItem)) error {
 	return nil
 }

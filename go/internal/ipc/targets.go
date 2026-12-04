@@ -11,13 +11,17 @@ import (
 // name. The set is closed on purpose: a handler that needs something new from
 // the shell adds it here, where a reviewer sees it.
 var hostTargets = map[string]bool{
-	"lifecycle": true, // the start-up handshake between the intro and main windows
-	"window":    true, // show, maximise, close, full screen and focus of a window
-	"quit":      true, // ends the application
-	"app":       true, // facts about the build
-	"theme":     true, // the operating system's colour scheme
-	"stage":     true, // picked files kept in memory for the page
-	"opener":    true, // the operating system's handler for a link or a preview file
+	"lifecycle":  true, // the start-up handshake between the intro and main windows
+	"window":     true, // show, maximise, close, full screen and focus of a window
+	"quit":       true, // ends the application
+	"app":        true, // facts about the build
+	"theme":      true, // the operating system's colour scheme
+	"stage":      true, // picked files kept in memory for the page
+	"terminate":  true, // the app-terminating flow: quit, restart and the close button
+	"protection": true, // screenshot and recording protection of a window
+	"badge":      true, // the number on the app's icon
+	"box":        true, // a native message box
+	"opener":     true, // the operating system's handler for a link or a preview file
 }
 
 // CheckTargets returns a problem for every target of every spec that does not

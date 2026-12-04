@@ -69,9 +69,10 @@ type world struct {
 	tf transformState
 
 	// ipc
-	ip ipcState
-	cu customState
-	sf stagedState
+	ip  ipcState
+	cu  customState
+	sf  stagedState
+	win windowWorld
 
 	// credits
 	cd creditsState

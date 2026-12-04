@@ -1,10 +1,10 @@
 {
   "rendererVerbs": {
     "invoke": 40,
-    "on": 91,
+    "on": 92,
     "push": 37,
-    "removeAllListeners": 32,
-    "send": 97,
+    "removeAllListeners": 33,
+    "send": 98,
     "sendToHost": 1
   },
   "maxSendArgs": 1,
@@ -380,7 +380,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3109,
+          "line": 3149,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -421,7 +421,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3117,
+          "line": 3157,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -430,7 +430,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3119,
+          "line": 3159,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -471,7 +471,16 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3043,
+          "line": 3026,
+          "side": "renderer",
+          "window": "main",
+          "verb": "send",
+          "channel": "blob:read-convert",
+          "args": 1
+        },
+        {
+          "file": "renderer/js/events/connections/ipc-cql-operations.js",
+          "line": 3083,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -512,7 +521,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3049,
+          "line": 3032,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -521,7 +530,25 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3051,
+          "line": 3034,
+          "side": "renderer",
+          "window": "main",
+          "verb": "removeAllListeners",
+          "channel": "blob:read-convert:result:*",
+          "args": 0
+        },
+        {
+          "file": "renderer/js/events/connections/ipc-cql-operations.js",
+          "line": 3089,
+          "side": "renderer",
+          "window": "main",
+          "verb": "on",
+          "channel": "blob:read-convert:result:*",
+          "args": 1
+        },
+        {
+          "file": "renderer/js/events/connections/ipc-cql-operations.js",
+          "line": 3091,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1548,7 +1575,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3282,
+          "line": 3322,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3619,7 +3646,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 6531,
+          "line": 6571,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4159,7 +4186,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 4940,
+          "line": 4980,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4269,7 +4296,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 8442,
+          "line": 8482,
           "side": "renderer",
           "window": "main",
           "verb": "on",

@@ -43,11 +43,39 @@ type Host interface {
 	Quit()
 	// IsDarkMode reports whether the operating system theme is dark.
 	IsDarkMode() bool
+	// Minimise minimises a window.
+	Minimise(window string)
+	// Hide hides a window without closing it.
+	Hide(window string)
+	// Relaunch starts a new instance of the app, which waits for this one to
+	// end before it takes the single-instance lock. The arguments are those of
+	// this process; nothing comes from a page.
+	Relaunch() error
+	// SetBadge sets the number on the app's icon, where the platform has one
+	// (macOS); elsewhere it does nothing. Zero clears it.
+	SetBadge(count int)
+	// SetContentProtection keeps a window out of screenshots and screen
+	// recordings, where the platform can; elsewhere it does nothing.
+	SetContentProtection(window string, on bool)
+	// ShowMessageBox shows a native message box over a window and calls
+	// onClose with the index of the button that was picked. It returns once
+	// the box is shown, not when it closes; onClose is not called when the box
+	// is dismissed without a pick. The box is already validated.
+	ShowMessageBox(window string, box MessageBox, onClose func(button int)) error
 	// ShowContextMenu pops a native menu up in a window at a point (in the
 	// window's own coordinates) and calls onSelect with the item the person
 	// picks. It returns once the menu is shown, not when it closes; onSelect is
 	// never called if nothing is picked. The items are already validated.
 	ShowContextMenu(window string, items []MenuItem, x, y int, onSelect func(MenuItem)) error
+}
+
+// MessageBox is a native message box. Kind is one of "none", "info",
+// "warning", "error" and "question"; it only changes the icon.
+type MessageBox struct {
+	Kind    string
+	Title   string
+	Message string
+	Buttons []string
 }
 
 // MenuItem is one entry of a context menu. A menu is built from data only:
@@ -104,6 +132,13 @@ type Deps struct {
 	// operating system's own is used when it is nil.
 	Launcher Launcher
 
+	// MinimiseOnClose makes the main window's close button minimise it (macOS).
+	MinimiseOnClose bool
+
+	termMu    sync.Mutex
+	term      *Terminator
+	boxMu     sync.Mutex
+	boxes     map[string]*struct{}
 	openMu    sync.Mutex
 	openState *opener
 	stageMu   sync.Mutex

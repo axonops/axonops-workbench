@@ -327,6 +327,15 @@ type fakeHost struct {
 	pushTo  []string
 	menus   []shownMenu
 	menuErr error
+
+	badge       []int
+	protection  []bool
+	boxes       []MessageBox
+	boxWindows  []string
+	boxErr      error
+	boxClose    func(button int)
+	relaunches  int
+	relaunchErr error
 }
 
 type shownMenu struct {
@@ -351,7 +360,32 @@ func (h *fakeHost) Close(w string)            { h.rec("close:" + w) }
 func (h *fakeHost) ToggleFullscreen(w string) { h.rec("fullscreen:" + w) }
 func (h *fakeHost) IsFocused(string) bool     { return h.focus }
 func (h *fakeHost) Quit()                     { h.rec("quit") }
-func (h *fakeHost) IsDarkMode() bool          { return h.dark }
+func (h *fakeHost) Minimise(w string)         { h.rec("minimise:" + w) }
+func (h *fakeHost) Hide(w string)             { h.rec("hide:" + w) }
+func (h *fakeHost) Relaunch() error {
+	h.mu.Lock()
+	h.relaunches++
+	h.events = append(h.events, "relaunch")
+	h.mu.Unlock()
+	return h.relaunchErr
+}
+func (h *fakeHost) SetBadge(n int) { h.mu.Lock(); h.badge = append(h.badge, n); h.mu.Unlock() }
+func (h *fakeHost) SetContentProtection(w string, on bool) {
+	h.mu.Lock()
+	h.protection = append(h.protection, on)
+	h.events = append(h.events, "protect:"+w)
+	h.mu.Unlock()
+}
+func (h *fakeHost) ShowMessageBox(w string, b MessageBox, onClose func(int)) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.events = append(h.events, "box:"+w)
+	h.boxes = append(h.boxes, b)
+	h.boxWindows = append(h.boxWindows, w)
+	h.boxClose = onClose
+	return h.boxErr
+}
+func (h *fakeHost) IsDarkMode() bool { return h.dark }
 func (h *fakeHost) ShowContextMenu(w string, items []MenuItem, x, y int, onSelect func(MenuItem)) error {
 	h.rec("menu:" + w)
 	h.menus = append(h.menus, shownMenu{window: w, items: items, x: x, y: y, onSelect: onSelect})

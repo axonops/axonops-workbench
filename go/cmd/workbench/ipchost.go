@@ -95,6 +95,55 @@ func (h *wailsHost) IsFocused(window string) bool {
 
 func (h *wailsHost) Quit() { h.app.Quit() }
 
+func (h *wailsHost) Minimise(window string) {
+	if w, ok := h.window(window); ok {
+		w.Minimise()
+	}
+}
+
+func (h *wailsHost) Hide(window string) {
+	if w, ok := h.window(window); ok {
+		w.Hide()
+	}
+}
+
+func (h *wailsHost) Relaunch() error { return relaunchSelf() }
+
+// SetContentProtection is passed to the window; on Linux Wails has no
+// implementation behind it, so it is accepted and does nothing there.
+func (h *wailsHost) SetContentProtection(window string, on bool) {
+	if w, ok := h.window(window); ok {
+		w.SetContentProtection(on)
+	}
+}
+
+// ShowMessageBox shows the box over the window. The native dialog may block
+// the thread that shows it until it is answered, so it is shown from a
+// goroutine of its own.
+func (h *wailsHost) ShowMessageBox(window string, box ipc.MessageBox, onClose func(button int)) error {
+	w, ok := h.window(window)
+	if !ok {
+		return errors.New("window not found: " + window)
+	}
+	var dlg *application.MessageDialog
+	switch box.Kind {
+	case "error":
+		dlg = h.app.Dialog.Error()
+	case "warning":
+		dlg = h.app.Dialog.Warning()
+	case "question":
+		dlg = h.app.Dialog.Question()
+	default:
+		dlg = h.app.Dialog.Info()
+	}
+	dlg.SetTitle(box.Title).SetMessage(box.Message).AttachToWindow(w)
+	for i, label := range box.Buttons {
+		dlg.AddButton(label).OnClick(func() { onClose(i) })
+	}
+	go dlg.Show()
+	return nil
+}
+
 func (h *wailsHost) IsDarkMode() bool { return h.app.Env.IsDarkMode() }
 
 // callingWindow names the window a bound call came from; Wails puts it in the

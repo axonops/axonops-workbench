@@ -3017,6 +3017,46 @@ let updateActionStatusForInsertRow,
                               maxItemSize = Bytes(maxItemSize) || 2097152
                             } catch (e) {}
 
+                            // The Go build picks a file as a grant, not a path; the main process reads it and applies the size limit
+                            if (window.__goIPC !== undefined) {
+                              let requestID = getRandom.id(20),
+                                ringSpinnerElement = $(this).parent().parent().parent().children('svg[l-ring-2]'),
+                                showRingSpinnerTimeout = setTimeout(() => ringSpinnerElement.addClass('show'), 500)
+
+                              IPCRenderer.send('blob:read-convert', {
+                                requestID,
+                                grant: selectedItem.token,
+                                maxBytes: maxItemSize
+                              })
+
+                              IPCRenderer.on(`blob:read-convert:result:${requestID}`, (_, data) => {
+                                try {
+                                  IPCRenderer.removeAllListeners(`blob:read-convert:result:${requestID}`)
+                                } catch (e) {}
+
+                                try {
+                                  clearTimeout(showRingSpinnerTimeout)
+                                } catch (e) {}
+
+                                ringSpinnerElement.removeClass('show')
+
+                                if (data.tooLarge)
+                                  showToast(I18next.capitalize(I18next.t('upload item')), I18next.capitalizeFirstLetter(I18next.replaceData('the size of the uploaded item is greater than the maximum allowed size of [b]$data[/b]. Please consider to change that in the config file or try with smaller item', [Bytes(maxItemSize)])) + '.', 'failure')
+
+                                inputField.data('value', data.itemHEXString)
+
+                                let shown = data.itemHEXString.length <= 0 ? '' : (data.itemHEXString.length > 100 ? `${data.itemHEXString.slice(0, 100)}...` : data.itemHEXString)
+
+                                inputField.val(shown).trigger('input')
+
+                                try {
+                                  inputObject.update()
+                                } catch (e) {}
+                              })
+
+                              return
+                            }
+
                             FS.stat(selectedItem, (err, stats) => {
                               if (err)
                                 return

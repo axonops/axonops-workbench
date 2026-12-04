@@ -35,6 +35,19 @@ const {
 let dockerComposeBinary = 'docker compose'
 
 /**
+ * In the Go/Wails build the page has no Node `fs` nor shell; local clusters are
+ * handled by the main process through the `docker:*` channels, and a project is
+ * named by its folder ID, never by a path. The shim defines `window.__goIPC`.
+ */
+const viaIPC = () => typeof window != 'undefined' && window.__goIPC !== undefined,
+  // Folders of the projects created in this window, whose saving the main process has already done
+  createdFolders = new Set(),
+  escapeOutput = (text) => `${text}`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
+  // What a failed call tells the user: the message of the error is a fixed text of the main process
+  failureText = (e) => `<pre>${escapeOutput((e && e.message) || e)}</pre>`,
+  portText = (port) => port > 0 ? `${port}` : null
+
+/**
  * The Docker compose class with different attributes and methods
  * With each docker container an instance from this class is created
  */
@@ -62,7 +75,33 @@ class DockerCompose {
    *
    * Cassandra's version can be chosen, values are [3.11, 4.0 (default)]
    */
-  async createDockerComposeYAML(cassandraVersion = '4.0', installAxonOps = true, numOfNodes = 3) {
+  async createDockerComposeYAML(cassandraVersion = '4.0', installAxonOps = true, numOfNodes = 3, name = '') {
+    // The main process makes the folder ID, the ports and the compose file, and saves the project
+    if (viaIPC()) {
+      try {
+        addLog(`Create local cluster with Cassandra v${cassandraVersion} and ${numOfNodes} node(s)`, 'process')
+      } catch (e) {}
+
+      let project = await IPCRenderer.invoke('docker:create', {
+        name: name || '',
+        cassandraVersion: `${cassandraVersion}`,
+        nodes: numOfNodes,
+        installAxonOps: !!installAxonOps
+      })
+
+      this.folderName = this.containerName = project.folder
+
+      createdFolders.add(project.folder)
+
+      return {
+        ...project,
+        ports: {
+          axonops: portText(project.ports.axonops),
+          cassandra: portText(project.ports.cassandra)
+        }
+      }
+    }
+
     // Add log about this process
     try {
       addLog(`Create local cluster config file with Cassandra v${cassandraVersion} and ${numOfNodes} node(s)`, 'process')
@@ -281,6 +320,41 @@ class DockerCompose {
       addLog(`Start local cluster in path '${Path.join(DockerContainersPath, this.folderName)}' under name 'cassandra_${containerName}'`, 'process')
     } catch (e) {}
 
+    // The main process migrates an old compose file itself and runs the command with no shell
+    if (viaIPC()) {
+      try {
+        if (pinnedToastID != undefined)
+          pinnedToast.update(pinnedToastID, '++Starting the containers, this can take a while.')
+      } catch (e) {}
+
+      let feedback
+
+      try {
+        let result = await IPCRenderer.invoke('docker:start', {
+          folder: this.folderName
+        })
+
+        feedback = {
+          status: result.ok,
+          error: result.ok ? '' : `<pre>${escapeOutput(result.output)}</pre>`
+        }
+      } catch (e) {
+        feedback = {
+          status: false,
+          error: failureText(e)
+        }
+      }
+
+      try {
+        if (pinnedToastID != undefined)
+          pinnedToast.update(pinnedToastID, ...(feedback.status ? ['++Waiting for Cassandra to be up and ready.'] : [true, true]))
+      } catch (e) {}
+
+      callback(feedback)
+
+      return
+    }
+
     // Automatically migrate legacy docker-compose file if needed
     try {
       let migrationResult = await migrateDockerComposeFile(Path.join(DockerContainersPath, this.folderName))
@@ -368,6 +442,27 @@ class DockerCompose {
     // Set the container's name, or use the instance's one
     containerName = containerName || this.containerName
 
+    if (viaIPC()) {
+      IPCRenderer.invoke('docker:stop', {
+        folder: this.folderName
+      }).then((result) => ({
+        status: result.ok,
+        error: result.ok ? '' : escapeOutput(result.output)
+      })).catch((e) => ({
+        status: false,
+        error: escapeOutput((e && e.message) || e)
+      })).then((feedback) => {
+        try {
+          if (pinnedToastID != undefined)
+            pinnedToast.update(pinnedToastID, true, true)
+        } catch (e) {}
+
+        callback(feedback)
+      })
+
+      return
+    }
+
     // Add log about this process
     try {
       addLog(`Stop local cluster in path '${Path.join(DockerContainersPath, this.folderName)}' under name 'cassandra_${containerName}'`, 'process')
@@ -431,6 +526,28 @@ class DockerCompose {
  * @Return: {boolean} the host machine has `docker compose` and the user is in the docker group or not
  */
 let checkDockerCompose = (callback) => {
+  // The main process runs the probes and reads the groups of the process
+  if (viaIPC())
+    return Modules.Config.getConfig(async (config) => {
+      let selectedManagementTool = config.get('features', 'containersManagementTool'),
+        result = {
+          installed: false,
+          groupOk: true
+        }
+
+      try {
+        result = await IPCRenderer.invoke('docker:check')
+
+        dockerComposeBinary = `${result.tool == 'podman' ? 'podman' : 'docker'} compose`
+      } catch (e) {
+        try {
+          errorLog(e, 'local clusters')
+        } catch (e) {}
+      }
+
+      callback(result.installed, result.groupOk, selectedManagementTool)
+    })
+
   // Inner function to check the given command and call a callback function
   let checkProcess = (command, callback) => Terminal.run(command, (err, data, stderr) => {
       // Add log about this process
@@ -643,6 +760,11 @@ let checkCassandraInContainer = (pinnedToastID, port, callback, timestamp = null
  * @Return: {boolean} whether or not the project is running
  */
 let checkProjectIsRunning = (folderName, callback) => {
+  if (viaIPC())
+    return IPCRenderer.invoke('docker:is-running', {
+      folder: folderName
+    }).then((running) => callback(running === true), () => callback(false))
+
   // Get all running containers
   Terminal.run('docker ps -a', (err, data, stderr) => {
     // Initial result is `false`
@@ -667,6 +789,28 @@ let checkProjectIsRunning = (folderName, callback) => {
  * @Return: {object} AxonOps agent and Apache Cassandra ports in the passed YAML file
  */
 let getPortsFromYAMLFile = async (folderName) => {
+  if (viaIPC()) {
+    try {
+      let ports = await IPCRenderer.invoke('docker:ports', {
+        folder: folderName
+      })
+
+      return {
+        axonops: portText(ports.axonops),
+        cassandra: portText(ports.cassandra)
+      }
+    } catch (e) {
+      try {
+        errorLog(e, 'local clusters')
+      } catch (e) {}
+
+      return {
+        axonops: null,
+        cassandra: null
+      }
+    }
+  }
+
   // The final result which be returned
   let ports = {
     axonops: null,
@@ -733,9 +877,25 @@ let getProjects = async () => {
     addLog(`Retrieve saved local clusters`, 'process')
   } catch (e) {}
 
-  // The Go build has no local clusters channels yet, so there is nothing to list
-  if (typeof window != 'undefined' && window.__goIPC !== undefined)
-    return projects
+  if (viaIPC()) {
+    try {
+      let listed = await IPCRenderer.invoke('docker:projects')
+
+      return Array.isArray(listed) ? listed.map((project) => ({
+        ...project,
+        ports: {
+          axonops: portText(project.ports.axonops),
+          cassandra: portText(project.ports.cassandra)
+        }
+      })) : projects
+    } catch (e) {
+      try {
+        errorLog(e, 'local clusters')
+      } catch (e) {}
+
+      return projects
+    }
+  }
 
   try {
     // Get all workspaces
@@ -769,6 +929,10 @@ let getProjects = async () => {
  * @Return: {boolean} the saving process has succeeded or failed
  */
 let saveProject = async (project) => {
+  // A project made through the main process is saved by it; nothing else can be saved from the page
+  if (viaIPC())
+    return project != undefined && createdFolders.has(project.folder) ? 1 : 0
+
   // Saving process status: [0: Not saved, 1: Saved]
   let status = 0
 
@@ -816,6 +980,23 @@ let saveProject = async (project) => {
  * @Return: {boolean} the deletion process has succeeded or failed
  */
 let deleteProject = async (folderName, keepFiles = false) => {
+  if (viaIPC()) {
+    try {
+      await IPCRenderer.invoke('docker:delete', {
+        folder: folderName,
+        keepFiles: !!keepFiles
+      })
+
+      return true
+    } catch (e) {
+      try {
+        errorLog(e, 'local clusters')
+      } catch (e) {}
+
+      return false
+    }
+  }
+
   // Deletion process status: [false: Not deleted, true: Deleted]
   let status = false
 

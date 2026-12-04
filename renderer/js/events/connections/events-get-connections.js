@@ -4053,6 +4053,19 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                         fileName = Path.join(getWorkspaceFolderPath(getActiveWorkspaceID()), connectionElement.attr('data-folder'), fileName)
                                       } catch (e) {}
 
+                                      // The Go build writes through a grant of the save dialog; no path reaches the page
+                                      if (window.__goIPC !== undefined)
+                                        return saveContentWithDialog(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, fileName, generateFn, (err, saved) => {
+                                          // The dialog was cancelled
+                                          if (saved == undefined && err == undefined)
+                                            return
+
+                                          if (err)
+                                            return showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the file')) + '.', 'failure')
+
+                                          showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('the file has been saved successfully')) + '.', 'success')
+                                        })
+
                                       let dialogID = getRandom.id(5),
                                         dialogData = {
                                           id: dialogID,

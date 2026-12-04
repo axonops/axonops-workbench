@@ -848,6 +848,67 @@ let errorLog = (error, process) => {
 }
 
 /**
+ * Save content to a file the user picks in a native save dialog (the Go/Wails build)
+ *
+ * The page never gets a path: the main process answers with a single-use grant, and the content is written through it
+ *
+ * @Parameters:
+ * {string} `title` the dialog's title
+ * {string} `suggestedName` the file name to suggest; only its last component is used
+ * {string|object|function} `content` text, bytes, or a function that is given a callback and calls it with the text or bytes
+ * {object} `callback` called with no arguments if the dialog was cancelled, with `(undefined, true)` once saved, or with `(error)`
+ */
+let saveContentWithDialog = (title, suggestedName, content, callback) => {
+  let dialogID = getRandom.id(10),
+    toPayload = (token, data) => {
+      if (typeof data === 'string')
+        return {
+          token,
+          text: data
+        }
+
+      let bytes = data instanceof Uint8Array ? data : new Uint8Array(data.buffer || data),
+        binary = ''
+
+      for (let i = 0; i < bytes.length; i += 0x8000)
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+
+      return {
+        token,
+        text: btoa(binary),
+        encoding: 'base64'
+      }
+    },
+    write = (token, data) => IPCRenderer.invoke('grant:write', toPayload(token, data)).then(() => callback(undefined, true), (e) => callback(e || new Error('failed')))
+
+  IPCRenderer.on(`dialog:${dialogID}`, (_, grants) => {
+    try {
+      IPCRenderer.removeAllListeners(`dialog:${dialogID}`)
+    } catch (e) {}
+
+    if (!Array.isArray(grants) || grants.length <= 0)
+      return callback()
+
+    try {
+      if (typeof content === 'function')
+        return content((data) => write(grants[0].token, data))
+
+      write(grants[0].token, content)
+    } catch (e) {
+      callback(e)
+    }
+  })
+
+  IPCRenderer.send('dialog:create', {
+    id: dialogID,
+    title,
+    type: 'showSaveDialog',
+    properties: ['showHiddenFiles', 'createDirectory', 'promptToCreate'],
+    defaultPath: `${suggestedName}`
+  })
+}
+
+/**
  * Close all active work areas - connections and sandbox projects -
  * This function is called once the user decides to close all work areas, and on app termination
  */
@@ -860,8 +921,9 @@ let closeAllWorkareas = () => {
     addLog(`Close all active work areas, count is '${workareas.length}' work area(s)`, 'process')
   } catch (e) {}
 
-  // Loop through each docker/sandbox project and attempt to close it
-  Modules.Docker.getProjects().then((projects) => projects.forEach((project) => Modules.Docker.getDockerInstance(project.folder).stopDockerCompose(undefined, () => {})))
+  // Loop through each docker/sandbox project and attempt to close it; the Go build stops the projects it started when it exits
+  if (window.__goIPC === undefined)
+    Modules.Docker.getProjects().then((projects) => projects.forEach((project) => Modules.Docker.getDockerInstance(project.folder).stopDockerCompose(undefined, () => {})))
 
   // Loop through all work areas
   workareas.each(function() {

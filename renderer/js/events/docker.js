@@ -136,7 +136,7 @@
           let dockerObject = new Modules.Docker.DockerCompose()
 
           // Create the Docker compose YAML file
-          dockerObject.createDockerComposeYAML(cassandraVersion, installAxonOps, numOfNodes).then((project) => {
+          dockerObject.createDockerComposeYAML(cassandraVersion, installAxonOps, numOfNodes, manipulateText(dockerProjectName).length != 0 ? dockerProjectName : '').then((project) => {
             // If a name has been given then adopt it
             if (manipulateText(dockerProjectName).length != 0)
               project.name = dockerProjectName
@@ -224,6 +224,12 @@
               // Now attempt to start/run the created docker project
               setTimeout(() => runProject(), 250)
             })
+          }).catch((e) => {
+            try {
+              errorLog(e, 'local clusters')
+            } catch (e) {}
+
+            showToast(I18next.capitalize(I18next.t('create local cluster')), I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to add the local cluster')) + '.', 'failure')
           })
         })
       })

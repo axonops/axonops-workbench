@@ -87,6 +87,22 @@ let updateActionStatusForInsertRow,
             descriptionFileName = Path.join(getWorkspaceFolderPath(getActiveWorkspaceID()), connectionElement.attr('data-folder'), descriptionFileName)
           } catch (e) {}
 
+          // The Go build writes through a grant of the save dialog; no path reaches the page
+          if (window.__goIPC !== undefined) {
+            saveContentWithDialog(I18next.capitalize(I18next.t('save CQL description')), descriptionFileName, description, (err, saved) => {
+              // The dialog was cancelled
+              if (saved == undefined && err == undefined)
+                return
+
+              if (err)
+                return showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the CQL description')) + '.', 'failure')
+
+              showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.replaceData('the cql description has been successfully saved as a text file, the size is $data', [Bytes(ValueSize(description))])) + '.', 'success')
+            })
+
+            return
+          }
+
           let dialogID = getRandom.id(5),
             dialogData = {
               id: dialogID,

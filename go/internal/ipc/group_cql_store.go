@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/axonops/axonops-workbench/go/internal/services/docker"
 )
 
 // storedConnection is what the CQL channels need of a saved connection: its
@@ -32,6 +34,38 @@ func (s *connectionStore) stored(ctx context.Context, workspaceID, connectionID 
 	for _, v := range list {
 		if v.Info.ID == connectionID && !v.SCB {
 			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets}, nil
+		}
+	}
+	return storedConnection{}, ErrConnectionNotFound
+}
+
+// projectLister is the part of docker.Service the sandbox lookup uses.
+type projectLister interface {
+	Projects(ctx context.Context) ([]docker.Project, error)
+}
+
+// sandboxSource answers for the local clusters, which are not saved
+// connections: the cluster is on this machine at the Cassandra port of its
+// project, with no credentials. Anything else goes to the saved connections.
+type sandboxSource struct {
+	inner    connectionSource
+	projects projectLister
+}
+
+func (s sandboxSource) stored(ctx context.Context, workspaceID, connectionID string) (storedConnection, error) {
+	if workspaceID != sandboxWorkspaceID {
+		if s.inner == nil {
+			return storedConnection{}, ErrConnectionNotFound
+		}
+		return s.inner.stored(ctx, workspaceID, connectionID)
+	}
+	list, err := s.projects.Projects(ctx)
+	if err != nil {
+		return storedConnection{}, ErrConnectionNotFound
+	}
+	for _, p := range list {
+		if p.Folder == connectionID && p.Ports.Cassandra > 0 {
+			return storedConnection{CQLSHRC: "[connection]\nhostname = 127.0.0.1\nport = " + strconv.Itoa(p.Ports.Cassandra) + "\n"}, nil
 		}
 	}
 	return storedConnection{}, ErrConnectionNotFound

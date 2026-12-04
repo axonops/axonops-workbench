@@ -110,6 +110,9 @@ func cqlGroup(d *Deps) []Entry {
 	if d.Files != nil && d.Keychain != nil && d.Crypto != nil {
 		h.store = &connectionStore{fs: d.Files, ws: newWorkspaceStore(d.Files), kc: d.Keychain, enc: d.Crypto}
 	}
+	if d.Docker != nil {
+		h.store = sandboxSource{inner: h.store, projects: d.Docker}
+	}
 	return h.entries()
 }
 

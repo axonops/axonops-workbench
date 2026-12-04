@@ -322,6 +322,10 @@ let getConnectionsIPC = async (workspaceID, rawData = false) => {
     addLog(`Retrieve saved connections`, 'process')
   } catch (e) {}
 
+  // The local clusters are projects of the Docker module, not saved connections
+  if (workspaceID == 'workspace-sandbox')
+    return connections
+
   try {
     let listed = await IPCRenderer.invoke('connections:list', {
       workspaceId: workspaceID
@@ -2064,6 +2068,10 @@ let ignoredConnections = [],
       if (viaIPC()) {
         // Asked by workspace and folder name; a failed call is not taken as a missing folder
         try {
+          // A local cluster's folder is the Docker module's, not a connection folder
+          if (workspaceID == 'workspace-sandbox')
+            throw 0
+
           accessible = await IPCRenderer.invoke('connections:accessible', {
             workspaceId: workspaceID,
             folder: connectionFolder

@@ -109,9 +109,7 @@ var deferred = merge(
 		"come with the group",
 		"detect-differentiation", "detect-differentiation:result:*",
 		"blob:read-convert", "blob:read-convert:result:*", "blob:convert-write", "blob:convert-write:result:*"),
-	group("dialogs: the renderer call sites must take grants (files.Choose*), not paths, so they change with "+
-		"their group; message boxes need a Host method",
-		"dialog:create", "dialog:*", "box:create", "box:*"),
+	group("message boxes need a Host method", "box:create", "box:*"),
 	group("by design: no public key or key material is handed to the renderer; the call sites that fetch a key "+
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
@@ -226,12 +224,22 @@ func ListedChannels() []string {
 // the Electron app.
 func isInternal(channel string) bool {
 	return channel == WindowLoaded || channel == KeytarFind || channel == KeytarSet || channel == KeytarDelete ||
-		channel == ConfigGetAll || channel == ConfigSetMany || channel == MachineID || isWorkspaceChannel(channel)
+		channel == ConfigGetAll || channel == ConfigSetMany || channel == MachineID || isWorkspaceChannel(channel) ||
+		isDockerChannel(channel) || channel == GrantWrite
 }
 
 func isWorkspaceChannel(channel string) bool {
 	switch channel {
 	case WorkspacesList, WorkspacesCreate, WorkspacesUpdate, WorkspacesDelete, WorkspacesAccessible:
+		return true
+	}
+	return false
+}
+
+func isDockerChannel(channel string) bool {
+	switch channel {
+	case DockerCheck, DockerProjects, DockerCreate, DockerPorts, DockerIsRunning, DockerStart, DockerStop,
+		DockerCancel, DockerDelete:
 		return true
 	}
 	return false

@@ -145,6 +145,19 @@ let getMachineID = async () => {
   // Final result which be returned
   let machineID = ''
 
+  // The Go build answers with a hash of the machine's ID; the raw ID never reaches the page
+  if (window.__goIPC !== undefined) {
+    try {
+      machineID = await IPCRenderer.invoke('machine:id')
+    } catch (e) {
+      try {
+        errorLog(e, 'functions')
+      } catch (e) {}
+    }
+
+    return machineID || ''
+  }
+
   /**
    * Get the unique machine's ID
    * Set the `original` property to `true` to avoid getting a hashed value (sha-256)
@@ -161,6 +174,232 @@ let getMachineID = async () => {
 
   // Return the machine ID
   return machineID
+}
+
+/**
+ * The point of the last mouse press in the window, which is where a context menu opens in the Go build
+ * (Electron opened its menu at the cursor by itself)
+ */
+let lastPointer = {
+  x: 0,
+  y: 0
+}
+
+try {
+  document.addEventListener('mousedown', (event) => lastPointer = {
+    x: Math.max(0, Math.round(event.clientX)),
+    y: Math.max(0, Math.round(event.clientY))
+  }, true)
+} catch (e) {}
+
+/**
+ * Read the payload object literal of a menu item's `click` string
+ * The string is built by the renderer itself: an arrow function that sends an event name and an object of keys and values
+ * It is never evaluated: only `'text'` (with the usual backslash escapes), `true`, `false` and whole numbers are understood
+ *
+ * @Parameters:
+ * {string} `body` the text between the braces
+ *
+ * @Return: {object} the payload, or `null` if the text is anything else
+ */
+let parseMenuPayload = (body) => {
+  let payload = {},
+    position = 0,
+    skip = () => {
+      while (position < body.length && /[\s,]/.test(body[position]))
+        position++
+    },
+    escapes = {
+      n: '\n',
+      t: '\t',
+      r: '\r',
+      b: '\b',
+      f: '\f',
+      v: '\v',
+      0: '\0'
+    }
+
+  skip()
+
+  while (position < body.length) {
+    let key = /^[A-Za-z_]\w*/.exec(body.slice(position))
+
+    if (key == null)
+      return null
+
+    position += key[0].length
+
+    let separator = /^\s*:\s*/.exec(body.slice(position))
+
+    if (separator == null)
+      return null
+
+    position += separator[0].length
+
+    if (body[position] == "'") {
+      let value = ''
+
+      position++
+
+      while (position < body.length && body[position] != "'") {
+        let char = body[position]
+
+        if (char == '\\') {
+          position++
+
+          let next = body[position]
+
+          if (next == undefined)
+            return null
+
+          if (next == 'u' && /^[0-9a-fA-F]{4}$/.test(body.substr(position + 1, 4))) {
+            value += String.fromCharCode(parseInt(body.substr(position + 1, 4), 16))
+            position += 5
+            continue
+          }
+
+          if (next == 'x' && /^[0-9a-fA-F]{2}$/.test(body.substr(position + 1, 2))) {
+            value += String.fromCharCode(parseInt(body.substr(position + 1, 2), 16))
+            position += 3
+            continue
+          }
+
+          value += escapes[next] != undefined ? escapes[next] : next
+          position++
+          continue
+        }
+
+        value += char
+        position++
+      }
+
+      if (body[position] != "'")
+        return null
+
+      position++
+      payload[key[0]] = value
+    } else {
+      let literal = /^(true|false|\d{1,9})(?![\w$.])/.exec(body.slice(position))
+
+      if (literal == null)
+        return null
+
+      position += literal[0].length
+      payload[key[0]] = /^\d/.test(literal[0]) ? parseInt(literal[0], 10) : literal[0] == 'true'
+    }
+
+    skip()
+  }
+
+  return payload
+}
+
+/**
+ * Convert a menu item of the Electron form to the one the Go build takes: a name of an event and its payload instead of a string of code
+ * An item that cannot be converted is left out
+ *
+ * @Parameters:
+ * {object} `item` the menu item: `label`, `type`, `enabled`, `visible`, `click`, `submenu`
+ *
+ * @Return: {object} the converted item, or `null`
+ */
+let toGoMenuItem = (item) => {
+  if (item == null || typeof item != 'object' || item.visible === false)
+    return null
+
+  if (item.type == 'separator')
+    return {
+      type: 'separator'
+    }
+
+  let converted = {
+    label: `${item.label}`
+  }
+
+  if (item.enabled === false)
+    converted.enabled = false
+
+  if (Array.isArray(item.submenu)) {
+    converted.submenu = item.submenu.map(toGoMenuItem).filter((subItem) => subItem != null)
+
+    return converted
+  }
+
+  if (typeof item.click == 'string' && item.click.trim().length > 0) {
+    let parts = /^\s*\(\)\s*=>\s*views\.main\.webContents\.send\('([A-Za-z0-9:_-]+)',\s*\{([\s\S]*)\}\s*\)\s*$/.exec(item.click),
+      payload = parts != null ? parseMenuPayload(parts[2]) : null
+
+    if (payload == null)
+      return null
+
+    converted.event = parts[1]
+    converted.payload = payload
+  }
+
+  return converted
+}
+
+/**
+ * Pop up a context menu at the cursor
+ * Electron evaluates the `click` strings in the main process; the Go build is given data and builds the menu itself
+ *
+ * @Parameters:
+ * {object} `items` the menu items
+ */
+let showContextMenu = (items) => {
+  if (window.__goIPC === undefined)
+    return IPCRenderer.send('show-context-menu', JSON.stringify(items))
+
+  IPCRenderer.send('show-context-menu', {
+    items: items.map(toGoMenuItem).filter((item) => item != null),
+    x: lastPointer.x,
+    y: lastPointer.y
+  })
+}
+
+/**
+ * The Go build keeps the credentials typed in the connect prompt here, in memory, keyed by the connection's ID
+ * They are never put in the page's attributes, never logged and never saved unless the user confirms saving them
+ * They go to the main process in the payload of the test or connect request, which uses them once
+ */
+let promptedCredentials = {}
+
+let setPromptedCredentials = (connectionID, credentials) => {
+  promptedCredentials[connectionID] = {
+    ...(promptedCredentials[connectionID] || {}),
+    ...credentials
+  }
+}
+
+// Forget the credentials of a connection: the `auth` ones, the `ssh` ones, or all of them
+let forgetPromptedCredentials = (connectionID, section = 'all') => {
+  let fields = {
+    auth: ['username', 'password', 'vaultToken'],
+    ssh: ['sshUsername', 'sshPassword', 'sshPassphrase']
+  }
+
+  if (section == 'all' || promptedCredentials[connectionID] == undefined)
+    return delete promptedCredentials[connectionID]
+
+  for (let field of fields[section] || [])
+    delete promptedCredentials[connectionID][field]
+}
+
+// Which of the five values the prompt takes have been typed for a connection: `[username, password, sshUsername, sshPassword, sshPassphrase]`, with `undefined` for the others
+let getPromptedCredentials = (connectionID) => ['username', 'password', 'sshUsername', 'sshPassword', 'sshPassphrase'].map((field) => (promptedCredentials[connectionID] || {})[field])
+
+// The `credentials` of a test or connect request, or `undefined` when nothing was typed
+let promptedCredentialsPayload = (connectionID) => {
+  let credentials = {}
+
+  for (let field of ['username', 'password', 'sshUsername', 'sshPassword', 'sshPassphrase']) {
+    let value = (promptedCredentials[connectionID] || {})[field]
+
+    if (typeof value == 'string' && value.length > 0)
+      credentials[field] = value
+  }
+
+  return Object.keys(credentials).length > 0 ? credentials : undefined
 }
 
 /**

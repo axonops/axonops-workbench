@@ -1731,6 +1731,15 @@ let getQueryTracingResult = (connectionID, sessionID, callback) => {
  * @Return: {object} list of saved snapshots
  */
 let getSnapshots = (connectionFolder, callback) => {
+  // The Go build keeps no snapshot files yet
+  if (viaIPC()) {
+    try {
+      callback([])
+    } catch (e) {}
+
+    return
+  }
+
   // Read the `snapshots` folder and get its content
   FS.readdir(Path.join(connectionFolder, 'snapshots'), (err, snapshots) => {
     // If any error has occurred then return an empty array

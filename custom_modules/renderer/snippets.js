@@ -29,6 +29,10 @@
  * If the scope is nothing (empty array), the workbench will attempt to get all snippets in the data folder
  */
 let getSnippets = async (scope = [], onlyPath = false) => {
+  // The Go build keeps no snippet files yet: none are listed and there is no folder to name
+  if (typeof window != 'undefined' && window.__goIPC !== undefined)
+    return onlyPath ? '' : []
+
   if (scope[0] == 'orphaned')
     return await getOrphanedSnippets()
 

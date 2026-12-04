@@ -319,12 +319,21 @@ func TestKeychain_RefusesWhatTheServiceDoesNotKnow(t *testing.T) {
 // ---- lifecycle ----
 
 type fakeHost struct {
-	mu     sync.Mutex
-	events []string
-	dark   bool
-	focus  bool
-	pushed []Reply
-	pushTo []string
+	mu      sync.Mutex
+	events  []string
+	dark    bool
+	focus   bool
+	pushed  []Reply
+	pushTo  []string
+	menus   []shownMenu
+	menuErr error
+}
+
+type shownMenu struct {
+	window   string
+	items    []MenuItem
+	x, y     int
+	onSelect func(MenuItem)
 }
 
 func (h *fakeHost) rec(s string) { h.mu.Lock(); h.events = append(h.events, s); h.mu.Unlock() }
@@ -343,6 +352,11 @@ func (h *fakeHost) ToggleFullscreen(w string) { h.rec("fullscreen:" + w) }
 func (h *fakeHost) IsFocused(string) bool     { return h.focus }
 func (h *fakeHost) Quit()                     { h.rec("quit") }
 func (h *fakeHost) IsDarkMode() bool          { return h.dark }
+func (h *fakeHost) ShowContextMenu(w string, items []MenuItem, x, y int, onSelect func(MenuItem)) error {
+	h.rec("menu:" + w)
+	h.menus = append(h.menus, shownMenu{window: w, items: items, x: x, y: y, onSelect: onSelect})
+	return h.menuErr
+}
 
 func TestLifecycle_ShowsTheMainWindowOnceBothReported(t *testing.T) {
 	want := []string{"close:intro", "show:main", "maximise:main", "push:main:windows-shown"}

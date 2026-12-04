@@ -733,6 +733,10 @@ let getProjects = async () => {
     addLog(`Retrieve saved local clusters`, 'process')
   } catch (e) {}
 
+  // The Go build has no local clusters channels yet, so there is nothing to list
+  if (typeof window != 'undefined' && window.__goIPC !== undefined)
+    return projects
+
   try {
     // Get all workspaces
     let savedProjects = await FS.readFileSync(Path.join(DockerContainersPath, 'localclusters.json'), 'utf8')

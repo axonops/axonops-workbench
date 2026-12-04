@@ -246,6 +246,15 @@
     ssh2: unavailable('ssh2'),
     'port-get': unavailable('port-get'),
     'sudo-prompt': unavailable('sudo-prompt'),
+    // The "open" package probes /proc/version for WSL as it loads, which a
+    // webview cannot read. Opening a path or link is not wired to Go yet, so
+    // a call is reported and rejected.
+    open: function open() {
+      used('open')
+      return Promise.reject(new Error('open is not available in the webview'))
+    },
+    // The machine ID comes from the machine:id channel (see getMachineID); the
+    // package's own call is reported.
     'node-machine-id': unavailable('node-machine-id'),
     net: unavailable('net'),
     zlib: unavailable('zlib')

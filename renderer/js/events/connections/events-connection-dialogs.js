@@ -771,9 +771,10 @@
                       if (key.length > 0)
                         throw 0
 
-                      // Delete the temp file which contains the `cqlsh.rc` config file's content
+                      // Delete the temp file which contains the `cqlsh.rc` config file's content (the Go build makes none)
                       try {
-                        await FS.unlinkSync(tempConfigFile)
+                        if (window.__goIPC === undefined)
+                          await FS.unlinkSync(tempConfigFile)
                       } catch (e) {
                         try {
                           errorLog(e, 'connections')
@@ -848,9 +849,10 @@
                   } catch (e) {}
 
                   setTimeout(async () => {
-                    // Delete the temp file which contains the `cqlsh.rc` config file's content
+                    // Delete the temp file which contains the `cqlsh.rc` config file's content (the Go build makes none)
                     try {
-                      await FS.unlinkSync(tempConfigFile)
+                      if (window.__goIPC === undefined)
+                        await FS.unlinkSync(tempConfigFile)
                     } catch (e) {
                       try {
                         errorLog(e, 'connections')

@@ -460,12 +460,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   // By default, the credentials requirements process hasn't been passed yet
                   let pass = false,
                     // Get all attributes that hold the values of different secrets/credentials
-                    allSecrets = getAttributes(connectionElement, ['data-username', 'data-password', 'data-ssh-username', 'data-ssh-password', 'data-ssh-passphrase']),
+                    allSecrets = window.__goIPC !== undefined ? getPromptedCredentials(connectionID) : getAttributes(connectionElement, ['data-username', 'data-password', 'data-ssh-username', 'data-ssh-password', 'data-ssh-passphrase']),
                     // A connection with Vault credentials asks for its Vault token instead of a username and password
                     isVault = getConnectionElementVaultSettings(connectionElement) != undefined
 
                   if (isVault)
-                    allSecrets[0] = allSecrets[1] = getAttributes(connectionElement, 'data-vault-token')
+                    allSecrets[0] = allSecrets[1] = window.__goIPC !== undefined ? (promptedCredentials[connectionID] || {}).vaultToken : getAttributes(connectionElement, 'data-vault-token')
 
                   toggleCredentialsSourceFields(connectionCredentialsDialog.find('div.modal-section[section="authentication"]'), isVault)
 
@@ -2939,7 +2939,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                 } catch (e) {}
 
                                 // Send a request to the main thread regards pop-up a menu
-                                IPCRenderer.send('show-context-menu', JSON.stringify(contextMenu))
+                                showContextMenu(contextMenu)
                               })
 
                               // Handle the search feature in the metadata tree view
@@ -3847,12 +3847,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                                     tempObjects[tempObjectID] = generationInfo
 
-                                    IPCRenderer.send('show-context-menu', JSON.stringify([{
+                                    showContextMenu([{
                                       label: I18next.capitalizeFirstLetter(`${I18next.t('generate insert statement(s)')}`),
                                       click: `() => views.main.webContents.send('insert-statements:generate', {
                                                        tempObjectID: '${tempObjectID}'
                                                      })`
-                                    }]))
+                                    }])
                                   })
 
                                   let isRowSelectionEnabled = false
@@ -6284,6 +6284,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   throw 0
 
                                 connectionElement.removeAttr('data-username data-password data-vault-token data-got-credentials')
+                                forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'auth')
                               } catch (e) {}
 
                               try {
@@ -6292,6 +6293,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   throw 0
 
                                 connectionElement.removeAttr('data-ssh-username data-ssh-password data-got-credentials')
+                                forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'ssh')
                               } catch (e) {}
                             } catch (e) {}
 
@@ -6767,12 +6769,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                     return
 
                                   // Send a request to the main thread regards pop-up a menu
-                                  IPCRenderer.send('show-context-menu', JSON.stringify([{
+                                  showContextMenu([{
                                     label: I18next.capitalizeFirstLetter(`${I18next.t('close connection')} (${I18next.capitalizeFirstLetter(I18next.t('disconnect'))})`),
                                     click: `() => views.main.webContents.send('workarea:close', {
                                                btnID: '${closeWorkareaBtnID}'
                                              })`
-                                  }]))
+                                  }])
                                 })
                               })
 
@@ -9017,7 +9019,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   // The Go/Wails build: the main process reads the saved connection and its credentials itself
                   IPCRenderer.send('pty:create', {
                     id: connectionID,
-                    workspaceID: getActiveWorkspaceID()
+                    workspaceID: getActiveWorkspaceID(),
+                    // Typed in the connect prompt, if the connection asked for them
+                    credentials: promptedCredentialsPayload(connectionID)
                   })
                 } else {
                   IPCRenderer.send('pty:create', {
@@ -9269,7 +9273,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
             workspaceID: getActiveWorkspaceID(),
             processID: testConnectionProcessID,
             requestID,
-            connectionID
+            connectionID,
+            // Typed in the connect prompt, if the connection asked for them
+            credentials: promptedCredentialsPayload(connectionID)
           })
         } else {
           IPCRenderer.send('pty:test-connection', {
@@ -9389,6 +9395,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   throw 0
 
                 connectionElement.removeAttr('data-username data-password data-vault-token data-got-credentials')
+                forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'auth')
               } catch (e) {}
 
               // If there's no SSH credentials for the connection then remove all associated attributes
@@ -9397,6 +9404,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   throw 0
 
                 connectionElement.removeAttr('data-ssh-username data-ssh-password data-ssh-passphrase data-got-credentials')
+                forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'ssh')
               } catch (e) {}
 
               /**
@@ -9602,6 +9610,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
           // Remove all related attributes
           connectionElement.removeAttr('data-username data-password data-vault-token data-got-credentials')
+          forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'auth')
         } catch (e) {}
 
         try {
@@ -9611,6 +9620,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
           // Remove all related attributes
           connectionElement.removeAttr('data-ssh-username data-ssh-password data-got-credentials')
+          forgetPromptedCredentials(getAttributes(connectionElement, 'data-id'), 'ssh')
         } catch (e) {}
       }
 

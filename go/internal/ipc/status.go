@@ -116,15 +116,6 @@ var deferred = merge(
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
 	group("no Go home: runs an arbitrary user script through a shell", "script:run", "script:result:*"),
-	group("context-menu group: the menu is built in Go from an allowlist and each click emits one of these event "+
-		"names, never a string to evaluate",
-		"show-context-menu",
-		"alter-keyspace", "alter-table", "alter-udt", "axonops-integration", "copy-table", "cql-desc:get",
-		"cql-snippets:view", "cql:snippets:create", "cql:snippets:metadata:fetch", "create-counter-table",
-		"create-dba-user", "create-index", "create-keyspace", "create-super-user", "create-table", "create-udt",
-		"delete-row-column", "drop-column", "drop-keyspace", "drop-table", "drop-udt", "find-udt-usages",
-		"insert-row", "insert-statements:generate", "reset-counters", "select-row", "truncate-table",
-		"update-row", "workarea:close"),
 	group("CLI mode (custom_modules/main/argv.js) is not part of the windowed app's first slice",
 		"cli:connect", "cli:connect:result", "cli:connect:ssh:handle", "cli:connect:variables:get",
 		"cli:connect:variables:get:result", "cli:import-connection", "cli:import-connection:found-sens-data",
@@ -235,7 +226,7 @@ func ListedChannels() []string {
 // the Electron app.
 func isInternal(channel string) bool {
 	return channel == WindowLoaded || channel == KeytarFind || channel == KeytarSet || channel == KeytarDelete ||
-		channel == ConfigGetAll || channel == ConfigSetMany || isWorkspaceChannel(channel)
+		channel == ConfigGetAll || channel == ConfigSetMany || channel == MachineID || isWorkspaceChannel(channel)
 }
 
 func isWorkspaceChannel(channel string) bool {

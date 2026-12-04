@@ -55,6 +55,8 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 		Files:    files.NewService(mgr),
 		Crypto:   crypto.NewService(c.mgr),
 		Keychain: keychain.NewService(c.secrets),
+		// The fixed machine ID of the machine-id scenarios
+		MachineID: w.machineIDService(),
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()

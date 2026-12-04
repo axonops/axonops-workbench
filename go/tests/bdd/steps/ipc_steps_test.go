@@ -27,6 +27,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
@@ -51,6 +52,9 @@ type ipcState struct {
 	cqlOn        bool           // serve the cql channels over the scenario's fake cluster
 	conn         *connWorld     // connections scenarios
 	manifestSeed string
+
+	menuHost    *menuHost // context menu scenarios
+	noMachineID bool
 }
 
 type ipcEcho struct {
@@ -397,6 +401,7 @@ func boundServiceTypes() map[string]reflect.Type {
 		"cqlai":     reflect.TypeFor[*cqlai.Service](),
 		"docker":    reflect.TypeFor[*docker.Service](),
 		"transform": reflect.TypeFor[*transform.Service](),
+		"machineid": reflect.TypeFor[*machineid.Service](),
 	}
 }
 
@@ -482,6 +487,9 @@ func (quietHost) ToggleFullscreen(string)        {}
 func (quietHost) IsFocused(string) bool          { return false }
 func (quietHost) Quit()                          {}
 func (quietHost) IsDarkMode() bool               { return false }
+func (quietHost) ShowContextMenu(string, []ipc.MenuItem, int, int, func(ipc.MenuItem)) error {
+	return nil
+}
 
 func (w *world) configWithNotice(state string) error {
 	value := map[string]string{"acknowledged": "true", "not acknowledged": "false"}[state]

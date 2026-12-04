@@ -11,6 +11,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
@@ -41,6 +42,25 @@ type Host interface {
 	Quit()
 	// IsDarkMode reports whether the operating system theme is dark.
 	IsDarkMode() bool
+	// ShowContextMenu pops a native menu up in a window at a point (in the
+	// window's own coordinates) and calls onSelect with the item the person
+	// picks. It returns once the menu is shown, not when it closes; onSelect is
+	// never called if nothing is picked. The items are already validated.
+	ShowContextMenu(window string, items []MenuItem, x, y int, onSelect func(MenuItem)) error
+}
+
+// MenuItem is one entry of a context menu. A menu is built from data only:
+// what a click does is the push of Event with Payload to the window, and
+// Event is one of an allowlist (see group_contextmenu.go).
+type MenuItem struct {
+	Label     string
+	Separator bool
+	Disabled  bool
+	// Event and Payload are what a click pushes. Both are empty for a
+	// separator, a submenu and a label that does nothing.
+	Event   string
+	Payload map[string]any
+	Submenu []MenuItem
 }
 
 // AppFormat says how the app was packaged, for the update check.
@@ -74,6 +94,7 @@ type Deps struct {
 	CQL       *cqlai.Service
 	Docker    *docker.Service
 	Transform *transform.Service
+	MachineID *machineid.Service
 }
 
 // WindowResolver names the window a bound call came from.

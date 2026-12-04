@@ -57,8 +57,11 @@ type expectation struct {
 	callErrors      []string
 	unknownChannels []string
 	unresolved      []string
-	unavailable     []string
-	pageErrors      []string
+	// unavailable are the Node and OS calls of the renderer that are still
+	// reported as unavailable. None is expected on the start-up and connect
+	// path: the page asks Go (machine:id), or the Go build skips the feature.
+	unavailable []string
+	pageErrors  []string
 	// pageErrorPrefixes match the start of a recorded page error.
 	pageErrorPrefixes []string
 }
@@ -76,18 +79,6 @@ var expected = map[string]expectation{
 		pageErrorPrefixes: []string{"rejection: Canceled [cancel@/node_modules/monaco-editor/"},
 		// The probe's own negative call.
 		unknownChannels: []string{"probe:no-such-channel"},
-		// Direct Node file, OS and machine-id calls of the renderer (#1108):
-		// each has a recorded home in the report. They fail like the Node
-		// call would, and start-up carries on.
-		unavailable: []string{
-			// The "open" package's WSL check reads /proc/version when it loads.
-			"fs.readFileSync <- global code@/renderer/views/index.html",
-			// libs.js getMachineID: the machine ID has no Go service yet.
-			"node-machine-id.machineIdSync <- anonymous@/renderer/views/index.html",
-			// getWorkspaces reads workspaces.json with FS.readFileSync, so the
-			// painted main view is the empty-workspaces state.
-			"fs-extra.readFileSync <- anonymous@/renderer/views/index.html",
-		},
 	},
 }
 
@@ -292,25 +283,10 @@ func (p *probeState) unexpectedPrefix(window, what string, got, prefixes []strin
 }
 
 // expectedErrorLine is true for a logged error that is one of the recorded
-// blockers: the renderer's own errorLog of an unavailable API the main window
-// is expected to hit.
+// blockers.
 func expectedErrorLine(line string) bool {
-	// getWorkspaces cannot read workspaces.json (an unavailable FS call), so
-	// the variables list is built from nothing.
-	if strings.Contains(line, "savedVariables.filter") {
-		return true
-	}
 	// The probe emits the push event itself to prove a page cannot forge it.
-	if strings.Contains(line, "A page emitted the ipc:push event; it was ignored.") {
-		return true
-	}
-	for _, u := range expected[ipc.WindowMain].unavailable {
-		api, _, _ := strings.Cut(u, " <- ")
-		if strings.Contains(line, api+" is not available in the webview") {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(line, "A page emitted the ipc:push event; it was ignored.")
 }
 
 func contains(l []string, s string) bool {

@@ -418,11 +418,38 @@
     // Disable the proceed button
     $(this).attr('disabled', '')
 
-    // Get the public key; to be used for the credentials encryption process
-    getRSAKey('public', (key) => {
+    // Get the public key; to be used for the credentials encryption process (the Go build has none: see `getSecretsKey`)
+    getSecretsKey((key) => {
+      /**
+       * The Go build keeps what was typed in memory, not in the connection's attributes
+       * The test or connect request carries it to the main process, and it is forgotten once the request is done
+       */
+      if (window.__goIPC !== undefined) {
+        let typed = (value) => value.trim().length <= 0 ? undefined : value,
+          credentials = {}
+
+        if (onlyOneSection == 'auth' || onlyOneSection == '')
+          credentials = isVault ? {
+            vaultToken: typed(credentialsArray.vaulttoken.trim())
+          } : {
+            username: typed(credentialsArray.authusername),
+            password: typed(credentialsArray.authpassword)
+          }
+
+        if (onlyOneSection == 'ssh' || onlyOneSection == '')
+          credentials = {
+            ...credentials,
+            sshUsername: typed(credentialsArray.sshusername),
+            sshPassword: typed(credentialsArray.sshpassword),
+            sshPassphrase: typed(credentialsArray.sshpassphrase)
+          }
+
+        setPromptedCredentials(connectionID, credentials)
+      }
+
       try {
         // If the `DB authentication` section is not required then skip this try-catch block
-        if (onlyOneSection != 'auth' && onlyOneSection != '')
+        if (window.__goIPC !== undefined || onlyOneSection != 'auth' && onlyOneSection != '')
           throw 0
 
         // Set the DB auth credentials
@@ -436,7 +463,7 @@
 
       try {
         // If the `SSH authentication` section is not required then skip this try-catch block
-        if (onlyOneSection != 'ssh' && onlyOneSection != '')
+        if (window.__goIPC !== undefined || onlyOneSection != 'ssh' && onlyOneSection != '')
           throw 0
 
         // Set the SSH credentials
@@ -491,18 +518,18 @@
 
               // Save the Vault token
               if (isVault) {
-                connection.info.secrets.vaultToken = encryptText(key, credentialsArray.vaulttoken.trim())
+                connection.info.secrets.vaultToken = sealSecret(key, credentialsArray.vaulttoken.trim())
 
                 throw 0
               }
 
               // Save `username`
               if (credentialsArray.authusername.trim().length != 0)
-                connection.info.secrets.username = encryptText(key, credentialsArray.authusername)
+                connection.info.secrets.username = sealSecret(key, credentialsArray.authusername)
 
               // Save `password`
               if (credentialsArray.authpassword.trim().length != 0)
-                connection.info.secrets.password = encryptText(key, credentialsArray.authpassword)
+                connection.info.secrets.password = sealSecret(key, credentialsArray.authpassword)
             } catch (e) {
               try {
                 errorLog(e, 'common')
@@ -516,15 +543,15 @@
 
               // Save the SSH `username`
               if (credentialsArray.sshusername.trim().length != 0)
-                connection.info.secrets.sshUsername = encryptText(key, credentialsArray.sshusername)
+                connection.info.secrets.sshUsername = sealSecret(key, credentialsArray.sshusername)
 
               // Save the SSH `password`
               if (credentialsArray.sshpassword.trim().length != 0)
-                connection.info.secrets.sshPassword = encryptText(key, credentialsArray.sshpassword)
+                connection.info.secrets.sshPassword = sealSecret(key, credentialsArray.sshpassword)
 
               // Save the SSH `passphrase`
               if (credentialsArray.sshpassphrase.trim().length != 0)
-                connection.info.secrets.sshPassphrase = encryptText(key, credentialsArray.sshpassphrase)
+                connection.info.secrets.sshPassphrase = sealSecret(key, credentialsArray.sshpassphrase)
             } catch (e) {
               try {
                 errorLog(e, 'common')

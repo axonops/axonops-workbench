@@ -21,6 +21,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
+	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
@@ -218,6 +219,7 @@ func run() error {
 		CQL:       cqlSvc,
 		Docker:    dockerSvc,
 		Transform: transformSvc,
+		MachineID: machineid.NewService(),
 	})
 	if err != nil {
 		return err

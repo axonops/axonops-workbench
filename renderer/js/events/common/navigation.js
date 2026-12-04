@@ -1361,7 +1361,7 @@
               }
             ]
 
-            IPCRenderer.send('show-context-menu', JSON.stringify(contextMenu))
+            showContextMenu(contextMenu)
           })
         })
       })

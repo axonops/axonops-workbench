@@ -26,7 +26,9 @@ import (
 //     on pty:test-connection:<requestID> in the shape the dialog reads.
 //   - pty:create takes the workspace and the ID of a saved connection. The
 //     host, port, tunnel and credentials are read here from the store and
-//     the keychain; none of them comes from the page.
+//     the keychain; none of them comes from the page, except the secrets a
+//     person types in the prompt shown for a connection saved without them
+//     (see typedCredentials).
 //   - pty:command runs one statement. The answer is the cqlai-node output the
 //     terminal block renders.
 //
@@ -47,6 +49,7 @@ const (
 
 const (
 	cqlMaxPayload     = 64 << 10
+	cqlMaxCreate      = 32 << 10
 	cqlMaxCommand     = 300 << 10
 	cqlMaxTests       = 8
 	cqlMaxSessions    = 16
@@ -160,10 +163,10 @@ func (h *cqlHandlers) entries() []Entry {
 	)
 	testSpec := spec(PtyTestConnection, KindSend, cqlMaxPayload, cqlConnectTimeout,
 		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, kget, read)
-	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop; no cqlsh.rc path, no TLS files, no Vault"
-	createSpec := spec(PtyCreate, KindSend, 4<<10, cqlConnectTimeout,
+	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no TLS files, no Vault"
+	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
-	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection"
+	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*"}, exec)
 	cmdSpec.Note = "one statement; SOURCE, COPY and the cqlsh shell commands are not run"
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
@@ -267,6 +270,9 @@ type testPayload struct {
 	// credentials stand in for a username and password left empty.
 	WorkspaceID  string `json:"workspaceID"`
 	ConnectionID string `json:"connectionID"`
+	// Credentials are the secrets typed in the prompt of a connection saved
+	// without them. They stand in for the stored ones, for this call only.
+	Credentials *typedCredentials `json:"credentials,omitempty"`
 }
 
 type dataCenterView struct {
@@ -308,7 +314,7 @@ func requestIDOf(raw json.RawMessage) (string, bool) {
 
 func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMessage) (Result, error) {
 	var p testPayload
-	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.RequestID) || !cqlIDRe.MatchString(p.ProcessID) {
+	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.RequestID) || !cqlIDRe.MatchString(p.ProcessID) || p.Credentials.check() != nil {
 		if id, ok := requestIDOf(raw); ok {
 			return testFailure(id, cqlai.ErrInvalidRequest), nil
 		}
@@ -383,6 +389,7 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestRes
 		if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
 			return cqlai.TestResult{}, err
 		}
+		req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
 	}
 	if p.SSH != nil {
 		if h.tunnels == nil {
@@ -417,8 +424,9 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload) (cqlai.T
 	if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
 		return cqlai.TestResult{}, err
 	}
+	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
 	if sc.SSH != nil {
-		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target); err != nil {
+		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target, p.Credentials); err != nil {
 			return cqlai.TestResult{}, err
 		}
 		defer h.closeTunnel(ctx, req.TunnelID)
@@ -497,6 +505,8 @@ func (h *cqlHandlers) credentials(ctx context.Context, sc storedConnection) (use
 type createPayload struct {
 	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceID"`
+	// Credentials: see testPayload.
+	Credentials *typedCredentials `json:"credentials,omitempty"`
 }
 
 type statusReply struct {
@@ -512,7 +522,7 @@ func statusAnswer(id string, r statusReply) Result {
 
 func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (Result, error) {
 	var p createPayload
-	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.ID) {
+	if err := decodeStrict(raw, &p); err != nil || !cqlIDRe.MatchString(p.ID) || p.Credentials.check() != nil {
 		var peek struct {
 			ID string `json:"id"`
 		}
@@ -576,9 +586,10 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	if req.Username, req.Password, err = h.credentials(cctx, sc); err != nil {
 		return fail(err)
 	}
+	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
 	sess := &cqlSession{host: target.Host, pageSize: 100}
 	if sc.SSH != nil {
-		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target); err != nil {
+		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target, p.Credentials); err != nil {
 			return fail(err)
 		}
 		req.TunnelID = sess.tunnelID
@@ -602,7 +613,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	return statusAnswer(p.ID, statusReply{Connected: true, Version: res.Version}), nil
 }
 
-func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget) (string, error) {
+func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget, typed *typedCredentials) (string, error) {
 	if h.tunnels == nil {
 		return "", cqlai.ErrTunnel
 	}
@@ -631,6 +642,7 @@ func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection,
 			return "", err
 		}
 	}
+	req.Username, req.Password, req.Passphrase = typed.ssh(req.Username, req.Password, req.Passphrase)
 	// A key kept as a path cannot be read here: only key content, or a
 	// grant from a dialog, is taken.
 	if req.PrivateKey != "" && !strings.Contains(req.PrivateKey, "-----BEGIN ") {

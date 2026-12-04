@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -18,6 +20,11 @@ const pushEvent = "ipc:push"
 // wailsHost gives the channel handlers the windows of the app.
 type wailsHost struct {
 	app *application.App
+
+	menuSeq  atomic.Uint64
+	menuMu   sync.Mutex
+	menu     *application.ContextMenu
+	menuName string
 }
 
 var _ ipc.Host = (*wailsHost)(nil)
@@ -104,4 +111,49 @@ func callingWindow(ctx context.Context) string {
 func serviceName() string {
 	t := reflect.TypeFor[ipc.Service]()
 	return t.PkgPath() + "." + t.Name()
+}
+
+// ShowContextMenu pops a native menu up in a window. Only one menu is kept: the
+// previous one is released when the next is shown. The click handlers run on
+// the UI thread, so onSelect only pushes.
+func (h *wailsHost) ShowContextMenu(window string, items []ipc.MenuItem, x, y int, onSelect func(ipc.MenuItem)) error {
+	w, ok := h.window(window)
+	if !ok {
+		return errors.New("window not found: " + window)
+	}
+	name := "ctx-" + strconv.FormatUint(h.menuSeq.Add(1), 10)
+	// Not NewContextMenu or Update: either builds the native menu before the
+	// items are there, as a menu bar, and the popup then fails. The native
+	// popup menu is made when the menu is opened.
+	menu := h.app.ContextMenu.New()
+	fillMenu(menu.Menu, items, onSelect)
+	h.app.ContextMenu.Add(name, menu)
+
+	h.menuMu.Lock()
+	prev, prevName := h.menu, h.menuName
+	h.menu, h.menuName = menu, name
+	h.menuMu.Unlock()
+	if prev != nil {
+		h.app.ContextMenu.Remove(prevName)
+		prev.Menu.Destroy()
+	}
+	w.OpenContextMenu(&application.ContextMenuData{Id: name, X: x, Y: y})
+	return nil
+}
+
+func fillMenu(m *application.Menu, items []ipc.MenuItem, onSelect func(ipc.MenuItem)) {
+	for _, it := range items {
+		switch {
+		case it.Separator:
+			m.AddSeparator()
+		case len(it.Submenu) > 0:
+			sub := m.AddSubmenu(it.Label)
+			fillMenu(sub, it.Submenu, onSelect)
+		default:
+			it := it
+			mi := m.Add(it.Label)
+			mi.SetEnabled(!it.Disabled)
+			mi.OnClick(func(*application.Context) { onSelect(it) })
+		}
+	}
 }

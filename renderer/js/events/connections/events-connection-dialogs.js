@@ -1447,7 +1447,8 @@
                     statusElement = connectionElement.children('div.status')
 
                   try {
-                    if (!secrets[0])
+                    // The Go build has no key here; the new element is drawn from the saved ciphertexts
+                    if (!secrets[0] || window.__ipcDiag !== undefined)
                       throw 0
 
                     getRSAKey('public', (key) => {
@@ -1970,7 +1971,7 @@
                 throw 0
 
               // Get the apps' public RSA key
-              getRSAKey('public', (key) => {
+              getSecretsKey((key) => {
                 try {
                   // If the received key is valid to be used then skip this try-catch block
                   if (key.length != 0)
@@ -2003,7 +2004,7 @@
 
                     // This secret/credential will be saved
                     if (toBeSaved) {
-                      savedSecrets[secret.name] = encryptText(key, secret.value)
+                      savedSecrets[secret.name] = sealSecret(key, secret.value)
                     } else {
                       // This credential should be provided by the user next time
                       finalConnection.info.credentials[secret.name.indexOf('ssh') != -1 ? 'ssh' : 'auth'] = true
@@ -2027,7 +2028,7 @@
                 connectionsCallFunction(workspaceID, finalConnection).then((status) => postProcess(status, editingMode ? {
                   ...savedSecrets,
                   ...finalConnection.info.credentials
-                } : [true, ...secrets]))
+                } : (window.__ipcDiag !== undefined ? [true] : [true, ...secrets])))
               })
 
               // Skip the upcoming code

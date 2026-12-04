@@ -48,6 +48,7 @@ type ipcState struct {
 	probs []string
 
 	fileMgr      *files.Manager // workspaces scenarios
+	conn         *connWorld     // connections scenarios
 	manifestSeed string
 }
 

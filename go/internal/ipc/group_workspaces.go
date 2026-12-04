@@ -143,15 +143,21 @@ func (e entry) isDefault() bool {
 
 func (e entry) setStr(k, v string) { e[k], _ = json.Marshal(v) }
 
+// dataMu serialises everything that reads or writes the workspaces' files, the
+// list and the connections inside the folders, so a connection is never
+// written into a folder that is being renamed or removed.
+var dataMu sync.Mutex
+
 type workspaceStore struct {
 	fs workspaceFiles
-	mu sync.Mutex
 }
+
+func newWorkspaceStore(f workspaceFiles) *workspaceStore { return &workspaceStore{fs: f} }
 
 func workspacesGroup(d *Deps) []Entry { return workspaceEntries(d.Files) }
 
 func workspaceEntries(f workspaceFiles) []Entry {
-	st := &workspaceStore{fs: f}
+	st := newWorkspaceStore(f)
 	spec := func(channel string) Spec {
 		return Spec{
 			Channel: channel, Kind: KindInvoke, Windows: []string{WindowMain},
@@ -325,12 +331,31 @@ func (s *workspaceStore) connections(ctx context.Context, e entry) (list []json.
 		// Electron treated a connections file it could not parse as empty.
 		return []json.RawMessage{}, true
 	}
-	return list, true
+	// Only what names a connection is handed over; the connections:list
+	// channel is the way to the rest, and the one that keeps credentials out.
+	out := make([]json.RawMessage, 0, len(list))
+	for _, raw := range list {
+		var c entry
+		if json.Unmarshal(raw, &c) != nil || c == nil {
+			continue
+		}
+		name, folder := c.str("name"), c.str("folder")
+		if !plainText(name, maxWorkspaceName) || checkConnFolder(folder) != nil {
+			continue
+		}
+		v := map[string]any{"name": name, "folder": folder}
+		if _, scb := c["scb"]; scb {
+			v["scb"] = true
+		}
+		b, _ := json.Marshal(v)
+		out = append(out, b)
+	}
+	return out, true
 }
 
 func (s *workspaceStore) list(ctx context.Context) ([]workspaceView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	dataMu.Lock()
+	defer dataMu.Unlock()
 	entries, err := s.load(ctx)
 	if err != nil {
 		// Electron answered an unreadable list with an empty one.
@@ -368,8 +393,8 @@ func (s *workspaceStore) create(ctx context.Context, p createWorkspace) (int, er
 	if err != nil {
 		return 0, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	dataMu.Lock()
+	defer dataMu.Unlock()
 	list, err := s.load(ctx)
 	if err != nil {
 		return 0, err
@@ -433,8 +458,8 @@ func (s *workspaceStore) update(ctx context.Context, p updateWorkspace) (bool, e
 	if err != nil {
 		return false, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	dataMu.Lock()
+	defer dataMu.Unlock()
 	list, err := s.load(ctx)
 	if err != nil {
 		return false, err
@@ -481,8 +506,8 @@ func (s *workspaceStore) remove(ctx context.Context, p deleteWorkspace) (bool, e
 	if err := checkID(p.ID); err != nil {
 		return false, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	dataMu.Lock()
+	defer dataMu.Unlock()
 	list, err := s.load(ctx)
 	if err != nil {
 		return false, err
@@ -514,8 +539,8 @@ func (s *workspaceStore) accessible(ctx context.Context, id string) (bool, error
 	if !workspaceIDRe.MatchString(id) {
 		return false, invalid("id")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	dataMu.Lock()
+	defer dataMu.Unlock()
 	list, err := s.load(ctx)
 	if err != nil {
 		return false, nil

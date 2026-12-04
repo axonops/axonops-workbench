@@ -27,6 +27,61 @@ const Extract = require('extract-string'),
   Keytar = require('keytar')
 
 /**
+ * In the Go/Wails build the page has no Node `fs`; the connections of a
+ * workspace are read and written by the main process through the
+ * `connections:*` channels. A workspace is named by its ID and a connection by
+ * its folder name, never by a path, and the credentials are encrypted there.
+ * The Electron build keeps using the file system and the keychain directly.
+ */
+const viaIPC = () => typeof window != 'undefined' && window.__ipcDiag !== undefined
+
+// The payload of a save or an update, with only what the main process takes
+let connectionPayload = (connection) => {
+  let info = connection.info || {},
+    payload = {
+      name: connection.name,
+      cqlshrc: connection.cqlshrc || '',
+      info: {
+        id: info.id,
+        datacenter: info.datacenter || ''
+      }
+    }
+
+  for (let key of ['axonOpsIntegration', 'vault', 'credentials']) {
+    if (info[key] != undefined)
+      payload.info[key] = info[key]
+  }
+
+  // The secrets may be an array with named properties, which JSON would drop
+  if (info.secrets != undefined && Object.keys(info.secrets).length > 0)
+    payload.info.secrets = Object.assign({}, info.secrets)
+
+  if (connection.ssh != undefined && typeof connection.ssh == 'object' && Object.keys(connection.ssh).length > 0) {
+    payload.ssh = {}
+
+    for (let key of ['host', 'port', 'dstAddr', 'dstPort', 'privatekey', 'passphrase']) {
+      if (connection.ssh[key] != undefined)
+        payload.ssh[key] = connection.ssh[key]
+    }
+  }
+
+  return payload
+}
+
+// Replace the secrets of a connection object with the ciphertexts the main process kept
+let adoptSecrets = (connection, saved) => {
+  try {
+    if (connection.info.secrets == undefined)
+      return
+
+    for (let key of Object.keys(connection.info.secrets))
+      delete connection.info.secrets[key]
+
+    Object.assign(connection.info.secrets, (saved || {}).secrets || {})
+  } catch (e) {}
+}
+
+/**
  * Return all saved connections for a specific workspace,
  * with their info to be used for connection and easy access for the UI
  *
@@ -37,6 +92,9 @@ const Extract = require('extract-string'),
  * @Return: {object} list of saved connections
  */
 let getConnections = async (workspaceID, rawData = false) => {
+  if (viaIPC())
+    return await getConnectionsIPC(workspaceID, rawData)
+
   let connections = [] // Final object which be returned
 
   // Add log about this process
@@ -254,6 +312,206 @@ let getConnections = async (workspaceID, rawData = false) => {
 }
 
 /**
+ * The Go build's `getConnections`; the same result, built from what the main
+ * process lists. Only ciphertexts of the secrets are in `info.secrets`.
+ */
+let getConnectionsIPC = async (workspaceID, rawData = false) => {
+  let connections = []
+
+  try {
+    addLog(`Retrieve saved connections`, 'process')
+  } catch (e) {}
+
+  try {
+    let listed = await IPCRenderer.invoke('connections:list', {
+      workspaceId: workspaceID
+    })
+
+    if (!Array.isArray(listed))
+      listed = []
+
+    if (rawData) {
+      return listed.map((connection) => {
+        let saved = {
+          name: connection.name,
+          folder: connection.folder
+        }
+
+        if (connection.scb)
+          saved.scb = true
+
+        return saved
+      })
+    }
+
+    let results = await Promise.allSettled(listed.map(async (connection) => {
+      let temp = {
+        name: connection.name,
+        folder: connection.folder,
+        host: '',
+        cqlshrc: '',
+        cqlshrcPath: '',
+        info: connection.info
+      }
+
+      try {
+        if (`${connection.cqlshrc || ''}`.length <= 0)
+          throw 0
+
+        temp.cqlshrc = connection.cqlshrc
+        temp.cqlshrcPath = Path.join(getWorkspaceFolderPath(workspaceID), connection.folder, 'config', 'cqlsh.rc')
+
+        let cqlshContent = await getCQLSHRCContent(workspaceID, connection.cqlshrc, null)
+
+        temp.host = `${cqlshContent.connection.hostname || '127.0.0.1'}:${cqlshContent.connection.port || '9040'}`
+      } catch (e) {}
+
+      try {
+        if (connection.scb || connection.ssh == undefined)
+          throw 0
+
+        let sshTunnel = {
+          ...connection.ssh
+        }
+
+        try {
+          let variables = await getProperVariables(workspaceID)
+
+          sshTunnel = variablesToValues(sshTunnel, variables)
+        } catch (e) {}
+
+        temp.host = sshTunnel.dstAddr != '127.0.0.1' ? sshTunnel.dstAddr : sshTunnel.host
+        temp.host = `${temp.host}:${sshTunnel.dstPort}`
+
+        // Ciphertexts, as the page has always had them
+        if (connection.info.secrets != undefined) {
+          sshTunnel.passphrase = connection.info.secrets.sshPassphrase
+          sshTunnel.privatekey = connection.info.secrets.sshPrivatekey
+        }
+
+        temp.ssh = sshTunnel
+      } catch (e) {}
+
+      return temp
+    }))
+
+    connections = results.filter((r) => r.status === 'fulfilled' && r.value != null).map((r) => r.value)
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    if (rawData)
+      return []
+  }
+
+  return connections
+}
+
+/**
+ * Save, update and delete a connection in the Go build
+ *
+ * The log lines carry no attributes of the connection; its secrets are in it
+ *
+ * @Return: {boolean} the process has succeeded or failed
+ */
+let saveConnectionIPC = async (workspaceID, connection) => {
+  try {
+    addLog(`Save connection '${connection.name}' in the workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    // A secure connection bundle is a file the page picked; not handled yet
+    if (connection.info.secureConnectionBundlePath != undefined)
+      return false
+
+    let saved = await IPCRenderer.invoke('connections:save', {
+      workspaceId: workspaceID,
+      connection: connectionPayload(connection)
+    })
+
+    adoptSecrets(connection, saved)
+
+    return true
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    return false
+  }
+}
+
+let updateConnectionIPC = async (workspaceID, connection) => {
+  try {
+    addLog(`Update/edit connection '${connection.name}' in the workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    if (connection.info.secureConnectionBundlePath != undefined)
+      return false
+
+    let request = {
+      workspaceId: workspaceID,
+      folder: connection.original.folder,
+      connection: connectionPayload(connection)
+    }
+
+    /**
+     * The dialog cannot fill the tunnel's credentials back in here, so it sends
+     * no tunnel for a connection that has one; the main process keeps it
+     */
+    if (request.connection.ssh == undefined && connection.original.ssh != undefined)
+      request.keepTunnel = true
+
+    let saved = await IPCRenderer.invoke('connections:update', request)
+
+    // The page's own copy of the secrets must not go into `info.json`
+    if (connection.info.secrets == undefined)
+      connection.info.secrets = {}
+
+    adoptSecrets(connection, saved)
+
+    return true
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    return false
+  }
+}
+
+let deleteConnectionIPC = async (workspaceID, connectionFolder, connectionID, callback, keepFiles = false) => {
+  try {
+    addLog(`Delete connection '${connectionID}' in workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    let deleted = await IPCRenderer.invoke('connections:delete', {
+      workspaceId: workspaceID,
+      folder: connectionFolder,
+      keepFiles: keepFiles === true
+    })
+
+    if (deleted !== true)
+      throw 0
+
+    try {
+      Store.remove(connectionID)
+    } catch (e) {}
+
+    callback(true)
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    callback(false)
+  }
+}
+
+/**
  * Save a passed connection
  *
  * @Parameters:
@@ -263,6 +521,9 @@ let getConnections = async (workspaceID, rawData = false) => {
  * @Return: {boolean} the saving process has succeeded or failed
  */
 let saveConnection = async (workspaceID, connection) => {
+  if (viaIPC())
+    return await saveConnectionIPC(workspaceID, connection)
+
   // Saving process status: [false: Not saved, true: Saved]
   let status = false
 
@@ -411,6 +672,9 @@ let saveConnection = async (workspaceID, connection) => {
  * @Return: {boolean} the updating process has succeeded or failed
  */
 let updateConnection = async (workspaceID, connection) => {
+  if (viaIPC())
+    return await updateConnectionIPC(workspaceID, connection)
+
   // Updating process status: [false: Not updated, true: Updated]
   let status = false
 
@@ -574,7 +838,11 @@ let updateConnection = async (workspaceID, connection) => {
  *
  * @Return: {boolean} the deletion process's status
  */
-let deleteConnection = async (workspaceFolder, connectionFolder, connectionID, callback, keepFiles = false) => {
+let deleteConnection = async (workspaceFolder, connectionFolder, connectionID, callback, keepFiles = false, workspaceID = null) => {
+  // The main process finds the workspace by its ID
+  if (viaIPC())
+    return await deleteConnectionIPC(workspaceID, connectionFolder, connectionID, callback, keepFiles)
+
   // Define the connection folder's path in the workspace
   let connectionPath = Path.join(workspaceFolder, connectionFolder)
 
@@ -1763,7 +2031,7 @@ let getPrePostScripts = async (workspaceID, connectionID = null) => {
 }
 
 let ignoredConnections = [],
-  watchConnectionPath = (connectionID, connectionPath, callback) => {
+  watchConnectionPath = (connectionID, connectionPath, callback, workspaceID = null, connectionFolder = null) => {
     if (Modules.Connections.ignoredConnections.includes(connectionID)) {
       Modules.Connections.ignoredConnections = Modules.Connections.ignoredConnections.filter((id) => id != connectionID)
       return
@@ -1777,8 +2045,24 @@ let ignoredConnections = [],
     }
 
     // Store the new timeout ID to prevent timer accumulation
-    globalTrackers.connectionWatchers[connectionID] = setTimeout(() => {
-      if (!pathIsAccessible(connectionPath, false)) {
+    globalTrackers.connectionWatchers[connectionID] = setTimeout(async () => {
+      let accessible
+
+      if (viaIPC()) {
+        // Asked by workspace and folder name; a failed call is not taken as a missing folder
+        try {
+          accessible = await IPCRenderer.invoke('connections:accessible', {
+            workspaceId: workspaceID,
+            folder: connectionFolder
+          })
+        } catch (e) {
+          accessible = true
+        }
+      } else {
+        accessible = pathIsAccessible(connectionPath, false)
+      }
+
+      if (!accessible) {
         // Path no longer accessible - clear tracker and call callback
         delete globalTrackers.connectionWatchers[connectionID]
 
@@ -1786,7 +2070,7 @@ let ignoredConnections = [],
       }
 
       // Path still accessible - schedule next check
-      watchConnectionPath(connectionID, connectionPath, callback)
+      watchConnectionPath(connectionID, connectionPath, callback, workspaceID, connectionFolder)
     }, getRandom.numberInterval(1000, 10000))
   }
 

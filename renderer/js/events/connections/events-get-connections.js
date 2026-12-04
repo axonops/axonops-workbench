@@ -311,7 +311,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
         let inAccessible = false
 
         try {
-          inAccessible = !pathIsAccessible(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder')))
+          // A connection the main process listed was readable a moment ago; the watcher below keeps checking
+          inAccessible = window.__ipcDiag !== undefined ? false : !pathIsAccessible(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder')))
         } catch (e) {}
 
         // Connection UI element structure
@@ -387,7 +388,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 $(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`).removeClass('is-being-watched')
 
                 $(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`).addClass('inaccessible')
-              })
+              }, workspaceID, getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder'))
             } catch (e) {}
           })
 
@@ -8646,7 +8647,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                     // Show feedback to the user
                     showToast(I18next.capitalize(I18next.t('delete connection')), I18next.capitalizeFirstLetter(I18next.replaceData('connection [b]$data[/b] in workspace [b]$data[/b] has been successfully deleted', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)])) + '.', 'success')
-                  }, response.checked)
+                  }, response.checked, workspaceID)
                 }, false, 'keep the associated files in the system')
               })
 

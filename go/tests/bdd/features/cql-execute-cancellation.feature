@@ -29,6 +29,7 @@ Feature: One call at a time per session, and cancellation
       | method      |
       | Execute     |
       | Keyspaces   |
+      | Metadata    |
       | Tables      |
       | Objects     |
       | Table       |

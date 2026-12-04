@@ -57,6 +57,17 @@
     }))
   }
 
+  // The probe's own refusal checks are recorded by the shim like any rejected
+  // call; they are taken out of the list once checked, so what is left in it
+  // came from the page.
+  function consumeCallError(re) {
+    var errs = window.__ipcDiag.callErrors
+    for (var i = 0; i < errs.length; i++) {
+      if (re.test(errs[i])) { errs.splice(i, 1); return true }
+    }
+    return false
+  }
+
   function rejects(promise, re) {
     return promise.then(function () { return 'resolved' }, function (e) {
       var m = String(e && e.message || e)
@@ -146,7 +157,7 @@
     }
     await sleep(300)
     add('paint', nonZero(size('center')), JSON.stringify(size('center')))
-    add('main-only-channel-refused', (await rejects(window.IPCRenderer.invoke('logging:get:info'), /not available to this window/)) === 'ok')
+    add('main-only-channel-refused', (await rejects(window.IPCRenderer.invoke('logging:get:info'), /not available to this window/)) === 'ok' && consumeCallError(/^logging:get:info: .*not available to this window/))
     await report()
   }
 
@@ -210,14 +221,14 @@
     var kv = await kt.findPassword('AxonOpsWorkbenchVarsManifest')
     var missing = await kt.findPassword('AxonOpsWorkbenchContentProtection')
     add('keychain-round-trip', kv === kcValue && missing === null, 'value=' + kv + ' missing=' + JSON.stringify(missing) + ' typeof=' + typeof missing)
-    add('keychain-unknown-service-refused', (await rejects(kt.findPassword('AxonOpsWorkbench'), /invalid payload/)) === 'ok')
+    add('keychain-unknown-service-refused', (await rejects(kt.findPassword('AxonOpsWorkbench'), /invalid payload/)) === 'ok' && consumeCallError(/^keytar:find: .*invalid payload/))
 
     // the registry's refusals
-    add('unknown-channel-refused', (await rejects(ipc.invoke('probe:no-such-channel'), /unknown channel/)) === 'ok')
-    add('unexpected-payload-refused', (await rejects(ipc.invoke('logging:get:info', { extra: 1 }), /invalid payload/)) === 'ok')
+    add('unknown-channel-refused', (await rejects(ipc.invoke('probe:no-such-channel'), /unknown channel/)) === 'ok' && consumeCallError(/^probe:no-such-channel: .*unknown channel/))
+    add('unexpected-payload-refused', (await rejects(ipc.invoke('logging:get:info', { extra: 1 }), /invalid payload/)) === 'ok' && consumeCallError(/^logging:get:info: .*invalid payload/))
     ipc.send('cassandra-copyright-acknowledged')
     await sleep(500)
-    add('intro-only-channel-refused', diag.callErrors.some(function (e) { return /^cassandra-copyright-acknowledged: .*not available to this window/.test(e) }), '')
+    add('intro-only-channel-refused', consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/), '')
     await securityProbe()
     await report()
   }

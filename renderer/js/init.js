@@ -74,6 +74,10 @@ $(document).ready(() => IPCRenderer.on('extra-resources-path', async (_, path) =
        * Ensure all files exist in parallel
        */
       await Promise.all(processTypes.ensureFile.map(async (file) => {
+        // The Go build creates and owns the config and data files
+        if (window.__goIPC !== undefined)
+          return
+
         try {
           let basePath = (file[1] == 'logging') ? appPath : (extraResourcesPath || appPath)
           await FS.ensureFile(Path.join(basePath, ...file))

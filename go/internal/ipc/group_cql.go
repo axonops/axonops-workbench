@@ -67,6 +67,8 @@ type cqlAPI interface {
 	Execute(ctx context.Context, id string, req cqlai.ExecuteRequest) (cqlai.ExecuteResult, error)
 	NextPage(ctx context.Context, id, cursor string, timeoutSeconds int) (cqlai.ExecuteResult, error)
 	TestConnection(ctx context.Context, req cqlai.ConnectRequest) (cqlai.TestResult, error)
+	Metadata(ctx context.Context, id string) (cqlai.ClusterMetadata, error)
+	DDL(ctx context.Context, id, kind, keyspace, name string) (string, error)
 }
 
 type tunnelAPI interface {
@@ -164,6 +166,12 @@ func (h *cqlHandlers) entries() []Entry {
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*"}, exec)
 	cmdSpec.Note = "one statement; SOURCE, COPY and the cqlsh shell commands are not run"
+	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
+		[]string{"connection:metadata:*:*"}, "cqlai.Service.Metadata")
+	metaSpec.Note = "keyspaces and tables with columns and keys; views, indexes, types, functions, aggregates, roles and nodes are empty lists"
+	descSpec := spec(PtyCQLDesc, KindSend, descPayload, descTimeout,
+		[]string{"connection:cql-desc:*:*"}, "cqlai.Service.DDL")
+	descSpec.Note = "cluster, keyspace, table, index, type, function, aggregate and view scopes; a column has no description"
 	return []Entry{
 		Handle(testSpec, h.testConnection),
 		Handle(spec(PtyTestTerminate, KindSend, 1<<10, 0, nil, test), h.terminateTest),
@@ -173,6 +181,8 @@ func (h *cqlHandlers) entries() []Entry {
 		Handle(spec(PtyClose, KindSend, 1<<10, 0, nil, closeS, closeT), h.closeSession),
 		Handle(spec(PtyGetInfo, KindInvoke, 1<<10, 0, nil, exec), h.getInfo),
 		Handle(spec(PtySetPaging, KindSend, 1<<10, 0, nil, exec), h.setPaging),
+		Handle(metaSpec, h.metadata),
+		Handle(descSpec, h.cqlDesc),
 		Handle(spec(SSHTunnelClose, KindSend, 1<<10, cqlCloseTimeout, nil, closeT), h.closeTunnelOf),
 	}
 }

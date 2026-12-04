@@ -159,6 +159,8 @@
       webUtils: unavailable('electron.webUtils')
     },
     'v8-compile-cache': {},
+    // Feature-detected by jsPDF (it reads .Worker inside a try); a webview has no worker threads.
+    worker_threads: {},
     os: {
       platform: function () { return platform },
       arch: function () { return '__GOARCH__' },

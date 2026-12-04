@@ -32,6 +32,15 @@ type fakeCQL struct {
 	execErr    error
 	nextRes    cqlai.ExecuteResult
 
+	meta    cqlai.ClusterMetadata
+	metaErr error
+	ddl     string
+	ddlErr  error
+	// blockMeta holds Metadata until its context ends.
+	blockMeta bool
+	metaIDs   []string
+	ddls      [][4]string
+
 	tests    []cqlai.ConnectRequest
 	connects []cqlai.ConnectRequest
 	execs    []cqlai.ExecuteRequest
@@ -93,6 +102,25 @@ func (f *fakeCQL) NextPage(_ context.Context, id, cursor string, _ int) (cqlai.E
 	defer f.mu.Unlock()
 	f.nexts = append(f.nexts, cursor)
 	return f.nextRes, nil
+}
+
+func (f *fakeCQL) Metadata(ctx context.Context, id string) (cqlai.ClusterMetadata, error) {
+	f.mu.Lock()
+	f.metaIDs = append(f.metaIDs, id)
+	block, md, err := f.blockMeta, f.meta, f.metaErr
+	f.mu.Unlock()
+	if block {
+		<-ctx.Done()
+		return cqlai.ClusterMetadata{}, cqlai.ErrCanceled
+	}
+	return md, err
+}
+
+func (f *fakeCQL) DDL(_ context.Context, id, kind, keyspace, name string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ddls = append(f.ddls, [4]string{id, kind, keyspace, name})
+	return f.ddl, f.ddlErr
 }
 
 type fakeTunnels struct {

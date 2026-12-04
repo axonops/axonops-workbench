@@ -168,6 +168,10 @@ let getMachineID = async () => {
  * It is called only once in the initialization process of the app
  */
 let clearTemp = () => {
+  // The Go build sweeps its own temporary files
+  if (window.__goIPC !== undefined)
+    return
+
   // Define the OS temp folder
   let tempFolder = OS.tmpdir()
 

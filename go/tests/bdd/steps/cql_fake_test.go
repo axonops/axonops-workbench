@@ -36,6 +36,11 @@ type cqlCluster struct {
 	columns   map[string][]cqlai.ColumnInfo
 	blockMeta bool
 	useErr    error
+	// clusterName and partitioner answer the read of system.local that the
+	// schema tree starts with; metaErr fails every metadata read.
+	clusterName string
+	partitioner string
+	metaErr     error
 
 	// ambient mimics cqlai reading credentials from the user's environment:
 	// the driver then refuses a connection without complete explicit ones.
@@ -195,6 +200,16 @@ func (s *cqlSession) Query(ctx context.Context, req cqlai.PageRequest) (cqlai.Pa
 		return cqlai.Page{}, sc.stmtErr
 	}
 
+	if req.Statement == "SELECT cluster_name, partitioner FROM system.local" {
+		c.mu.Lock()
+		name, part, merr := c.clusterName, c.partitioner, c.metaErr
+		c.mu.Unlock()
+		if merr != nil {
+			return cqlai.Page{}, merr
+		}
+		return cqlai.Page{Columns: []cqlai.Column{{Name: "cluster_name", Type: "text"}, {Name: "partitioner", Type: "text"}}, Rows: [][]any{{name, part}}}, nil
+	}
+
 	p := cqlai.Page{Keyspace: "shop"}
 	for i := 0; i < warnN; i++ {
 		p.Warnings = append(p.Warnings, strings.Repeat("w", warnB))
@@ -231,8 +246,11 @@ func (s *cqlSession) Query(ctx context.Context, req cqlai.PageRequest) (cqlai.Pa
 
 func (s *cqlSession) meta(ctx context.Context) error {
 	s.c.mu.Lock()
-	block := s.c.blockMeta
+	block, merr := s.c.blockMeta, s.c.metaErr
 	s.c.mu.Unlock()
+	if merr != nil {
+		return merr
+	}
 	if block {
 		<-ctx.Done()
 		return ctx.Err()

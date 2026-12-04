@@ -50,9 +50,10 @@ var (
 // entry is a recorded blocker; the lists are exact on purpose.
 type expectation struct {
 	// callErrors are prefixes of the "channel: message" entries the shim
-	// records when a call is rejected. Only the probe's own refusal checks
-	// are expected: a real call site rejected by the registry (a payload that
-	// does not decode, a window that may not call) must fail the run.
+	// records when a call is rejected. None is expected: the probe takes its
+	// own refusal checks out of the list, so a real call site rejected by the
+	// registry (a payload that does not decode, a window that may not call)
+	// fails the run.
 	callErrors      []string
 	unknownChannels []string
 	unresolved      []string
@@ -64,7 +65,6 @@ type expectation struct {
 
 var expected = map[string]expectation{
 	ipc.WindowIntro: {
-		callErrors: []string{"logging:get:info: ipc: channel not available to this window"},
 		// The ldrs spinner package is imported by intro.js but is not a
 		// dependency in package.json (the spinner is drawn by CSS); the
 		// import fails the same way in Electron.
@@ -74,29 +74,16 @@ var expected = map[string]expectation{
 		// Monaco rejects its own cancelled operations (a CancellationError)
 		// when an editor is torn down while loading; nothing waits on them.
 		pageErrorPrefixes: []string{"rejection: Canceled [cancel@/node_modules/monaco-editor/"},
-		callErrors: []string{
-			"probe:no-such-channel: ipc: unknown channel",
-			"logging:get:info: ipc: invalid payload",
-			"keytar:find: ipc: invalid payload",
-			"cassandra-copyright-acknowledged: ipc: channel not available to this window",
-		},
 		// The probe's own negative call.
 		unknownChannels: []string{"probe:no-such-channel"},
-		// jsPDF probes for worker_threads inside a try block.
-		unresolved: []string{"worker_threads"},
 		// Direct Node file, OS and machine-id calls of the renderer (#1108):
 		// each has a recorded home in the report. They fail like the Node
 		// call would, and start-up carries on.
 		unavailable: []string{
-			// init.js: create config and data files at start-up.
-			"fs-extra.ensureFile <- anonymous@/renderer/js/init.js",
 			// The "open" package's WSL check reads /proc/version when it loads.
 			"fs.readFileSync <- global code@/renderer/views/index.html",
 			// libs.js getMachineID: the machine ID has no Go service yet.
 			"node-machine-id.machineIdSync <- anonymous@/renderer/views/index.html",
-			// utils/app.js clearTemp lists the temp folder.
-			"os.tmpdir <- clearTemp@/renderer/views/index.html",
-			"fs-extra.readdir <- clearTemp@/renderer/views/index.html",
 			// getWorkspaces reads workspaces.json with FS.readFileSync, so the
 			// painted main view is the empty-workspaces state.
 			"fs-extra.readFileSync <- anonymous@/renderer/views/index.html",

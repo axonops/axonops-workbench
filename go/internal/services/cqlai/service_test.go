@@ -19,7 +19,7 @@ func TestService_BoundSurface(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"Cancel", "Close", "CloseAll", "Connect", "DDL", "Execute", "Keyspaces", "NextPage",
+		"Cancel", "Close", "CloseAll", "Connect", "DDL", "Execute", "Keyspaces", "Metadata", "NextPage",
 		"Objects", "Status", "Table", "Tables", "TestConnection", "Trace", "UseKeyspace",
 	}
 	if !reflect.DeepEqual(got, want) {

@@ -64,6 +64,13 @@ func (s *Service) Tables(ctx context.Context, id, keyspace string) ([]TableSumma
 	return r, public(err)
 }
 
+// Metadata reads the schema tree of the cluster: keyspaces, tables, columns
+// and keys, with no node address.
+func (s *Service) Metadata(ctx context.Context, id string) (ClusterMetadata, error) {
+	r, err := s.m.Metadata(ctx, id)
+	return r, public(err)
+}
+
 // Objects lists the views, indexes, types, functions, aggregates and triggers
 // of a keyspace by kind.
 func (s *Service) Objects(ctx context.Context, id, keyspace string) (map[string][]string, error) {

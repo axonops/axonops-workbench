@@ -248,6 +248,10 @@ let getRSAKey = async (type, callback, called = false) => {
     addLog(`Obtain the ${type} key for encryption or decryption`, 'process')
   } catch (e) {}
 
+  // The Go build keeps the private key in the main process and never hands it out
+  if (type == 'private' && window.__goIPC !== undefined)
+    return callback('')
+
   try {
     // If the key's type is not `private` then skip this try-catch block
     if (type != 'private')

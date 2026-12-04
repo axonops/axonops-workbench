@@ -702,6 +702,10 @@
 
                 // Get variables manifest and values
                 try {
+                  // The Go build passes no variables to the test, and has no temporary files to pass them in
+                  if (window.__goIPC !== undefined)
+                    throw 0
+
                   // Define JSON object which will hold the names of the temporary files
                   let files = {}
 

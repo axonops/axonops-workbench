@@ -823,6 +823,8 @@ func (w *world) iCall(method string) error {
 		_, err = svc.Status(ctx, id)
 	case "Keyspaces":
 		_, err = svc.Keyspaces(ctx, id)
+	case "Metadata":
+		_, err = svc.Metadata(ctx, id)
 	case "Tables":
 		_, err = svc.Tables(ctx, id, "shop")
 	case "Objects":

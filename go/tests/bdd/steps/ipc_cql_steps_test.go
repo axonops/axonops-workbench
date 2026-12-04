@@ -54,6 +54,22 @@ func (w *world) theClusterRefusesSessionsMentioning(kind, text string) error {
 	return nil
 }
 
+func (w *world) theClusterIsNamed(name, partitioner string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clusterName, c.partitioner = name, partitioner
+	return nil
+}
+
+func (w *world) theClusterFailsMetadataReadsMentioning(text string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.metaErr = errors.New(text)
+	return nil
+}
+
 func (w *world) replyOn(channel string) (any, error) {
 	if err := w.theCallSucceeds(); err != nil {
 		return nil, err
@@ -242,6 +258,8 @@ func (w *world) fetchNextFromLastReply(id, block, sub string) error {
 func registerIPCCQL(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the ipc layer serves the cql channels over that cluster$`, w.theCQLChannelsAreServed)
 	sc.Step(`^the cluster refuses sessions with an? (authentication|connect|TLS) error mentioning "([^"]*)"$`, w.theClusterRefusesSessionsMentioning)
+	sc.Step(`^the cluster is named "([^"]*)" and uses the partitioner "([^"]*)"$`, w.theClusterIsNamed)
+	sc.Step(`^the cluster fails metadata reads with an error mentioning "([^"]*)"$`, w.theClusterFailsMetadataReadsMentioning)
 	sc.Step(`^the reply on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.replyHas)
 	sc.Step(`^the reply on "([^"]*)" has no "([^"]*)"$`, w.replyHasNo)
 	sc.Step(`^the reply on "([^"]*)" does not contain "([^"]*)"$`, w.replyDoesNotContain)

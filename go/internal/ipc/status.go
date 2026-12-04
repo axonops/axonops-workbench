@@ -92,11 +92,10 @@ func merge(parts ...map[string]string) map[string]string {
 // deferred lists the channels the layer does not handle yet, each with the
 // reason. A channel can leave this table only by being registered.
 var deferred = merge(
-	group("cqlai group, not wired yet: the metadata tree, CQL descriptions, tracing, SOURCE files and the stop "+
-		"of a file run need cqlai calls the page's payloads do not map to yet",
-		"pty:stop-source-execution", "pty:stop-source-execution:*", "pty:metadata", "pty:cql-desc",
-		"pty:query-tracing", "cql:file:execute:data:*",
-		"connection:metadata:*:*", "connection:cql-desc:*:*", "connection:query-tracing:*"),
+	group("cqlai group, not wired yet: tracing, SOURCE files and the stop of a file run need cqlai calls "+
+		"the page's payloads do not map to yet",
+		"pty:stop-source-execution", "pty:stop-source-execution:*",
+		"pty:query-tracing", "cql:file:execute:data:*", "connection:query-tracing:*"),
 	group("no registered name: the channel carries the page's process ID, and a channel is registered by exact "+
 		"name; the Go build's call sites stop a test through pty:test-connection:terminate",
 		"process:terminate:*"),

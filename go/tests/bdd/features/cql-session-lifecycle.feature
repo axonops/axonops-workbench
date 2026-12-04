@@ -76,6 +76,7 @@ Feature: Lifecycle of Cassandra sessions
       | Cancel      |
       | Status      |
       | Keyspaces   |
+      | Metadata    |
       | Tables      |
       | Objects     |
       | Table       |
@@ -96,6 +97,7 @@ Feature: Lifecycle of Cassandra sessions
       | Close       |
       | Status      |
       | Keyspaces   |
+      | Metadata    |
       | Tables      |
       | Objects     |
       | Table       |

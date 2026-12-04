@@ -15,6 +15,7 @@ Feature: Bound surface of the cqlai service
       | DDL            |
       | Execute        |
       | Keyspaces      |
+      | Metadata       |
       | NextPage       |
       | Objects        |
       | Status         |

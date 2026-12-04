@@ -70,6 +70,7 @@ type world struct {
 
 	// ipc
 	ip ipcState
+	cu customState
 
 	// credits
 	cd creditsState

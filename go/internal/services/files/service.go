@@ -169,3 +169,11 @@ func (s *Service) ImportTree(ctx context.Context, token, root, rel string) error
 func (s *Service) ExportTree(ctx context.Context, root, rel, token, name string) error {
 	return public(s.m.ExportTree(ctx, root, rel, token, name))
 }
+
+// AdoptFolder makes the folder a folder grant stands for a root called name
+// (for a workspace kept in a folder the user chose). The grant is used up and
+// no path comes back; Go code that needs to keep the folder asks the Manager
+// (RootDir) and registers it again at the next start (RestoreRoot).
+func (s *Service) AdoptFolder(ctx context.Context, token, name string) error {
+	return public(s.m.AdoptFolder(ctx, token, name))
+}

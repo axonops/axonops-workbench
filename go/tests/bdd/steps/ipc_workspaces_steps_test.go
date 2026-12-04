@@ -40,11 +40,11 @@ func (w *world) startIPCOverFiles() error {
 		return errors.New("an empty workbench folder is needed first")
 	}
 	specs := files.DefaultRoots("linux", true, "", w.dir, "", filepath.Join(w.dir, "temp"))
-	mgr, err := files.NewManager(specs)
+	mgr, err := files.NewManager(specs, files.WithDialogs(&w.cu.pick), files.WithProtected(filepath.Join(w.dir, "config")))
 	if err != nil {
 		return err
 	}
-	reg, err := ipc.NewRegistry(&ipc.Deps{Host: quietHost{}, Files: files.NewService(mgr)})
+	reg, err := ipc.NewRegistry(&ipc.Deps{Host: quietHost{}, Files: files.NewService(mgr), Roots: mgr})
 	if err != nil {
 		return err
 	}

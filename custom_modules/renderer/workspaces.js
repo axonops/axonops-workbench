@@ -167,17 +167,46 @@ let saveWorkspace = async (workspace) => {
   } catch (e) {}
 
   /**
-   * A workspace in the default location is created by the main process, which
-   * derives the folder from the name. Imports and custom locations still need
-   * the file system and fail in the Go build for now.
+   * An import is finished by the main process from the handle it gave when the
+   * folder was inspected; the page names no path.
    */
-  if (viaIPC() && workspace.defaultPath && workspace.connectionsPath == undefined) {
+  if (viaIPC() && workspace.importHandle != undefined) {
     try {
-      status = await IPCRenderer.invoke('workspaces:create', {
+      status = await IPCRenderer.invoke('workspaces:import', {
+        handle: workspace.importHandle,
+        id: workspace.id,
+        name: workspace.name,
+        color: workspace.color,
+        connections: Array.isArray(workspace.checkedConnections) ? workspace.checkedConnections : []
+      })
+
+      await getWorkspacesIPC()
+    } catch (e) {
+      try {
+        errorLog(e, 'workspaces')
+      } catch (e) {}
+    }
+
+    return status
+  }
+
+  /**
+   * A workspace is created by the main process, which derives the folder from
+   * the name. In a folder of the user's choosing it is given the grant the
+   * folder dialog answered with and keeps the folder itself.
+   */
+  if (viaIPC() && (workspace.defaultPath || typeof workspace.grant == 'string') && workspace.connectionsPath == undefined) {
+    try {
+      let payload = {
         id: workspace.id,
         name: workspace.name,
         color: workspace.color
-      })
+      }
+
+      if (!workspace.defaultPath)
+        payload.grant = workspace.grant
+
+      status = await IPCRenderer.invoke('workspaces:create', payload)
 
       await getWorkspacesIPC()
     } catch (e) {
@@ -329,8 +358,12 @@ let updateWorkspace = async (workspace) => {
     addLog(`Attempt to update/edit workspace with attributes ${JSON.stringify(workspace)}`, 'process')
   } catch (e) {}
 
-  // The main process finds the workspace by its ID and moves its folder
-  if (viaIPC() && workspace.id != undefined && workspace.extra != undefined && workspace.extra.defaultPath) {
+  // Moving a workspace to another folder is not available in the Go build
+  if (viaIPC() && workspace.extra != undefined && typeof workspace.extra.grant == 'string')
+    return false
+
+  // The main process finds the workspace by its ID and renames its folder; the location stays
+  if (viaIPC() && workspace.id != undefined && workspace.extra != undefined && (workspace.extra.defaultPath || workspace.extra.keep)) {
     try {
       status = await IPCRenderer.invoke('workspaces:update', {
         id: workspace.id,

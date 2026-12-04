@@ -3,9 +3,12 @@ package ipc
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -21,9 +24,11 @@ import (
 // what the renderer's workspaces module calls instead. Everything goes
 // through the sandboxed files service and its "workspaces" root, so no path
 // comes from the renderer: a workspace is named by its ID, and its folder is
-// derived here from its name. Workspaces that live in a folder of the user's
-// choosing are not handled (they would need a folder grant); they are listed
-// without connections, which the page shows as inaccessible.
+// derived here from its name. A workspace in a folder of the user's choosing
+// is created from a folder grant: the folder becomes a root of the files
+// service under a name derived from the workspace ID, the folder's path is
+// kept in the manifest (never handed to the page) and the root is registered
+// again at the next start.
 const (
 	WorkspacesList       = "workspaces:list"
 	WorkspacesCreate     = "workspaces:create"
@@ -49,9 +54,12 @@ var (
 	// or written. It is also returned when the stored list is damaged: it is
 	// never replaced, so nothing is lost by a failed call.
 	ErrWorkspaceStore = errors.New("ipc: workspace store unavailable")
-	// ErrWorkspaceCustomPath is returned for a workspace in a folder of the
-	// user's choosing, which this layer does not manage yet.
-	ErrWorkspaceCustomPath = errors.New("ipc: workspace in a custom folder is not supported")
+	// ErrWorkspaceCustomPath is returned when the location of a workspace is
+	// asked to change, which is not supported.
+	ErrWorkspaceCustomPath = errors.New("ipc: workspace location cannot be changed")
+	// ErrWorkspaceGrant is returned when a folder grant is unknown, used,
+	// expired, or its folder cannot be used for a workspace.
+	ErrWorkspaceGrant = errors.New("ipc: folder grant refused")
 )
 
 const (
@@ -78,6 +86,22 @@ var (
 
 func init() { RegisterGroup("workspaces", workspacesGroup) }
 
+// folderAdopter is the part of files.Service that turns a folder grant into a
+// root. A store without it only knows the default location.
+type folderAdopter interface {
+	AdoptFolder(ctx context.Context, token, name string) error
+}
+
+// RootRegistry is the Go-only part of the files manager the workspaces need
+// for folders the user chose: the folder of a root to keep it in the manifest,
+// and the way to register or drop a root. It is not part of the files service
+// the page can reach.
+type RootRegistry interface {
+	RootDir(name string) (string, bool)
+	RestoreRoot(name, dir string) error
+	RemoveRoot(name string) error
+}
+
 // workspaceFiles is the part of files.Service the channels use.
 type workspaceFiles interface {
 	ReadText(ctx context.Context, root, rel string) (string, error)
@@ -92,6 +116,9 @@ type createWorkspace struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	// Grant is the token of a folder dialog: the workspace is then created
+	// inside that folder instead of the default location.
+	Grant string `json:"grant,omitempty"`
 }
 
 type updateWorkspace struct {
@@ -149,15 +176,89 @@ func (e entry) setStr(k, v string) { e[k], _ = json.Marshal(v) }
 var dataMu sync.Mutex
 
 type workspaceStore struct {
-	fs workspaceFiles
+	fs    workspaceFiles
+	adopt folderAdopter
+	roots RootRegistry
 }
 
-func newWorkspaceStore(f workspaceFiles) *workspaceStore { return &workspaceStore{fs: f} }
+func newWorkspaceStore(f workspaceFiles, roots ...RootRegistry) *workspaceStore {
+	s := &workspaceStore{fs: f}
+	if a, ok := f.(folderAdopter); ok {
+		s.adopt = a
+	}
+	if len(roots) > 0 {
+		s.roots = roots[0]
+	}
+	return s
+}
 
-func workspacesGroup(d *Deps) []Entry { return workspaceEntries(d.Files) }
+// wsLoc is where a workspace's folder is: a root of the files service and the
+// folder inside it.
+type wsLoc struct{ root, dir string }
 
-func workspaceEntries(f workspaceFiles) []Entry {
-	st := newWorkspaceStore(f)
+// join is the path inside the root of a path inside the workspace's folder.
+func (l wsLoc) join(rel string) string { return l.dir + "/" + rel }
+
+// sub is the location of a folder inside the workspace's folder.
+func (l wsLoc) sub(name string) wsLoc { return wsLoc{l.root, l.dir + "/" + name} }
+
+// rootNameFor is the name of the root of a workspace in a folder of the
+// user's choosing. It is derived from the ID, so the same root is found again
+// at the next start, and fits the files service's root names whatever the ID.
+func rootNameFor(id string) string {
+	h := sha256.Sum256([]byte(id))
+	return "wsr_" + hex.EncodeToString(h[:8])
+}
+
+// locate finds where a workspace's folder is.
+func (e entry) locate() (wsLoc, error) {
+	folder := e.str("folder")
+	if checkFolder(folder) != nil {
+		return wsLoc{}, ErrWorkspaceStore
+	}
+	if e.isDefault() {
+		return wsLoc{workspacesRoot, folder}, nil
+	}
+	if !workspaceIDRe.MatchString(e.str("id")) || !filepath.IsAbs(e.str("path")) {
+		return wsLoc{}, ErrWorkspaceStore
+	}
+	return wsLoc{rootNameFor(e.str("id")), folder}, nil
+}
+
+// restore registers again the roots of the workspaces in folders the user
+// chose. A folder that is gone stays unreadable; the workspace shows as
+// inaccessible.
+func (s *workspaceStore) restore(ctx context.Context) {
+	if s.roots == nil {
+		return
+	}
+	dataMu.Lock()
+	defer dataMu.Unlock()
+	list, err := s.load(ctx)
+	if err != nil {
+		return
+	}
+	for _, e := range list {
+		if e.isDefault() || !workspaceIDRe.MatchString(e.str("id")) {
+			continue
+		}
+		_ = s.roots.RestoreRoot(rootNameFor(e.str("id")), e.str("path"))
+	}
+}
+
+func workspacesGroup(d *Deps) []Entry {
+	if d.Files == nil {
+		return workspaceEntries(nil)
+	}
+	if d.Roots == nil {
+		return workspaceEntries(d.Files)
+	}
+	return workspaceEntries(d.Files, d.Roots)
+}
+
+func workspaceEntries(f workspaceFiles, roots ...RootRegistry) []Entry {
+	st := newWorkspaceStore(f, roots...)
+	st.restore(context.Background())
 	spec := func(channel string) Spec {
 		return Spec{
 			Channel: channel, Kind: KindInvoke, Windows: []string{WindowMain},
@@ -313,14 +414,14 @@ func (s *workspaceStore) save(ctx context.Context, list []entry) error {
 	return nil
 }
 
-// connections returns the connections of a workspace in the default
-// location. ok is false when the folder cannot be read.
+// connections returns the connections of a workspace. ok is false when the
+// folder cannot be read.
 func (s *workspaceStore) connections(ctx context.Context, e entry) (list []json.RawMessage, ok bool) {
-	folder := e.str("folder")
-	if !e.isDefault() || checkFolder(folder) != nil {
+	loc, err := e.locate()
+	if err != nil {
 		return nil, false
 	}
-	txt, err := s.fs.ReadText(ctx, workspacesRoot, folder+"/"+connectionsFile)
+	txt, err := s.fs.ReadText(ctx, loc.root, loc.join(connectionsFile))
 	if err != nil {
 		return nil, false
 	}
@@ -410,26 +511,56 @@ func (s *workspaceStore) create(ctx context.Context, p createWorkspace) (int, er
 			return WorkspaceDuplicateID, nil
 		}
 	}
-	// A folder that is there without a list entry is not taken over.
-	if taken, err := s.fs.Exists(ctx, workspacesRoot, folder); err != nil {
-		return 0, ErrWorkspaceStore
-	} else if taken {
-		return WorkspaceDuplicateName, nil
-	}
-	if err := s.fs.Mkdir(ctx, workspacesRoot, folder); err != nil {
-		return 0, ErrWorkspaceStore
-	}
-	rollback := func() { _ = s.fs.RemoveTree(context.WithoutCancel(ctx), workspacesRoot, folder) }
-	if err := s.fs.WriteText(ctx, workspacesRoot, folder+"/"+connectionsFile, "[]\n"); err != nil {
-		rollback()
-		return 0, ErrWorkspaceStore
-	}
 	e := entry{}
 	e.setStr("id", p.ID)
 	e.setStr("name", p.Name)
 	e.setStr("color", p.Color)
-	e["defaultPath"] = json.RawMessage("true")
 	e.setStr("folder", folder)
+	loc := wsLoc{workspacesRoot, folder}
+	undoRoot := func() {}
+	if p.Grant == "" {
+		e["defaultPath"] = json.RawMessage("true")
+	} else {
+		if s.adopt == nil || s.roots == nil {
+			return 0, ErrWorkspaceGrant
+		}
+		root := rootNameFor(p.ID)
+		if err := s.adopt.AdoptFolder(ctx, p.Grant, root); err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return 0, cerr
+			}
+			return 0, ErrWorkspaceGrant
+		}
+		undoRoot = func() { _ = s.roots.RemoveRoot(root) }
+		dir, ok := s.roots.RootDir(root)
+		if !ok {
+			undoRoot()
+			return 0, ErrWorkspaceGrant
+		}
+		e["defaultPath"] = json.RawMessage("false")
+		e.setStr("path", dir)
+		loc = wsLoc{root, folder}
+	}
+	// A folder that is there without a list entry is not taken over.
+	if taken, err := s.fs.Exists(ctx, loc.root, loc.dir); err != nil {
+		undoRoot()
+		return 0, ErrWorkspaceStore
+	} else if taken {
+		undoRoot()
+		return WorkspaceDuplicateName, nil
+	}
+	if err := s.fs.Mkdir(ctx, loc.root, loc.dir); err != nil {
+		undoRoot()
+		return 0, ErrWorkspaceStore
+	}
+	rollback := func() {
+		_ = s.fs.RemoveTree(context.WithoutCancel(ctx), loc.root, loc.dir)
+		undoRoot()
+	}
+	if err := s.fs.WriteText(ctx, loc.root, loc.join(connectionsFile), "[]\n"); err != nil {
+		rollback()
+		return 0, ErrWorkspaceStore
+	}
 	// The list is written last: until then the new folder is unreferenced.
 	if err := s.save(ctx, append(list, e)); err != nil {
 		rollback()
@@ -468,20 +599,18 @@ func (s *workspaceStore) update(ctx context.Context, p updateWorkspace) (bool, e
 	if i < 0 {
 		return false, ErrWorkspaceNotFound
 	}
-	if !list[i].isDefault() {
-		return false, ErrWorkspaceCustomPath
+	loc, err := list[i].locate()
+	if err != nil {
+		return false, err
 	}
-	old := list[i].str("folder")
-	if err := checkFolder(old); err != nil {
-		return false, ErrWorkspaceStore
-	}
+	old := loc.dir
 	if old != folder {
 		for j, e := range list {
 			if j != i && same(e.str("folder"), folder) {
 				return false, nil
 			}
 		}
-		if err := s.fs.Rename(ctx, workspacesRoot, old, folder); err != nil {
+		if err := s.fs.Rename(ctx, loc.root, old, folder); err != nil {
 			if errors.Is(err, files.ErrExists) {
 				return false, nil
 			}
@@ -495,7 +624,7 @@ func (s *workspaceStore) update(ctx context.Context, p updateWorkspace) (bool, e
 	list[i].setStr("folder", folder)
 	if err := s.save(ctx, list); err != nil {
 		if old != folder {
-			_ = s.fs.Rename(context.WithoutCancel(ctx), workspacesRoot, folder, old)
+			_ = s.fs.Rename(context.WithoutCancel(ctx), loc.root, folder, old)
 		}
 		return false, err
 	}
@@ -516,19 +645,21 @@ func (s *workspaceStore) remove(ctx context.Context, p deleteWorkspace) (bool, e
 	if i < 0 {
 		return false, ErrWorkspaceNotFound
 	}
-	// Files in a folder of the user's choosing are never touched here.
-	if !p.KeepFiles && list[i].isDefault() {
-		folder := list[i].str("folder")
-		if err := checkFolder(folder); err != nil {
+	loc, lerr := list[i].locate()
+	if !p.KeepFiles {
+		if lerr != nil {
 			return false, ErrWorkspaceStore
 		}
-		if err := s.fs.RemoveTree(ctx, workspacesRoot, folder); err != nil && !errors.Is(err, files.ErrNotFound) {
+		if err := s.fs.RemoveTree(ctx, loc.root, loc.dir); err != nil && !errors.Is(err, files.ErrNotFound) {
 			return false, ErrWorkspaceStore
 		}
 	}
 	rest := append(append([]entry{}, list[:i]...), list[i+1:]...)
 	if err := s.save(ctx, rest); err != nil {
 		return false, err
+	}
+	if lerr == nil && loc.root != workspacesRoot && s.roots != nil {
+		_ = s.roots.RemoveRoot(loc.root)
 	}
 	return true, nil
 }
@@ -546,13 +677,13 @@ func (s *workspaceStore) accessible(ctx context.Context, id string) (bool, error
 		return false, nil
 	}
 	i := find(list, id)
-	if i < 0 || !list[i].isDefault() {
+	if i < 0 {
 		return false, nil
 	}
-	folder := list[i].str("folder")
-	if checkFolder(folder) != nil {
+	loc, err := list[i].locate()
+	if err != nil {
 		return false, nil
 	}
-	ok, err := s.fs.Exists(ctx, workspacesRoot, folder)
+	ok, err := s.fs.Exists(ctx, loc.root, loc.dir)
 	return err == nil && ok, nil
 }

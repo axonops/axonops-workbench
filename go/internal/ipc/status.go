@@ -230,7 +230,8 @@ func isInternal(channel string) bool {
 
 func isWorkspaceChannel(channel string) bool {
 	switch channel {
-	case WorkspacesList, WorkspacesCreate, WorkspacesUpdate, WorkspacesDelete, WorkspacesAccessible:
+	case WorkspacesList, WorkspacesCreate, WorkspacesUpdate, WorkspacesDelete, WorkspacesAccessible,
+		WorkspacesImportInspect, WorkspacesImport, WorkspacesImportCancel:
 		return true
 	}
 	return false

@@ -84,11 +84,14 @@ type Deps struct {
 	ExtraResourcesPath string
 	AppFormat          AppFormat
 
-	Config    *config.Service
-	Logging   *logging.Service
-	Crypto    *crypto.Service
-	Keychain  *keychain.Service
-	Files     *files.Service
+	Config   *config.Service
+	Logging  *logging.Service
+	Crypto   *crypto.Service
+	Keychain *keychain.Service
+	Files    *files.Service
+	// Roots is the Go-only part of the files manager that workspaces in
+	// folders the user chose need. Without it only the default location works.
+	Roots     RootRegistry
 	SSHTunnel *sshtunnel.Service
 	Credits   *credits.Service
 	CQL       *cqlai.Service

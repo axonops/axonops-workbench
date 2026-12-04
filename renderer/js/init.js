@@ -1615,7 +1615,9 @@ $(document).on('initialize', () => {
     // NOTE: In case we've faced the multi-selection bug on Linux we can enable this line
     setTimeout(() => {
       $('span[selection-feature]').hide()
-      $('div.modal-section div.drag-drop-workspaces').unbind('click').css('cursor', 'default')
+      // The Go build's dialog is the only way to give a folder, so the click stays
+      if (window.__goIPC === undefined)
+        $('div.modal-section div.drag-drop-workspaces').unbind('click').css('cursor', 'default')
     }, 1000)
   } catch (e) {}
 })

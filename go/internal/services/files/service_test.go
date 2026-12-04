@@ -21,7 +21,7 @@ func exportedMethods(v any) []string {
 
 func TestService_BoundSurface(t *testing.T) {
 	want := []string{
-		"AppendText", "ChooseFolder", "ChooseOpenFile", "ChooseSaveFile", "Copy", "Exists",
+		"AdoptFolder", "AppendText", "ChooseFolder", "ChooseOpenFile", "ChooseSaveFile", "Copy", "Exists",
 		"ExportFile", "ExportTree", "ImportFile", "ImportTree", "List", "Mkdir", "ReadBytes",
 		"ReadGrantBytes", "ReadGrantText", "ReadText", "Remove", "RemoveTree", "Rename", "Roots",
 		"Stat", "WriteBytes", "WriteGrantBytes", "WriteGrantText", "WriteText",

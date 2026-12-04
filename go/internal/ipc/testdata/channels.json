@@ -1,6 +1,6 @@
 {
   "rendererVerbs": {
-    "invoke": 27,
+    "invoke": 30,
     "on": 90,
     "push": 37,
     "removeAllListeners": 31,
@@ -654,7 +654,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1738,
+          "line": 1740,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1013,7 +1013,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1945,
+          "line": 1947,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1662,7 +1662,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2222,
+          "line": 2246,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1752,7 +1752,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1476,
+          "line": 1501,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1761,7 +1761,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1480,
+          "line": 1505,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1811,7 +1811,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2219,
+          "line": 2243,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1865,7 +1865,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1473,
+          "line": 1498,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2188,7 +2188,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1685,
+          "line": 1687,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2820,7 +2820,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1696,
+          "line": 1698,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2835,7 +2835,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1698,
+          "line": 1700,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2845,7 +2845,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1702,
+          "line": 1704,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -4079,7 +4079,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1931,
+          "line": 1933,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4088,7 +4088,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1935,
+          "line": 1937,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -4125,7 +4125,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 534,
+          "line": 567,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4139,7 +4139,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 176,
+          "line": 209,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4153,11 +4153,53 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 448,
+          "line": 481,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
           "channel": "workspaces:delete",
+          "args": 1
+        }
+      ]
+    },
+    {
+      "name": "workspaces:import",
+      "sites": [
+        {
+          "file": "custom_modules/renderer/workspaces.js",
+          "line": 175,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "workspaces:import",
+          "args": 1
+        }
+      ]
+    },
+    {
+      "name": "workspaces:import-cancel",
+      "sites": [
+        {
+          "file": "renderer/js/events/workspaces.js",
+          "line": 2131,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "workspaces:import-cancel",
+          "args": 1
+        }
+      ]
+    },
+    {
+      "name": "workspaces:import-inspect",
+      "sites": [
+        {
+          "file": "renderer/js/events/workspaces.js",
+          "line": 1599,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "workspaces:import-inspect",
           "args": 1
         }
       ]
@@ -4181,7 +4223,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 335,
+          "line": 368,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

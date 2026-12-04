@@ -400,8 +400,8 @@ func checkIn(c *connectionIn) (folder string, ssh *sshFile, plain map[string]str
 
 // entries of a workspace's connections.json are kept as they are on disk, so
 // that what this layer does not know survives.
-func (s *connectionStore) loadEntries(ctx context.Context, dir string) ([]entry, error) {
-	txt, err := s.fs.ReadText(ctx, workspacesRoot, dir+"/"+connectionsFile)
+func (s *connectionStore) loadEntries(ctx context.Context, loc wsLoc) ([]entry, error) {
+	txt, err := s.fs.ReadText(ctx, loc.root, loc.join(connectionsFile))
 	if errors.Is(err, files.ErrNotFound) {
 		return nil, nil
 	}
@@ -423,14 +423,14 @@ func (s *connectionStore) loadEntries(ctx context.Context, dir string) ([]entry,
 	return list, nil
 }
 
-func (s *connectionStore) saveEntries(ctx context.Context, dir string, list []entry) error {
+func (s *connectionStore) saveEntries(ctx context.Context, loc wsLoc, list []entry) error {
 	if list == nil {
 		list = []entry{}
 	}
-	return s.writeJSON(ctx, dir+"/"+connectionsFile, list)
+	return s.writeJSON(ctx, loc, connectionsFile, list)
 }
 
-func (s *connectionStore) writeJSON(ctx context.Context, rel string, v any) error {
+func (s *connectionStore) writeJSON(ctx context.Context, loc wsLoc, rel string, v any) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -438,33 +438,31 @@ func (s *connectionStore) writeJSON(ctx context.Context, rel string, v any) erro
 	if err := enc.Encode(v); err != nil {
 		return ErrConnectionStore
 	}
-	if err := s.fs.WriteText(ctx, workspacesRoot, rel, buf.String()); err != nil {
+	if err := s.fs.WriteText(ctx, loc.root, loc.join(rel), buf.String()); err != nil {
 		return ErrConnectionStore
 	}
 	return nil
 }
 
-// workspaceDir finds the folder of a workspace in the default location.
-func (s *connectionStore) workspaceDir(ctx context.Context, id string) (string, error) {
+// workspaceLoc finds where a workspace's folder is: in the default location
+// or in the root of a folder the user chose.
+func (s *connectionStore) workspaceLoc(ctx context.Context, id string) (wsLoc, error) {
 	if err := checkID(id); err != nil {
-		return "", badConn("workspace")
+		return wsLoc{}, badConn("workspace")
 	}
 	list, err := s.ws.load(ctx)
 	if err != nil {
-		return "", ErrConnectionStore
+		return wsLoc{}, ErrConnectionStore
 	}
 	i := find(list, id)
 	if i < 0 {
-		return "", ErrWorkspaceNotFound
+		return wsLoc{}, ErrWorkspaceNotFound
 	}
-	folder := list[i].str("folder")
-	if !list[i].isDefault() {
-		return "", ErrWorkspaceCustomPath
+	loc, err := list[i].locate()
+	if err != nil {
+		return wsLoc{}, ErrConnectionStore
 	}
-	if checkFolder(folder) != nil {
-		return "", ErrConnectionStore
-	}
-	return folder, nil
+	return loc, nil
 }
 
 func findEntry(list []entry, folder string) int {
@@ -477,8 +475,8 @@ func findEntry(list []entry, folder string) int {
 }
 
 // readObject reads a JSON object file into a map that keeps what is in it.
-func (s *connectionStore) readObject(ctx context.Context, rel string) (map[string]json.RawMessage, error) {
-	txt, err := s.fs.ReadText(ctx, workspacesRoot, rel)
+func (s *connectionStore) readObject(ctx context.Context, loc wsLoc, rel string) (map[string]json.RawMessage, error) {
+	txt, err := s.fs.ReadText(ctx, loc.root, loc.join(rel))
 	if err != nil || len(txt) > maxConnectionFile {
 		return nil, ErrConnectionStore
 	}
@@ -664,11 +662,11 @@ func (s *connectionStore) reconcile(ctx context.Context, id string, stray map[st
 func (s *connectionStore) list(ctx context.Context, p listConnections) ([]connectionView, error) {
 	dataMu.Lock()
 	defer dataMu.Unlock()
-	dir, err := s.workspaceDir(ctx, p.WorkspaceID)
+	loc, err := s.workspaceLoc(ctx, p.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
-	entries, err := s.loadEntries(ctx, dir)
+	entries, err := s.loadEntries(ctx, loc)
 	if err != nil {
 		// Electron took a connections file it could not parse as empty.
 		return []connectionView{}, nil
@@ -679,7 +677,7 @@ func (s *connectionStore) list(ctx context.Context, p listConnections) ([]connec
 		if len(out) >= maxConnections {
 			break
 		}
-		v, entryCleaned, ok := s.view(ctx, dir, e)
+		v, entryCleaned, ok := s.view(ctx, loc, e)
 		if !ok {
 			continue
 		}
@@ -690,7 +688,7 @@ func (s *connectionStore) list(ctx context.Context, p listConnections) ([]connec
 		out = append(out, v)
 	}
 	if listChanged {
-		_ = s.saveEntries(ctx, dir, entries) // the cleaned entries are written once; a failure leaves the file as it was
+		_ = s.saveEntries(ctx, loc, entries) // the cleaned entries are written once; a failure leaves the file as it was
 	}
 	return out, nil
 }
@@ -698,13 +696,13 @@ func (s *connectionStore) list(ctx context.Context, p listConnections) ([]connec
 // view builds the answer for one connection and reconciles its credentials.
 // cleaned is true when the entry (a map shared with the caller) lost a
 // credential. ok is false for a connection that cannot be shown.
-func (s *connectionStore) view(ctx context.Context, dir string, e entry) (v connectionView, cleaned, ok bool) {
+func (s *connectionStore) view(ctx context.Context, loc wsLoc, e entry) (v connectionView, cleaned, ok bool) {
 	folder, name := e.str("folder"), e.str("name")
 	if checkConnFolder(folder) != nil || !plainText(name, maxWorkspaceName) || strings.TrimSpace(name) == "" {
 		return v, false, false
 	}
-	base := dir + "/" + folder
-	info, err := s.readObject(ctx, base+"/"+connInfoFile)
+	base := loc.sub(folder)
+	info, err := s.readObject(ctx, base, connInfoFile)
 	if err != nil {
 		return v, false, false
 	}
@@ -742,24 +740,24 @@ func (s *connectionStore) view(ctx context.Context, dir string, e entry) (v conn
 	var sshObj map[string]json.RawMessage
 	sshDirty := false
 	if !scb {
-		if txt, err := s.fs.ReadText(ctx, workspacesRoot, base+"/"+connSSHFile); err == nil && len(txt) <= maxConnectionFile {
+		if txt, err := s.fs.ReadText(ctx, base.root, base.join(connSSHFile)); err == nil && len(txt) <= maxConnectionFile {
 			if json.Unmarshal([]byte(txt), &sshObj) == nil && sshObj != nil {
 				var f3 map[string]string
 				f3, sshDirty = takeCredentials(sshObj, tunnelFileKeys)
 				merge(f3)
 			}
 		}
-		if txt, err := s.fs.ReadText(ctx, workspacesRoot, base+"/"+connCQLSHRCFile); err == nil && len(txt) <= maxCQLSHRC {
+		if txt, err := s.fs.ReadText(ctx, base.root, base.join(connCQLSHRCFile)); err == nil && len(txt) <= maxCQLSHRC {
 			v.CQLSHRC = txt
 		}
 	}
 
 	secrets, persisted := s.reconcile(ctx, id, stray)
 	if persisted {
-		if infoDirty && s.writeJSON(ctx, base+"/"+connInfoFile, info) != nil {
+		if infoDirty && s.writeJSON(ctx, base, connInfoFile, info) != nil {
 			persisted = false
 		}
-		if sshDirty && s.writeJSON(ctx, base+"/"+connSSHFile, sshObj) != nil {
+		if sshDirty && s.writeJSON(ctx, base, connSSHFile, sshObj) != nil {
 			persisted = false
 		}
 	}
@@ -845,8 +843,8 @@ func infoJSON(in *infoIn) map[string]any {
 	return m
 }
 
-func (s *connectionStore) writeFiles(ctx context.Context, base string, c *connectionIn, ssh *sshFile, keptTunnel *string) error {
-	if err := s.fs.WriteText(ctx, workspacesRoot, base+"/"+connCQLSHRCFile, c.CQLSHRC); err != nil {
+func (s *connectionStore) writeFiles(ctx context.Context, base wsLoc, c *connectionIn, ssh *sshFile, keptTunnel *string) error {
+	if err := s.fs.WriteText(ctx, base.root, base.join(connCQLSHRCFile), c.CQLSHRC); err != nil {
 		return ErrConnectionStore
 	}
 	sshText := ""
@@ -862,10 +860,10 @@ func (s *connectionStore) writeFiles(ctx context.Context, base string, c *connec
 		}
 		sshText = buf.String()
 	}
-	if err := s.fs.WriteText(ctx, workspacesRoot, base+"/"+connSSHFile, sshText); err != nil {
+	if err := s.fs.WriteText(ctx, base.root, base.join(connSSHFile), sshText); err != nil {
 		return ErrConnectionStore
 	}
-	return s.writeJSON(ctx, base+"/"+connInfoFile, infoJSON(&c.Info))
+	return s.writeJSON(ctx, base, connInfoFile, infoJSON(&c.Info))
 }
 
 func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConnection, error) {
@@ -876,11 +874,11 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 	}
 	dataMu.Lock()
 	defer dataMu.Unlock()
-	dir, err := s.workspaceDir(ctx, p.WorkspaceID)
+	loc, err := s.workspaceLoc(ctx, p.WorkspaceID)
 	if err != nil {
 		return savedConnection{}, err
 	}
-	list, err := s.loadEntries(ctx, dir)
+	list, err := s.loadEntries(ctx, loc)
 	if err != nil {
 		return savedConnection{}, err
 	}
@@ -890,13 +888,13 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 	if findEntry(list, folder) >= 0 {
 		return savedConnection{}, ErrConnectionDuplicate
 	}
-	if taken, err := s.idTaken(ctx, dir, list, c.Info.ID, ""); err != nil {
+	if taken, err := s.idTaken(ctx, loc, list, c.Info.ID, ""); err != nil {
 		return savedConnection{}, err
 	} else if taken {
 		return savedConnection{}, ErrConnectionDuplicate
 	}
-	base := dir + "/" + folder
-	if exists, err := s.fs.Exists(ctx, workspacesRoot, base); err != nil {
+	base := loc.sub(folder)
+	if exists, err := s.fs.Exists(ctx, base.root, base.dir); err != nil {
 		return savedConnection{}, ErrConnectionStore
 	} else if exists {
 		return savedConnection{}, ErrConnectionDuplicate
@@ -910,7 +908,7 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 	dropSecrets(secrets, c.Info.Credentials, c.Info.Vault != nil, ssh != nil)
 
 	for _, sub := range []string{"", "/logs", "/config", "/snapshots"} {
-		if err := s.fs.Mkdir(ctx, workspacesRoot, base+sub); err != nil {
+		if err := s.fs.Mkdir(ctx, base.root, base.dir+sub); err != nil {
 			s.undoFolder(ctx, base)
 			return savedConnection{}, ErrConnectionStore
 		}
@@ -928,7 +926,7 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 	e := entry{}
 	e.setStr("name", c.Name)
 	e.setStr("folder", folder)
-	if err := s.saveEntries(ctx, dir, append(list, e)); err != nil {
+	if err := s.saveEntries(ctx, loc, append(list, e)); err != nil {
 		s.undoFolder(ctx, base)
 		_ = s.putSecrets(context.WithoutCancel(ctx), c.Info.ID, nil)
 		return savedConnection{}, err
@@ -936,8 +934,8 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 	return savedConnection{Secrets: secrets}, nil
 }
 
-func (s *connectionStore) undoFolder(ctx context.Context, base string) {
-	_ = s.fs.RemoveTree(context.WithoutCancel(ctx), workspacesRoot, base)
+func (s *connectionStore) undoFolder(ctx context.Context, base wsLoc) {
+	_ = s.fs.RemoveTree(context.WithoutCancel(ctx), base.root, base.dir)
 }
 
 // dropSecrets removes the credentials the user chose to be asked for next
@@ -962,7 +960,7 @@ func dropSecrets(m map[string]string, cr *credentialsInfo, vault, tunnel bool) {
 }
 
 // idTaken says whether another connection of the workspace has the ID.
-func (s *connectionStore) idTaken(ctx context.Context, dir string, list []entry, id, exceptFolder string) (bool, error) {
+func (s *connectionStore) idTaken(ctx context.Context, loc wsLoc, list []entry, id, exceptFolder string) (bool, error) {
 	for _, e := range list {
 		f := e.str("folder")
 		if exceptFolder != "" && same(f, exceptFolder) {
@@ -971,7 +969,7 @@ func (s *connectionStore) idTaken(ctx context.Context, dir string, list []entry,
 		if checkConnFolder(f) != nil {
 			continue
 		}
-		info, err := s.readObject(ctx, dir+"/"+f+"/"+connInfoFile)
+		info, err := s.readObject(ctx, loc.sub(f), connInfoFile)
 		if err != nil {
 			continue
 		}
@@ -997,11 +995,11 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	}
 	dataMu.Lock()
 	defer dataMu.Unlock()
-	dir, err := s.workspaceDir(ctx, p.WorkspaceID)
+	loc, err := s.workspaceLoc(ctx, p.WorkspaceID)
 	if err != nil {
 		return savedConnection{}, err
 	}
-	list, err := s.loadEntries(ctx, dir)
+	list, err := s.loadEntries(ctx, loc)
 	if err != nil {
 		return savedConnection{}, err
 	}
@@ -1014,7 +1012,7 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	if checkConnFolder(old) != nil {
 		return savedConnection{}, ErrConnectionStore
 	}
-	info, err := s.readObject(ctx, dir+"/"+old+"/"+connInfoFile)
+	info, err := s.readObject(ctx, loc.sub(old), connInfoFile)
 	if err != nil {
 		return savedConnection{}, ErrConnectionStore
 	}
@@ -1046,7 +1044,7 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	// A page that could not read the tunnel back sends none; the tunnel stays.
 	keepTunnel := ssh == nil && p.KeepTunnel
 	if keepTunnel {
-		txt, err := s.fs.ReadText(ctx, workspacesRoot, dir+"/"+old+"/"+connSSHFile)
+		txt, err := s.fs.ReadText(ctx, loc.root, loc.sub(old).join(connSSHFile))
 		if err != nil || len(txt) > maxConnectionFile {
 			return savedConnection{}, ErrConnectionStore
 		}
@@ -1055,7 +1053,7 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	dropSecrets(merged, c.Info.Credentials, c.Info.Vault != nil, ssh != nil || keepTunnel)
 
 	if old != folder {
-		if err := s.fs.Rename(ctx, workspacesRoot, dir+"/"+old, dir+"/"+folder); err != nil {
+		if err := s.fs.Rename(ctx, loc.root, loc.dir+"/"+old, loc.dir+"/"+folder); err != nil {
 			if errors.Is(err, files.ErrExists) {
 				return savedConnection{}, ErrConnectionDuplicate
 			}
@@ -1064,10 +1062,10 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	}
 	undoRename := func() {
 		if old != folder {
-			_ = s.fs.Rename(context.WithoutCancel(ctx), workspacesRoot, dir+"/"+folder, dir+"/"+old)
+			_ = s.fs.Rename(context.WithoutCancel(ctx), loc.root, loc.dir+"/"+folder, loc.dir+"/"+old)
 		}
 	}
-	base := dir + "/" + folder
+	base := loc.sub(folder)
 	if err := s.writeFiles(ctx, base, &c, ssh, keptTunnel); err != nil {
 		undoRename()
 		return savedConnection{}, err
@@ -1078,7 +1076,7 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	}
 	list[i].setStr("name", c.Name)
 	list[i].setStr("folder", folder)
-	if err := s.saveEntries(ctx, dir, list); err != nil {
+	if err := s.saveEntries(ctx, loc, list); err != nil {
 		undoRename()
 		return savedConnection{}, err
 	}
@@ -1093,11 +1091,11 @@ func (s *connectionStore) remove(ctx context.Context, p deleteConnection) (bool,
 	}
 	dataMu.Lock()
 	defer dataMu.Unlock()
-	dir, err := s.workspaceDir(ctx, p.WorkspaceID)
+	loc, err := s.workspaceLoc(ctx, p.WorkspaceID)
 	if err != nil {
 		return false, err
 	}
-	list, err := s.loadEntries(ctx, dir)
+	list, err := s.loadEntries(ctx, loc)
 	if err != nil {
 		return false, err
 	}
@@ -1110,16 +1108,16 @@ func (s *connectionStore) remove(ctx context.Context, p deleteConnection) (bool,
 		return false, ErrConnectionStore
 	}
 	var id string
-	if info, err := s.readObject(ctx, dir+"/"+folder+"/"+connInfoFile); err == nil {
+	if info, err := s.readObject(ctx, loc.sub(folder), connInfoFile); err == nil {
 		id, _ = rawString(info["id"])
 	}
 	if !p.KeepFiles {
-		if err := s.fs.RemoveTree(ctx, workspacesRoot, dir+"/"+folder); err != nil && !errors.Is(err, files.ErrNotFound) {
+		if err := s.fs.RemoveTree(ctx, loc.root, loc.dir+"/"+folder); err != nil && !errors.Is(err, files.ErrNotFound) {
 			return false, ErrConnectionStore
 		}
 	}
 	rest := append(append([]entry{}, list[:i]...), list[i+1:]...)
-	if err := s.saveEntries(ctx, dir, rest); err != nil {
+	if err := s.saveEntries(ctx, loc, rest); err != nil {
 		return false, err
 	}
 	if connectionIDRe.MatchString(id) {
@@ -1136,11 +1134,11 @@ func (s *connectionStore) accessible(ctx context.Context, p connectionRef) (bool
 	}
 	dataMu.Lock()
 	defer dataMu.Unlock()
-	dir, err := s.workspaceDir(ctx, p.WorkspaceID)
+	loc, err := s.workspaceLoc(ctx, p.WorkspaceID)
 	if err != nil {
 		return false, nil
 	}
-	list, err := s.loadEntries(ctx, dir)
+	list, err := s.loadEntries(ctx, loc)
 	if err != nil {
 		return false, nil
 	}
@@ -1148,6 +1146,6 @@ func (s *connectionStore) accessible(ctx context.Context, p connectionRef) (bool
 	if i < 0 {
 		return false, nil
 	}
-	ok, err := s.fs.Exists(ctx, workspacesRoot, dir+"/"+list[i].str("folder"))
+	ok, err := s.fs.Exists(ctx, loc.root, loc.dir+"/"+list[i].str("folder"))
 	return err == nil && ok, nil
 }

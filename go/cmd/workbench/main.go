@@ -81,7 +81,9 @@ func run() error {
 	}
 	defer os.RemoveAll(tempDir)
 	roots := files.DefaultRoots(runtime.GOOS, packaged, root, home, logDir, tempDir)
-	fileMgr, err := files.NewManager(roots)
+	// A workspace folder the user picks must not reach the configuration
+	// (settings, host keys) that the built-in roots leave out.
+	fileMgr, err := files.NewManager(roots, files.WithProtected(filepath.Dir(cfgPath)))
 	if err != nil {
 		return err
 	}
@@ -214,6 +216,7 @@ func run() error {
 		Crypto:    cryptoSvc,
 		Keychain:  keychainSvc,
 		Files:     filesSvc,
+		Roots:     fileMgr,
 		SSHTunnel: sshSvc,
 		Credits:   creditsSvc,
 		CQL:       cqlSvc,

@@ -70,10 +70,10 @@ run_scenario() {
 
   local status=0
   # The single-instance lock needs a session bus, which a bare Xvfb lacks.
-  timeout 180 xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
-    "$bin" --probe-scenario "$name" --probe-results "$dir/results.json" --probe-timeout 100s --probe-hold 3s $PROBE_ARGS >"$dir/stdout.log" 2>&1 &
+  timeout 360 xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
+    "$bin" --probe-scenario "$name" --probe-results "$dir/results.json" --probe-timeout 240s --probe-hold 3s $PROBE_ARGS >"$dir/stdout.log" 2>&1 &
     pid=$!
-    for _ in $(seq 1 240); do
+    for _ in $(seq 1 540); do
       [ -s "$dir/results.json" ] && break
       kill -0 "$pid" 2>/dev/null || break
       sleep 0.5

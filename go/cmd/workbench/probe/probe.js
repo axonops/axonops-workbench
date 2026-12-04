@@ -82,6 +82,19 @@
     return fn()
   }
 
+  // waitFor polls by the clock (a loop counted in sleeps stretches when the
+  // machine is busy or the page's timers are throttled) and returns the last
+  // answer. Unlike until it calls fn once more only while it is falsy.
+  async function waitFor(fn, ms) {
+    var end = Date.now() + ms
+    var v = fn()
+    while (!v && Date.now() < end) {
+      await sleep(50)
+      v = fn()
+    }
+    return v
+  }
+
   async function securityProbe() {
     var diag = window.__ipcDiag
     var rt = await import('/wails/runtime.js')
@@ -106,7 +119,7 @@
     window.IPCRenderer.on('probe:forged', function () { wire++ })
     before = diag.forgedPushes
     await rt.Events.Emit('ipc:push', { channel: 'probe:forged', payload: 1 })
-    var seen = await until(function () { return diag.forgedPushes > before }, 5000)
+    var seen = await until(function () { return diag.forgedPushes > before }, 20000)
     add('forged-push-dropped-end-to-end', seen && wire === 0, 'arrived=' + seen + ' listener calls=' + wire)
 
     // Headers on a script, a missing file and the page itself.
@@ -125,7 +138,7 @@
     var blocked = await until(function () {
       return diag.cspViolations.some(function (v) { return /script-src.*probe-csp\.invalid/.test(v) }) &&
         diag.cspViolations.some(function (v) { return /connect-src.*probe-csp\.invalid/.test(v) })
-    }, 5000)
+    }, 20000)
     add('csp-blocks-remote-script-and-fetch', blocked && fetched === 'refused' && imported === 'refused', 'fetch=' + fetched + ' import=' + imported + ' violations=' + JSON.stringify(diag.cspViolations.filter(function (v) { return /probe-csp/.test(v) })))
 
     // Navigation guard: a click on a link to another origin and window.open
@@ -137,7 +150,7 @@
     a.click()
     a.remove()
     var opened = window.open('https://probe-nav.invalid/other')
-    await sleep(300)
+    await waitFor(function () { return diag.blockedNavigations.length >= 2 }, 10000)
     add('navigation-guard-keeps-top-frame', location.href === here && opened === null && diag.blockedNavigations.length >= 2, 'href=' + location.href + ' opened=' + opened + ' blocked=' + diag.blockedNavigations.length)
   }
 
@@ -146,7 +159,7 @@
     var ack = null
     window.IPCRenderer.on('cassandra-copyright-acknowledged', function (_, v) { ack = v })
     var scenario = await call('Scenario')
-    for (var i = 0; i < 100 && ack === null; i++) await sleep(100)
+    await waitFor(function () { return ack !== null }, 40000)
     add('config-get-round-trip', ack === (scenario !== 'fresh'), 'acknowledged=' + ack + ' scenario=' + scenario)
     if (scenario === 'fresh') {
       // The notice is shown: acknowledge it as a person would. The intro then
@@ -155,7 +168,7 @@
       box.checked = true
       box.dispatchEvent(new Event('change'))
     }
-    await sleep(300)
+    await waitFor(function () { return nonZero(size('center')) }, 15000)
     add('paint', nonZero(size('center')), JSON.stringify(size('center')))
     add('main-only-channel-refused', (await rejects(window.IPCRenderer.invoke('logging:get:info'), /not available to this window/)) === 'ok' && consumeCallError(/^logging:get:info: .*not available to this window/))
     await report()
@@ -166,12 +179,8 @@
     var diag = window.__ipcDiag
     var shown = false
     // A hidden page's timers are throttled, so wait by the clock.
-    var deadline = Date.now() + 30000
     var i
-    while (!shown && Date.now() < deadline) {
-      shown = diag.pushes.indexOf('windows-shown') >= 0
-      if (!shown) await sleep(100)
-    }
+    shown = await waitFor(function () { return diag.pushes.indexOf('windows-shown') >= 0 }, 150000)
     info('stage.extra-resources-path', diag.pushes.indexOf('extra-resources-path') >= 0)
     info('stage.utils-loaded', typeof getRandom !== 'undefined' && typeof addLog !== 'undefined')
     info('stage.libs-loaded', typeof I18next !== 'undefined')
@@ -191,7 +200,8 @@
     if (scenario !== 'logging' && !(started && started.file)) ipc.send('logging:init', { date: Date.now(), id: 'probe1' })
     ipc.send('logging:add', { date: Date.now(), type: 'info', log: 'probe-log-line' })
     var logInfo = null
-    for (i = 0; i < 20 && !(logInfo && logInfo.file); i++) {
+    var logEnd = Date.now() + 20000
+    while (!(logInfo && logInfo.file) && Date.now() < logEnd) {
       await sleep(100)
       logInfo = await ipc.invoke('logging:get:info')
     }
@@ -204,7 +214,8 @@
     encryptTextBG(plain, name)
     var got = null
     var n = 0
-    for (i = 0; i < 30 && got !== plain; i++) {
+    var encEnd = Date.now() + 30000
+    while (got !== plain && Date.now() < encEnd) {
       await sleep(200)
       got = await new Promise(function (resolve) {
         decryptTextBG('', resolve, name)
@@ -227,8 +238,8 @@
     add('unknown-channel-refused', (await rejects(ipc.invoke('probe:no-such-channel'), /unknown channel/)) === 'ok' && consumeCallError(/^probe:no-such-channel: .*unknown channel/))
     add('unexpected-payload-refused', (await rejects(ipc.invoke('logging:get:info', { extra: 1 }), /invalid payload/)) === 'ok' && consumeCallError(/^logging:get:info: .*invalid payload/))
     ipc.send('cassandra-copyright-acknowledged')
-    await sleep(500)
-    add('intro-only-channel-refused', consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/), '')
+    var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
+    add('intro-only-channel-refused', refusedIntroOnly, '')
     await securityProbe()
     await report()
   }

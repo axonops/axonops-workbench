@@ -2134,6 +2134,30 @@
 
           // Listen for the response
           IPCRenderer.on(`dialog:${id}`, (_, selected) => {
+            /**
+             * The Go build answers with grants, not paths: the page keeps the
+             * token on the input and shows the folder's name. The token is
+             * redeemed by the main process when the workspace is saved
+             */
+            if (window.__goIPC !== undefined) {
+              let grant = Array.isArray(selected) && selected.length > 0 ? selected[0] : null
+
+              if (grant == null || typeof grant.token != 'string')
+                return
+
+              let input = $(this).parent().children('input')
+
+              input.data('grant', grant.token)
+              input.val(`${grant.name}`)
+
+              try {
+                input.trigger('inputChanged')
+                getElementMDBObject(input).update()
+              } catch (e) {}
+
+              return
+            }
+
             // The received value is either a path or convert it to an empty string
             selected = selected || ``
 

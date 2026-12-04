@@ -164,15 +164,17 @@ func TestWorkspaces_ElectronManifestIsRead(t *testing.T) {
 	if b, _ := json.Marshal(l); strings.Contains(string(b), "/home/u") {
 		t.Fatalf("path leaked: %s", b)
 	}
-	// Fields this layer does not know survive an update, and the custom entry
-	// is untouched.
+	// Fields this layer does not know survive an update.
 	mustInvoke(t, svc, WorkspacesUpdate, `{"id":"workspace-old","name":"Old","color":"#abcdef"}`)
 	raw, _ := os.ReadFile(filepath.Join(dir, "workspaces.json"))
 	if !strings.Contains(string(raw), `"keep"`) || !strings.Contains(string(raw), "/home/u/ws") || !strings.Contains(string(raw), "#abcdef") {
 		t.Fatalf("manifest = %s", raw)
 	}
-	if _, err := invoke(t, svc, WorkspacesUpdate, `{"id":"workspace-far","name":"Far","color":"#445566"}`); !errors.Is(err, ErrWorkspaceCustomPath) {
-		t.Fatalf("custom update = %v", err)
+	// A custom entry keeps its folder on a rename of nothing but its colour.
+	mustInvoke(t, svc, WorkspacesUpdate, `{"id":"workspace-far","name":"Far","color":"#445566"}`)
+	raw, _ = os.ReadFile(filepath.Join(dir, "workspaces.json"))
+	if !strings.Contains(string(raw), "/home/u/ws") {
+		t.Fatalf("custom path lost: %s", raw)
 	}
 }
 

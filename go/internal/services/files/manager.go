@@ -105,6 +105,10 @@ type RootSpec struct {
 	// Suffixes, when set, make the root a flat folder of files whose names end
 	// in one of them (for example ".blob"): no sub-folders, no other names.
 	Suffixes []string
+
+	// adopted marks a root made from a folder the user chose; keep stops the
+	// folder from being created when it is missing.
+	adopted, keep bool
 }
 
 var rootNameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,31}$`)
@@ -122,6 +126,20 @@ func WithClock(now func() time.Time) Option { return func(m *Manager) { m.now = 
 // methods fail with ErrDialog.
 func WithDialogs(d Dialogs) Option { return func(m *Manager) { m.dialogs = d } }
 
+// WithProtected lists folders the app keeps for itself (its configuration and
+// data folders). A folder the user picks is refused as a root when it is one
+// of them, inside one, or holds one, so a root can never reach the keys and
+// settings the built-in roots leave out.
+func WithProtected(dirs ...string) Option {
+	return func(m *Manager) {
+		for _, d := range dirs {
+			if filepath.IsAbs(d) {
+				m.protected = append(m.protected, filepath.Clean(d))
+			}
+		}
+	}
+}
+
 // Manager does the filesystem work for Go code. It must not be registered as
 // a webview service: it can add roots and sweep temp files.
 type Manager struct {
@@ -130,6 +148,8 @@ type Manager struct {
 	dialogs Dialogs
 	grants  *grantTable
 	dialog  chan struct{} // one dialog at a time
+
+	protected []string
 
 	mu    sync.RWMutex
 	roots map[string]RootSpec
@@ -164,7 +184,11 @@ func NewManager(roots []RootSpec, opts ...Option) (*Manager, error) {
 
 // AddRoot registers another root, for example a workspace folder the user
 // chose in an earlier session. It is Go-only; the webview cannot add roots.
-func (m *Manager) AddRoot(r RootSpec) error {
+func (m *Manager) AddRoot(r RootSpec) error { return m.addRoot(r, false) }
+
+func (m *Manager) addRoot(r RootSpec, adopted bool) error {
+	r.adopted = adopted
+	r.keep = adopted
 	if !rootNameRe.MatchString(r.Name) {
 		return fmt.Errorf("files: bad root name %q", r.Name)
 	}
@@ -180,11 +204,80 @@ func (m *Manager) AddRoot(r RootSpec) error {
 	r.Suffixes = slices.Clone(r.Suffixes)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if adopted && m.overlapsApp(r.Dir) {
+		return fmt.Errorf("files: root %q: folder is not usable", r.Name)
+	}
 	if _, dup := m.roots[r.Name]; dup {
 		return fmt.Errorf("files: root %q already exists", r.Name)
 	}
 	m.roots[r.Name] = r
 	return nil
+}
+
+// AdoptFolder turns a folder grant into a root called name. The root is
+// exactly the granted folder, never its parent. The token is used up. Go code
+// that keeps the folder (a workspace manifest) reads it with RootDir and
+// registers it again with RestoreRoot at the next start.
+func (m *Manager) AdoptFolder(ctx context.Context, token, name string) error {
+	g, r, err := m.redeem(ctx, token, grantFolder)
+	if err != nil {
+		return err
+	}
+	_ = r.Close()
+	if err := m.addRoot(RootSpec{Name: name, Dir: g.dir}, true); err != nil {
+		return ErrInvalidPath
+	}
+	return nil
+}
+
+// RestoreRoot registers a folder kept from an earlier AdoptFolder. Unlike
+// AddRoot it refuses folders the app keeps for itself, and the folder is not created if it is
+// missing: a folder on a drive that is not mounted stays unreadable instead
+// of being rebuilt in its place.
+func (m *Manager) RestoreRoot(name, dir string) error {
+	return m.addRoot(RootSpec{Name: name, Dir: dir}, true)
+}
+
+// RemoveRoot forgets a root added by AdoptFolder or RestoreRoot. The built-in
+// roots cannot be removed. Nothing in the folder is touched.
+func (m *Manager) RemoveRoot(name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.roots[name]
+	if !ok {
+		return ErrUnknownRoot
+	}
+	if !r.adopted {
+		return ErrReadOnly
+	}
+	delete(m.roots, name)
+	return nil
+}
+
+// overlapsApp says whether dir is, is inside, or holds a protected folder or
+// the folder of a built-in root. The caller holds m.mu.
+func (m *Manager) overlapsApp(dir string) bool {
+	dir = filepath.Clean(dir)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	check := func(other string) bool {
+		if resolved, err := filepath.EvalSymlinks(other); err == nil {
+			other = resolved
+		}
+		return isInside(dir, other) || isInside(other, dir)
+	}
+	for _, p := range m.protected {
+		if check(p) {
+			return true
+		}
+	}
+	for _, r := range m.roots {
+		if !r.adopted && check(r.Dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // SetDialogs sets the native dialog implementation after construction, for
@@ -303,7 +396,7 @@ func (m *Manager) resolve(ctx context.Context, name, rel string, acc access, all
 	if err := spec.allows(clean); err != nil {
 		return target{}, err
 	}
-	if acc == write {
+	if acc == write && !spec.keep {
 		if err := os.MkdirAll(spec.Dir, 0o700); err != nil {
 			return target{}, mapFS(err)
 		}

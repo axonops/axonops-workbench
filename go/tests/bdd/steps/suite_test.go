@@ -25,6 +25,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerTransform(sc, w)
 	registerIPC(sc, w)
 	registerIPCWorkspaces(sc, w)
+	registerIPCWorkspacesCustom(sc, w)
 	registerIPCConnections(sc, w)
 	registerIPCCQL(sc, w)
 	registerIPCMenu(sc, w)

@@ -108,7 +108,7 @@ var deferred = merge(
 	group("transform group: transform.Service covers it, the payload adapter and the grant-based call sites "+
 		"come with the group",
 		"detect-differentiation", "detect-differentiation:result:*",
-		"blob:read-convert", "blob:read-convert:result:*", "blob:convert-write", "blob:convert-write:result:*"),
+		"blob:read-convert", "blob:read-convert:result:*"),
 	group("message boxes need a Host method", "box:create", "box:*"),
 	group("by design: no public key or key material is handed to the renderer; the call sites that fetch a key "+
 		"are removed with the crypto call sites",
@@ -225,7 +225,10 @@ func ListedChannels() []string {
 func isInternal(channel string) bool {
 	return channel == WindowLoaded || channel == KeytarFind || channel == KeytarSet || channel == KeytarDelete ||
 		channel == ConfigGetAll || channel == ConfigSetMany || channel == MachineID || isWorkspaceChannel(channel) ||
-		isDockerChannel(channel) || channel == GrantWrite
+		isDockerChannel(channel) || channel == GrantWrite || channel == FilesStage || channel == FilesUnstage ||
+		channel == SnippetsList || channel == SnippetsCreate || channel == SnippetsUpdate || channel == SnippetsDelete ||
+		channel == SnapshotsList || channel == SnapshotsRead || channel == SnapshotsWrite || channel == SnapshotsDelete ||
+		channel == ShellOpen
 }
 
 func isWorkspaceChannel(channel string) bool {

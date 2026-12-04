@@ -623,13 +623,13 @@
                 ssh[value] = $(`[info-section="none"][info-key="ssh-${value}"]`).val()
               })
 
+              // The Go build holds a reference to the picked key, not its content; what the input shows is the file's name
+              if (window.__goIPC !== undefined)
+                ssh.privatekey = ((stagedFileRefs() || {}).sshKey != undefined || ($(`[info-section="none"][info-key="ssh-privatekey"]`).data('saved') === true && $(`[info-section="none"][info-key="ssh-privatekey"]`).val() != '')) ? 'file' : ''
+
               // Check if username has been given but without password nor private key path
               if (ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].every((secret) => secret.trim().length <= 0)))
                 return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter(I18next.replaceData('username [code]$data[/code] has been provided for creating an SSH tunnel without providing neither a password nor private key, please consider to provide one of them and try again', [ssh.username])) + '.', 'failure')
-
-              // The Go/Wails build tests a tunnel with a password; a key file cannot be read by the main process without a grant
-              if (window.__goIPC !== undefined && ssh.username.trim().length != 0 && ssh.privatekey.trim().length != 0)
-                return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter('testing a connection through an SSH private key is not supported in this build yet, please use an SSH password') + '.', 'failure')
 
               // If both username and (password or private key) have been provided then an SSH tunnel should be created
               sshTunnel = ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].some((secret) => secret.trim().length != 0))
@@ -742,7 +742,8 @@
                       host: `${$('[info-section="none"][info-key="ssh-host"]').val()}`.trim(),
                       port: parseInt($('[info-section="none"][info-key="ssh-port"]').val()) || 22,
                       username: ssh.username,
-                      password: ssh.password
+                      password: ssh.password,
+                      passphrase: ssh.passphrase
                     }
 
                   IPCRenderer.send('pty:test-connection', {
@@ -757,6 +758,9 @@
                     vault: vault.enabled,
                     ...(sshInfo != null ? {
                       ssh: sshInfo
+                    } : {}),
+                    ...(stagedFileRefs() != undefined ? {
+                      files: stagedFileRefs()
                     } : {}),
                     ...(getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') != undefined ? {
                       workspaceID: getActiveWorkspaceID(),
@@ -1910,12 +1914,16 @@
                 eval(`${value.replace('ssh-', '')} = "${$(`[info-section="none"][info-key="${(value.replace('-ssh', '-')).toLowerCase()}"]`).val()}"`)
               })
 
+              // The Go build holds a reference to the picked key, not its content; what the input shows is the file's name
+              if (window.__goIPC !== undefined)
+                sshPrivatekey = ''
+
               // If Apache Cassandra's username and password have been provided then the encryption process must be executed
               if ([username, password].every((secret) => secret.trim().length != 0))
                 waitForEncryption = true
 
               // If SSH's username and password have been provided then the encryption process must be executed, and add the tunnel creation info to the connection's object
-              if (sshUsername.trim().length != 0 && [sshPassword, sshPrivatekey].some((secret) => secret.trim().length != 0)) {
+              if (sshUsername.trim().length != 0 && ([sshPassword, sshPrivatekey].some((secret) => secret.trim().length != 0) || (window.__goIPC !== undefined && ((stagedFileRefs() || {}).sshKey != undefined || ($(`[info-section="none"][info-key="ssh-privatekey"]`).data('saved') === true && $(`[info-section="none"][info-key="ssh-privatekey"]`).val() != ''))))) {
                 waitForEncryption = true
                 sshTunnel = true
               }
@@ -1992,6 +2000,10 @@
                 errorLog(e, 'connections')
               } catch (e) {}
             }
+
+            // The Go build passes the references of the picked SSH key and TLS files; the main process reads them
+            if (window.__goIPC !== undefined && stagedFileRefs() != undefined)
+              finalConnection.files = stagedFileRefs()
 
             // Determine the proper function to be called based on whether the current mode is `edit` or not
             let connectionsCallFunction = editingMode ? Modules.Connections.updateConnection : Modules.Connections.saveConnection
@@ -2180,6 +2192,14 @@
           })
         })
 
+        // The Go build forgets the files picked in the dialog once it is closed
+        try {
+          $('div.modal#addEditConnectionDialog')[0].addEventListener('hidden.mdb.modal', () => {
+            if (window.__goIPC !== undefined)
+              releaseStagedFiles()
+          })
+        } catch (e) {}
+
         /**
          * This input is related to select files regards SSH, SSL, and Cassandra authentication
          * Listeners are `click` and `keypress` - ENTER -
@@ -2232,6 +2252,10 @@
           if ($(this).attr('id') == 'astraDBSCBPath')
             title = 'select the secure connection bundle zip file'
 
+          // The Go build keeps SSH keys and TLS files in the main process; the other files are not supported yet
+          if (window.__goIPC !== undefined && (stagedFileKinds[key] == undefined || $(this).attr('id') == 'astraDBSCBPath'))
+            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, secure connection bundles, Cassandra credentials files and Vault CA files cannot be selected') + '.', 'failure')
+
           // Set other attributes to be used to create the dialog
           let data = {
             id,
@@ -2241,6 +2265,48 @@
 
           // Send a request to the main thread to create a dialog
           IPCRenderer.send('dialog:create', data)
+
+          // The Go build answers with grants; the main process turns the grant into a reference to the file, and the page shows only its name
+          if (window.__goIPC !== undefined) {
+            let input = $(this)
+
+            return IPCRenderer.on(`dialog:${id}`, (_, selected) => {
+              try {
+                IPCRenderer.removeAllListeners(`dialog:${id}`)
+              } catch (e) {}
+
+              let grant = Array.isArray(selected) && selected.length > 0 ? selected[0] : null
+
+              if (grant == null || typeof grant.token != 'string')
+                return
+
+              IPCRenderer.invoke('files:stage', {
+                grant: grant.token,
+                kind: stagedFileKinds[key]
+              }).then((staged) => {
+                releaseStagedFile(input)
+
+                input.data('stagedRef', staged.ref).data('stagedName', `${grant.name}`)
+
+                try {
+                  let tooltipObject = getElementMDBObject(input, 'Tooltip')
+
+                  tooltipObject.enable()
+                  tooltipObject.setContent(`${grant.name}`)
+                } catch (e) {}
+
+                input.val(`${grant.name}`).trigger('input')
+                input.parent().attr('file-name', `${grant.name}`)
+              }, () => {
+                releaseStagedFile(input)
+
+                input.val('').trigger('input')
+                input.parent().attr('file-name', '-')
+
+                showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('the selected file cannot be used for this purpose, please select a valid file') + '.', 'failure')
+              })
+            })
+          }
 
           // Listen for the response
           IPCRenderer.on(`dialog:${id}`, (_, selected) => {

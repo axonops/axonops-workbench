@@ -1456,6 +1456,10 @@
         case 'open-folder': {
           Modules.Snippets.getSnippets((scopeBadge.data('scope') || []), true).then((snippetsPath) => {
             try {
+              // The Go build names no folder, so there is nothing to open
+              if (`${snippetsPath}`.startsWith('go-snippet:'))
+                return
+
               Open(snippetsPath)
             } catch (e) {}
           })

@@ -19,6 +19,112 @@
  */
 
 /**
+ * The Go build never shows a path: a snippet's "path" is `go-snippet:<place>/<file name>` where the place is `global` or a workspace ID
+ */
+const goSnippetPrefix = 'go-snippet:'
+
+let viaGo = () => typeof window != 'undefined' && window.__goIPC !== undefined
+
+let goSnippetRef = (path) => {
+  let value = `${path || ''}`
+
+  if (!value.startsWith(goSnippetPrefix))
+    return null
+
+  let rest = value.slice(goSnippetPrefix.length),
+    slash = rest.indexOf('/')
+
+  return slash < 0 ? {
+    where: rest,
+    name: ''
+  } : {
+    where: rest.slice(0, slash),
+    name: rest.slice(slash + 1)
+  }
+}
+
+let goSnippetsIn = async (where) => {
+  let snippets = []
+
+  try {
+    for (let item of (await IPCRenderer.invoke('snippets:list', {
+        where
+      }))) {
+      try {
+        if (!FrontMatter.test(item.text))
+          continue
+
+        let parsed = FrontMatter(item.text)
+
+        snippets.push({
+          attributes: parsed.attributes,
+          content: parsed.body,
+          path: `${goSnippetPrefix}${where}/${item.name}`,
+          creationTimestamp: new Date(parsed.attributes.created_date).getTime()
+        })
+      } catch (e) {}
+    }
+  } catch (e) {}
+
+  return snippets
+}
+
+let isNotAssociated = (snippet) => typeof snippet.attributes.associated_with != 'object' || (snippet.attributes.associated_with || []).length <= 0
+
+let getSnippetsGo = async (scope, onlyPath) => {
+  let workspaces = Modules.Workspaces.getWorkspacesNoAsync()
+
+  if (scope[0] == 'orphaned') {
+    let known = []
+
+    for (let workspace of workspaces) {
+      try {
+        for (let connection of (await Modules.Connections.getConnections(workspace.id)))
+          known.push(connection.info.id)
+      } catch (e) {}
+    }
+
+    let all = [...(await goSnippetsIn('global'))]
+
+    for (let workspace of workspaces)
+      all.push(...(await goSnippetsIn(workspace.id)))
+
+    return all.filter((snippet) => !isNotAssociated(snippet) && !known.includes(snippet.attributes.associated_with[0]))
+  }
+
+  // Global snippets are those of no workspace, or of `workspaces`
+  if (scope.length == 0 || scope[0] == 'workspaces') {
+    if (onlyPath)
+      return `${goSnippetPrefix}global`
+
+    let snippets = await goSnippetsIn('global')
+
+    if (scope.length >= 1)
+      return snippets
+
+    for (let workspace of workspaces)
+      snippets.push(...(await goSnippetsIn(workspace.id)))
+
+    return snippets
+  }
+
+  if (onlyPath)
+    return `${goSnippetPrefix}${scope[0]}`
+
+  let snippets = await goSnippetsIn(scope[0])
+
+  if (scope.length == 1)
+    return snippets.filter(isNotAssociated)
+
+  // Deeper scopes: connection, keyspace, table. A snippet belongs to the level it is associated with exactly.
+  return snippets.filter((snippet) => {
+    let associated = snippet.attributes.associated_with || []
+
+    return associated.length == scope.length - 1 && scope.slice(1).every((item, index) => associated[index] == item)
+  })
+}
+
+/**
  * `scope` here is an array with maximum 4 items
  * Each item here is a level:
  * Item `0`: `workspaces` or a workspace ID
@@ -29,9 +135,9 @@
  * If the scope is nothing (empty array), the workbench will attempt to get all snippets in the data folder
  */
 let getSnippets = async (scope = [], onlyPath = false) => {
-  // The Go build keeps no snippet files yet: none are listed and there is no folder to name
-  if (typeof window != 'undefined' && window.__goIPC !== undefined)
-    return onlyPath ? '' : []
+  // The Go build keeps snippets in its own store, named by place and file name
+  if (viaGo())
+    return await getSnippetsGo(scope, onlyPath)
 
   if (scope[0] == 'orphaned')
     return await getOrphanedSnippets()
@@ -326,6 +432,17 @@ let getOrphanedSnippets = async () => {
 let deleteSnippet = async (snippetPath) => {
   let isDeleted = false
 
+  if (viaGo()) {
+    try {
+      let ref = goSnippetRef(snippetPath)
+
+      if (ref != null)
+        isDeleted = (await IPCRenderer.invoke('snippets:delete', ref)) === true
+    } catch (e) {}
+
+    return isDeleted
+  }
+
   try {
     await FS.remove(snippetPath)
 
@@ -346,6 +463,28 @@ let createSnippet = async (snippetMetadata, snippetContent, snippetFolderPath) =
   try {
     snippetFileContent = `${convertJSONObjectToYAML(snippetMetadata)}${snippetContent}`
   } catch (e) {}
+
+  if (viaGo()) {
+    try {
+      let ref = goSnippetRef(snippetFolderPath)
+
+      if (ref == null || !FrontMatter.test(snippetFileContent))
+        return result
+
+      let created = await IPCRenderer.invoke('snippets:create', {
+        where: ref.where,
+        title: `${snippetMetadata.title || ''}`.slice(0, 100),
+        text: snippetFileContent
+      })
+
+      result.fileName = created.name
+      result.path = `${goSnippetPrefix}${ref.where}/${created.name}`
+      result.isCreated = true
+      result.snippet = FrontMatter(snippetFileContent)
+    } catch (e) {}
+
+    return result
+  }
 
   /**
    * If the file is not properly structureed as YAML file
@@ -377,6 +516,21 @@ let updateSnippet = async (snippetData) => {
   try {
     snippetFileContent = `${convertJSONObjectToYAML(snippetData.attributes)}${snippetData.content}`
   } catch (e) {}
+
+  if (viaGo()) {
+    try {
+      let ref = goSnippetRef(snippetData.path)
+
+      if (ref != null && FrontMatter.test(snippetFileContent))
+        result.isUpdated = (await IPCRenderer.invoke('snippets:update', {
+          where: ref.where,
+          name: ref.name,
+          text: snippetFileContent
+        })) === true
+    } catch (e) {}
+
+    return result
+  }
 
   /**
    * If the file is not properly structureed as YAML file

@@ -974,6 +974,10 @@ $(document).on('initialize', () => {
                     // Point at the input field
                     input = $(`[info-section="${_section}"][info-key="${_key}"]`)
 
+                  // A file picked in the Go build is held in the main process and shown by name only, so the config's value must not replace it
+                  if (window.__goIPC !== undefined && typeof input.data('stagedRef') == 'string')
+                    continue
+
                   // Try to set the value using the `setValue` method
                   try {
                     input.val(optionValue)
@@ -1057,6 +1061,10 @@ $(document).on('initialize', () => {
 
                 // If the input section is `none` then skip it and move to the next key/option
                 if (section_ == 'none')
+                  return
+
+                // A picked file of the Go build is kept as it is
+                if (window.__goIPC !== undefined && typeof $(this).data('stagedRef') == 'string')
                   return
 
                 try {

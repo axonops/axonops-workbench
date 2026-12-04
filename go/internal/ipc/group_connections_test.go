@@ -31,6 +31,9 @@ type connRig struct {
 	kc   *keychaintest.Store // the connection secrets
 	keys *keychaintest.Store // the app's key pair
 	mgr  *crypto.Manager
+	// grants stand in for picked files; stage keeps them for the calls.
+	grants *fakeGrants
+	stage  *fileStage
 }
 
 func newConnRig(t *testing.T) *connRig {
@@ -55,7 +58,13 @@ func (r *connRig) restart(t *testing.T, keys *keychaintest.Store) {
 	}
 	f := files.NewService(mgr)
 	r.mgr = crypto.NewManager(keys, nil)
-	entries := append(workspaceEntries(f), connectionEntries(f, keychain.NewService(r.kc), crypto.NewService(r.mgr))...)
+	if r.grants == nil {
+		r.grants = &fakeGrants{files: map[string][]byte{}}
+	}
+	r.stage = newFileStage(r.grants)
+	entries := append(workspaceEntries(f), connectionEntries(f, keychain.NewService(r.kc), crypto.NewService(r.mgr), r.stage)...)
+	entries = append(entries, stageEntries(r.stage)...)
+	entries = append(entries, userFileEntries(f, nil)...)
 	r.svc = serviceOf(t, WindowMain, entries)
 }
 

@@ -358,7 +358,7 @@ func folderName(name string) string {
 func checkFolder(f string) error {
 	if f == "" || f == "." || f == ".." || len(f) > 255 || !utf8.ValidString(f) ||
 		folderIllegalRe.MatchString(f) || folderControlRe.MatchString(f) ||
-		strings.EqualFold(f, workspacesManifest) || strings.HasPrefix(f, ".tmp") {
+		strings.EqualFold(f, workspacesManifest) || strings.EqualFold(f, snippetsDir) || strings.HasPrefix(f, ".tmp") {
 		return invalid("folder")
 	}
 	return nil

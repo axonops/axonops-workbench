@@ -31,6 +31,8 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCMenu(sc, w)
 	registerIPCDocker(sc, w)
 	registerIPCDialogs(sc, w)
+	registerIPCUserFiles(sc, w)
+	registerIPCStaged(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

@@ -289,6 +289,20 @@ func init() {
 	}
 }
 
+var previewNameRe = regexp.MustCompile(`^preview_item_[0-9a-f]{16}\.([a-z0-9]{2,5})$`)
+
+// IsPreviewName reports whether name has the shape WriteBlobPreview gives its
+// files: preview_item_<16 hex>.<allowlisted type>, a bare file name. It says
+// nothing about whether the file exists or was written by this run.
+func IsPreviewName(name string) bool {
+	m := previewNameRe.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	_, ok := previewTypes[m[1]]
+	return ok
+}
+
 // WriteBlobPreview decodes a hex string (an optional 0x prefix is accepted)
 // and writes the bytes to preview_item_<random>.<fileType> in the temp root.
 // It returns the root and the name. Opening the file is the caller's job.

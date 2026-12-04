@@ -171,6 +171,8 @@ type cqlRig struct {
 	tun  *fakeTunnels
 	host *fakeHost
 	svc  *Service
+	// grants back the staged files of the rig.
+	grants *fakeGrants
 }
 
 func newCQLRig(t *testing.T, src connectionSource) *cqlRig {

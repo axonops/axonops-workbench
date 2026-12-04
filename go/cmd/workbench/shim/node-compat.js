@@ -247,11 +247,17 @@
     'port-get': unavailable('port-get'),
     'sudo-prompt': unavailable('sudo-prompt'),
     // The "open" package probes /proc/version for WSL as it loads, which a
-    // webview cannot read. Opening a path or link is not wired to Go yet, so
-    // a call is reported and rejected.
-    open: function open() {
-      used('open')
-      return Promise.reject(new Error('open is not available in the webview'))
+    // webview cannot read. A link or a preview file name goes to the shell:open
+    // channel, which opens only those and checks them again; any other target
+    // (a folder, a path) is refused.
+    open: function open(target) {
+      if (typeof target === 'string') {
+        if (/^https?:\/\//i.test(target))
+          return window.IPCRenderer.invoke('shell:open', { url: target })
+        if (/^preview_item_[0-9a-f]{16}\.[a-z0-9]{2,5}$/.test(target))
+          return window.IPCRenderer.invoke('shell:open', { preview: target })
+      }
+      return Promise.reject(new Error('this target is not opened'))
     },
     // The machine ID comes from the machine:id channel (see getMachineID); the
     // package's own call is reported.

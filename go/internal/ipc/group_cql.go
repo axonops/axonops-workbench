@@ -92,6 +92,7 @@ func init() { RegisterGroup("cql", cqlGroup) }
 func cqlGroup(d *Deps) []Entry {
 	h := &cqlHandlers{
 		host:     d.Host,
+		stage:    d.fileStage(),
 		sessions: map[cqlKey]*cqlSession{},
 		pending:  map[cqlKey]context.CancelFunc{},
 		tests:    map[cqlKey]*cqlTest{},
@@ -138,6 +139,7 @@ type cqlHandlers struct {
 	tunnels tunnelAPI
 	crypto  secretOpener
 	store   connectionSource
+	stage   *fileStage
 
 	mu       sync.Mutex
 	sessions map[cqlKey]*cqlSession
@@ -166,10 +168,10 @@ func (h *cqlHandlers) entries() []Entry {
 	)
 	testSpec := spec(PtyTestConnection, KindSend, cqlMaxPayload, cqlConnectTimeout,
 		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, kget, read)
-	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no TLS files, no Vault"
+	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no Vault; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection"
 	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
-	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept"
+	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a secure connection bundle is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*"}, exec)
 	cmdSpec.Note = "one statement; SOURCE, COPY and the cqlsh shell commands are not run"
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
@@ -214,6 +216,10 @@ func failureText(err error) string {
 		{cqlai.ErrCredentials, "the saved credentials are not available", "credentials"},
 		{cqlai.ErrAmbientConfig, "give a username and password explicitly", "ambient"},
 		{cqlai.ErrGrant, "a certificate file could not be used", "grant"},
+		{ErrSCBUnsupported, "secure connection bundles are not supported in this build", "unsupported"},
+		{ErrStagedFile, "the selected file can no longer be used, select it again", "file"},
+		{ErrStageUnsupported, "this kind of file is not supported in this build", "unsupported"},
+		{ErrWorkspaceGrant, "the selected file can no longer be used, select it again", "file"},
 		{cqlai.ErrTooMany, "too many open sessions", "limit"},
 		{cqlai.ErrBusy, "the session is busy", "busy"},
 		{cqlai.ErrNotFound, "no such session", "session"},
@@ -250,10 +256,11 @@ func failureText(err error) string {
 // ---- test connection ----
 
 type testSSH struct {
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	Passphrase string `json:"passphrase"`
 }
 
 type testPayload struct {
@@ -264,7 +271,7 @@ type testPayload struct {
 	Username  string `json:"username"`
 	Password  string `json:"password"`
 	// TLS asks for an encrypted connection; Validate says the certificate
-	// and host name are checked. No certificate files are taken.
+	// and host name are checked. The certificate and key files come from Files.
 	TLS      bool     `json:"tls"`
 	Validate bool     `json:"validate"`
 	Vault    bool     `json:"vault"`
@@ -276,6 +283,9 @@ type testPayload struct {
 	// Credentials are the secrets typed in the prompt of a connection saved
 	// without them. They stand in for the stored ones, for this call only.
 	Credentials *typedCredentials `json:"credentials,omitempty"`
+	// Files are references from files:stage: the SSH key of the hop and the
+	// TLS files. They stand in for the stored ones, for this call only.
+	Files *stagedRefs `json:"files,omitempty"`
 }
 
 type dataCenterView struct {
@@ -326,6 +336,10 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 	if h.cql == nil {
 		return testFailure(p.RequestID, cqlai.ErrUnsupported), nil
 	}
+	staged, err := h.stage.resolve(c.Window, p.Files)
+	if err != nil {
+		return testFailure(p.RequestID, err), nil
+	}
 	key := cqlKey{c.Window, p.ProcessID}
 	tctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -355,7 +369,7 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 		_ = h.host.Push(c.Window, "process:can-be-terminated:"+p.ProcessID, true)
 	}
 
-	res, err := h.runTest(tctx, p)
+	res, err := h.runTest(tctx, p, staged)
 	h.mu.Lock()
 	stopped := run.terminated
 	h.mu.Unlock()
@@ -373,35 +387,62 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 	return testAnswer(p.RequestID, testReply{Connected: true, Version: res.Version, Datacenter: res.Datacenter, Datacenters: dcs}), nil
 }
 
-func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestResult, error) {
+func (h *cqlHandlers) runTest(ctx context.Context, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
 	if p.Vault {
 		return cqlai.TestResult{}, cqlai.ErrUnsupported
 	}
 	if p.Host == "" && p.ConnectionID != "" {
-		return h.runStoredTest(ctx, p)
+		return h.runStoredTest(ctx, p, staged)
 	}
 	req := cqlai.ConnectRequest{
 		Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
 		SSL: tlsRequest(p.TLS, p.Validate),
 	}
-	if p.Username == "" && p.Password == "" && p.ConnectionID != "" {
-		sc, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
-		if err != nil {
+	noCreds := p.Username == "" && p.Password == ""
+	var sc *storedConnection
+	if p.ConnectionID != "" && (noCreds || p.TLS || p.SSH != nil) {
+		found, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
+		switch {
+		case err == nil:
+			sc = &found
+		case noCreds:
 			return cqlai.TestResult{}, err
 		}
-		if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
+	}
+	var err error
+	if sc != nil && noCreds {
+		if req.Username, req.Password, err = h.credentials(ctx, *sc); err != nil {
 			return cqlai.TestResult{}, err
 		}
 		req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
+	}
+	if err := h.addTLSFiles(ctx, &req.SSL, sc, staged); err != nil {
+		return cqlai.TestResult{}, err
 	}
 	if p.SSH != nil {
 		if h.tunnels == nil {
 			return cqlai.TestResult{}, cqlai.ErrTunnel
 		}
-		tun, err := h.tunnels.Open(ctx, sshtunnel.OpenRequest{
+		oreq := sshtunnel.OpenRequest{
 			Host: p.SSH.Host, Port: p.SSH.Port, Username: p.SSH.Username, Password: p.SSH.Password,
+			Passphrase: p.SSH.Passphrase, PrivateKey: staged.of(stageSSHKey),
 			DstAddr: p.Host, DstPort: p.Port,
-		})
+		}
+		// An edited connection tested without retyping its key uses the kept one.
+		if sc != nil && oreq.PrivateKey == "" && oreq.Password == "" {
+			if oreq.PrivateKey, err = h.open(ctx, *sc, "sshPrivatekey"); err != nil {
+				return cqlai.TestResult{}, err
+			}
+			if !strings.Contains(oreq.PrivateKey, "-----BEGIN ") {
+				oreq.PrivateKey = ""
+			}
+			if oreq.Passphrase == "" {
+				if oreq.Passphrase, err = h.open(ctx, *sc, "sshPassphrase"); err != nil {
+					return cqlai.TestResult{}, err
+				}
+			}
+		}
+		tun, err := h.tunnels.Open(ctx, oreq)
 		if err != nil {
 			return cqlai.TestResult{}, err
 		}
@@ -414,7 +455,7 @@ func (h *cqlHandlers) runTest(ctx context.Context, p testPayload) (cqlai.TestRes
 // runStoredTest tests a saved connection named by workspace and connection
 // ID, as the card's Test connection button does: the host, port, tunnel and
 // credentials are read here from the store and the keychain.
-func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload) (cqlai.TestResult, error) {
+func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
 	sc, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
 	if err != nil {
 		return cqlai.TestResult{}, err
@@ -428,8 +469,11 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, p testPayload) (cqlai.T
 		return cqlai.TestResult{}, err
 	}
 	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
+	if err := h.addTLSFiles(ctx, &req.SSL, &sc, staged); err != nil {
+		return cqlai.TestResult{}, err
+	}
 	if sc.SSH != nil {
-		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target, p.Credentials); err != nil {
+		if req.TunnelID, err = h.openStoredTunnel(ctx, sc, target, p.Credentials, staged); err != nil {
 			return cqlai.TestResult{}, err
 		}
 		defer h.closeTunnel(ctx, req.TunnelID)
@@ -442,6 +486,37 @@ func tlsRequest(enabled, validate bool) cqlai.SSLRequest {
 		return cqlai.SSLRequest{}
 	}
 	return cqlai.SSLRequest{Enabled: true, HostVerification: validate, InsecureSkipVerify: !validate}
+}
+
+// addTLSFiles gives an enabled TLS request its CA, client certificate and key:
+// those staged for this call, else those kept with the saved connection.
+func (h *cqlHandlers) addTLSFiles(ctx context.Context, ssl *cqlai.SSLRequest, sc *storedConnection, staged stagedContent) error {
+	if !ssl.Enabled {
+		return nil
+	}
+	for _, f := range []struct {
+		kind, name string
+		to         *string
+	}{
+		{stageCA, "tlsCA", &ssl.CACert}, {stageCert, "tlsCert", &ssl.ClientCert}, {stageKey, "tlsKey", &ssl.ClientKey},
+	} {
+		if v := staged.of(f.kind); v != "" {
+			*f.to = v
+			continue
+		}
+		if sc == nil {
+			continue
+		}
+		v, err := h.open(ctx, *sc, f.name)
+		if err != nil {
+			return err
+		}
+		*f.to = v
+	}
+	if (ssl.ClientCert == "") != (ssl.ClientKey == "") {
+		return cqlai.ErrInvalidRequest
+	}
+	return nil
 }
 
 func (h *cqlHandlers) closeTunnel(ctx context.Context, id string) {
@@ -508,8 +583,9 @@ func (h *cqlHandlers) credentials(ctx context.Context, sc storedConnection) (use
 type createPayload struct {
 	ID          string `json:"id"`
 	WorkspaceID string `json:"workspaceID"`
-	// Credentials: see testPayload.
+	// Credentials and Files: see testPayload.
 	Credentials *typedCredentials `json:"credentials,omitempty"`
+	Files       *stagedRefs       `json:"files,omitempty"`
 }
 
 type statusReply struct {
@@ -539,6 +615,10 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	}
 	if h.cql == nil {
 		return fail(cqlai.ErrUnsupported)
+	}
+	staged, err := h.stage.resolve(c.Window, p.Files)
+	if err != nil {
+		return fail(err)
 	}
 	key := cqlKey{c.Window, p.ID}
 	cctx, cancel := context.WithCancel(ctx)
@@ -590,9 +670,12 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		return fail(err)
 	}
 	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
+	if err := h.addTLSFiles(cctx, &req.SSL, &sc, staged); err != nil {
+		return fail(err)
+	}
 	sess := &cqlSession{host: target.Host, pageSize: 100}
 	if sc.SSH != nil {
-		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target, p.Credentials); err != nil {
+		if sess.tunnelID, err = h.openStoredTunnel(cctx, sc, target, p.Credentials, staged); err != nil {
 			return fail(err)
 		}
 		req.TunnelID = sess.tunnelID
@@ -616,7 +699,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	return statusAnswer(p.ID, statusReply{Connected: true, Version: res.Version}), nil
 }
 
-func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget, typed *typedCredentials) (string, error) {
+func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection, t rcTarget, typed *typedCredentials, staged stagedContent) (string, error) {
 	if h.tunnels == nil {
 		return "", cqlai.ErrTunnel
 	}
@@ -646,6 +729,9 @@ func (h *cqlHandlers) openStoredTunnel(ctx context.Context, sc storedConnection,
 		}
 	}
 	req.Username, req.Password, req.Passphrase = typed.ssh(req.Username, req.Password, req.Passphrase)
+	if k := staged.of(stageSSHKey); k != "" {
+		req.PrivateKey = k
+	}
 	// A key kept as a path cannot be read here: only key content, or a
 	// grant from a dialog, is taken.
 	if req.PrivateKey != "" && !strings.Contains(req.PrivateKey, "-----BEGIN ") {

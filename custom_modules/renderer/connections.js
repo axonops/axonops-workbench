@@ -56,10 +56,14 @@ let connectionPayload = (connection) => {
   if (info.secrets != undefined && Object.keys(info.secrets).length > 0)
     payload.info.secrets = Object.assign({}, info.secrets)
 
+  // References to the files the main process holds for the connection (an SSH key, TLS files)
+  if (connection.files != undefined && typeof connection.files == 'object' && Object.keys(connection.files).length > 0)
+    payload.files = Object.assign({}, connection.files)
+
   if (connection.ssh != undefined && typeof connection.ssh == 'object' && Object.keys(connection.ssh).length > 0) {
     payload.ssh = {}
 
-    for (let key of ['host', 'port', 'dstAddr', 'dstPort', 'privatekey', 'passphrase']) {
+    for (let key of ['host', 'port', 'dstAddr', 'dstPort', 'passphrase']) {
       if (connection.ssh[key] != undefined)
         payload.ssh[key] = connection.ssh[key]
     }
@@ -1725,6 +1729,75 @@ let getQueryTracingResult = (connectionID, sessionID, callback) => {
   IPCRenderer.on(`connection:query-tracing:${requestID}`, (_, data) => callback(data))
 }
 
+const goSnapshotPrefix = 'go-snapshot:'
+
+/**
+ * Snapshot places in the Go build: `go-snapshot:<workspace ID>/<connection folder>`, and a snapshot is that followed by `/<file name>`
+ */
+let goSnapshotRef = (value) => {
+  let text = `${value || ''}`
+
+  if (!text.startsWith(goSnapshotPrefix))
+    return null
+
+  let parts = text.slice(goSnapshotPrefix.length).split('/')
+
+  if (parts.length < 2 || parts.length > 3)
+    return null
+
+  return {
+    workspaceId: parts[0],
+    folder: parts[1],
+    name: parts[2] || ''
+  }
+}
+
+let snapshotPlace = (workspaceID, folder, isSandbox, defaultPlace) => viaIPC() ? `${goSnapshotPrefix}${isSandbox ? 'workspace-sandbox' : workspaceID}/${folder}` : defaultPlace
+
+let readSnapshot = async (snapshotPath) => {
+  if (!viaIPC())
+    return await FS.readFileSync(snapshotPath, 'utf8')
+
+  let ref = goSnapshotRef(snapshotPath)
+
+  if (ref == null || ref.name == '')
+    throw new Error('invalid snapshot')
+
+  return (await IPCRenderer.invoke('snapshots:read', ref)).content
+}
+
+let writeSnapshot = (place, name, content, callback) => {
+  if (!viaIPC())
+    return FS.writeFile(Path.join(place, 'snapshots', name), content, callback)
+
+  let ref = goSnapshotRef(place)
+
+  IPCRenderer.invoke('snapshots:write', {
+    workspaceId: ref.workspaceId,
+    folder: ref.folder,
+    name,
+    content
+  }).then(() => callback(null), (e) => callback(e || new Error('failed')))
+}
+
+let removeSnapshot = (snapshotPath, keepFiles, callback) => {
+  if (!viaIPC()) {
+    if (keepFiles)
+      return FS.move(snapshotPath, `${snapshotPath}_DEL_${getRandom.id(5)}`, callback)
+
+    return FS.remove(snapshotPath, callback)
+  }
+
+  let ref = goSnapshotRef(snapshotPath)
+
+  IPCRenderer.invoke('snapshots:delete', {
+    workspaceId: ref.workspaceId,
+    folder: ref.folder,
+    name: ref.name,
+    keep: keepFiles
+  }).then(() => callback(null), (e) => callback(e || new Error('failed')))
+}
+
 /**
  * Get all saved snapshots of a connection
  *
@@ -1735,11 +1808,32 @@ let getQueryTracingResult = (connectionID, sessionID, callback) => {
  * @Return: {object} list of saved snapshots
  */
 let getSnapshots = (connectionFolder, callback) => {
-  // The Go build keeps no snapshot files yet
+  // The Go build keeps snapshots in its own store; a connection is named as `go-snapshot:<workspace ID>/<folder>`
   if (viaIPC()) {
-    try {
-      callback([])
-    } catch (e) {}
+    let ref = goSnapshotRef(connectionFolder)
+
+    ;(async () => {
+      let found = []
+
+      try {
+        if (ref == null)
+          throw 0
+
+        found = (await IPCRenderer.invoke('snapshots:list', {
+          workspaceId: ref.workspaceId,
+          folder: ref.folder
+        })).map((item) => ({
+          name: item.name,
+          time: item.time,
+          size: item.size,
+          path: `${connectionFolder}/${item.name}`
+        }))
+      } catch (e) {}
+
+      try {
+        callback(found)
+      } catch (e) {}
+    })()
 
     return
   }
@@ -1810,7 +1904,7 @@ let getNewestSnapshot = (connectionFolder, callback) => {
 
       try {
         // Get the snapshot's content
-        let snapshotContent = await FS.readFileSync(newestSnapshot.path, 'utf8')
+        let snapshotContent = await readSnapshot(newestSnapshot.path)
 
         // Add it in the JSON object
         newestSnapshot.content = snapshotContent
@@ -2114,6 +2208,10 @@ module.exports = {
   getSSHTunnelingInfo,
   getQueryTracingResult,
   getSnapshots,
+  snapshotPlace,
+  readSnapshot,
+  writeSnapshot,
+  removeSnapshot,
   getNewestSnapshot,
   executeScript,
   getPrePostScripts,

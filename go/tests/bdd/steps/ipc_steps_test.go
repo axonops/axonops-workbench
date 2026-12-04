@@ -55,6 +55,7 @@ type ipcState struct {
 
 	menuHost    *menuHost // context menu scenarios
 	noMachineID bool
+	launch      recordingLauncher
 }
 
 type ipcEcho struct {

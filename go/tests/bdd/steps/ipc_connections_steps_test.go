@@ -18,6 +18,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain/keychaintest"
+	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
 const connSlotService = "AxonOpsWorkbenchClustersSecrets"
@@ -46,7 +47,7 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	c.mgr = crypto.NewManager(keys, nil, crypto.WithKeyBits(1024))
 
 	specs := files.DefaultRoots("linux", true, "", w.dir, "", filepath.Join(w.dir, "temp"))
-	mgr, err := files.NewManager(specs)
+	mgr, err := files.NewManager(specs, files.WithDialogs(&w.cu.pick))
 	if err != nil {
 		return err
 	}
@@ -57,6 +58,9 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 		Keychain: keychain.NewService(c.secrets),
 		// The fixed machine ID of the machine-id scenarios
 		MachineID: w.machineIDService(),
+		Roots:     mgr,
+		Transform: transform.NewService(transform.NewManager(transform.WithSealer(c.mgr), transform.WithFiles(mgr), transform.WithGrants(mgr))),
+		Launcher:  &w.ip.launch,
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()

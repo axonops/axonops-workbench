@@ -403,6 +403,49 @@ let promptedCredentialsPayload = (connectionID) => {
 }
 
 /**
+ * The Go build keeps a file picked for a connection (an SSH private key, a TLS certificate or key) in the main process
+ * The page holds only a reference to it, on the input that shows the file's name, and never the content nor a path
+ * The reference is sent in the `files` of the save, test and connect requests
+ */
+const stagedFileKinds = {
+  'ssh-privatekey': 'sshKey',
+  'certfile': 'tlsCA',
+  'userkey': 'tlsKey',
+  'usercert': 'tlsCert'
+}
+
+let stagedFileInput = (infoKey) => $(`div.modal#addEditConnectionDialog input[info-key="${infoKey}"]`)
+
+// The references of the files picked in the connection dialog, or `undefined`; a reference counts only while the input still shows the name it was given
+let stagedFileRefs = () => {
+  let refs = {}
+
+  for (let [infoKey, kind] of Object.entries(stagedFileKinds)) {
+    let input = stagedFileInput(infoKey),
+      ref = input.data('stagedRef')
+
+    if (typeof ref == 'string' && ref.length > 0 && input.val() == input.data('stagedName'))
+      refs[kind] = ref
+  }
+
+  return Object.keys(refs).length > 0 ? refs : undefined
+}
+
+// Ask the main process to forget the file of an input, and forget its reference
+let releaseStagedFile = (input) => {
+  let ref = input.data('stagedRef')
+
+  input.removeData('stagedRef').removeData('stagedName')
+
+  if (typeof ref == 'string' && ref.length > 0)
+    IPCRenderer.invoke('files:unstage', {
+      ref
+    }).catch(() => {})
+}
+
+let releaseStagedFiles = () => Object.keys(stagedFileKinds).forEach((infoKey) => releaseStagedFile(stagedFileInput(infoKey)))
+
+/**
  * Clear the temporary files and folders created by the app and its binaries
  * It is called only once in the initialization process of the app
  */

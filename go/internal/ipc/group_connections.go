@@ -79,6 +79,7 @@ var (
 var secretNames = map[string]bool{
 	"username": true, "password": true, "vaultToken": true,
 	"sshUsername": true, "sshPassword": true, "sshPassphrase": true, "sshPrivatekey": true,
+	"tlsCA": true, "tlsCert": true, "tlsKey": true,
 }
 
 // authSecrets and sshSecrets are dropped when the user chooses to be asked
@@ -103,18 +104,22 @@ type secretEncrypter interface {
 }
 
 type connectionStore struct {
-	fs  workspaceFiles
-	ws  *workspaceStore
-	kc  keychainAPI
-	enc secretEncrypter
+	fs    workspaceFiles
+	ws    *workspaceStore
+	kc    keychainAPI
+	enc   secretEncrypter
+	stage *fileStage
 }
 
 func connectionsGroup(d *Deps) []Entry {
-	return connectionEntries(d.Files, d.Keychain, d.Crypto)
+	return connectionEntries(d.Files, d.Keychain, d.Crypto, d.fileStage())
 }
 
-func connectionEntries(f workspaceFiles, kc keychainAPI, enc secretEncrypter) []Entry {
+func connectionEntries(f workspaceFiles, kc keychainAPI, enc secretEncrypter, stage ...*fileStage) []Entry {
 	st := &connectionStore{fs: f, ws: newWorkspaceStore(f), kc: kc, enc: enc}
+	if len(stage) > 0 {
+		st.stage = stage[0]
+	}
 	spec := func(channel string, max int, targets ...string) Spec {
 		return Spec{
 			Channel: channel, Kind: KindInvoke, Windows: []string{WindowMain},
@@ -143,12 +148,12 @@ func connectionEntries(f workspaceFiles, kc keychainAPI, enc secretEncrypter) []
 				v, err := st.list(ctx, p)
 				return Result{Value: v}, err
 			}),
-		Handle(saveSpec, func(ctx context.Context, _ Call, p saveConnection) (Result, error) {
-			v, err := st.save(ctx, p)
+		Handle(saveSpec, func(ctx context.Context, c Call, p saveConnection) (Result, error) {
+			v, err := st.save(ctx, c.Window, p)
 			return Result{Value: v}, err
 		}),
-		Handle(updateSpec, func(ctx context.Context, _ Call, p updateConnection) (Result, error) {
-			v, err := st.update(ctx, p)
+		Handle(updateSpec, func(ctx context.Context, c Call, p updateConnection) (Result, error) {
+			v, err := st.update(ctx, c.Window, p)
 			return Result{Value: v}, err
 		}),
 		Handle(spec(ConnectionsDelete, 4<<10, read, write, rmTree, kdel),
@@ -200,6 +205,10 @@ type connectionIn struct {
 	CQLSHRC string `json:"cqlshrc"`
 	Info    infoIn `json:"info"`
 	SSH     *sshIn `json:"ssh,omitempty"`
+	// Files are references from files:stage, resolved here. ClearFiles names
+	// kinds of file to forget on an update.
+	Files      *stagedRefs `json:"files,omitempty"`
+	ClearFiles []string    `json:"clearFiles,omitempty"`
 }
 
 type infoIn struct {
@@ -394,6 +403,52 @@ func checkIn(c *connectionIn) (folder string, ssh *sshFile, plain map[string]str
 		}
 	}
 	return folder, ssh, plain, nil
+}
+
+// addStaged resolves the references of a connection into credentials to
+// encrypt. A key needs a tunnel to belong to, and is not accepted next to a key
+// typed as text.
+func (s *connectionStore) addStaged(window string, c *connectionIn, hasTunnel bool, plain map[string]string) error {
+	if c.Files == nil {
+		return nil
+	}
+	if s.stage == nil {
+		return ErrStagedFile
+	}
+	content, err := s.stage.resolve(window, c.Files)
+	if err != nil {
+		return err
+	}
+	for kind, v := range content.byKind {
+		name := secretOfKind[kind]
+		if kind == stageSSHKey && (!hasTunnel || plain[name] != "") {
+			return badConn("ssh")
+		}
+		plain[name] = v
+	}
+	return nil
+}
+
+// clearedSecrets maps kinds of file to forget to the credentials' names.
+func clearedSecrets(kinds []string) ([]string, error) {
+	if len(kinds) > len(secretOfKind) {
+		return nil, badConn("files")
+	}
+	out := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		name, ok := secretOfKind[k]
+		if !ok {
+			return nil, badConn("files")
+		}
+		out = append(out, name)
+	}
+	return out, nil
+}
+
+// tlsComplete says whether the TLS credentials are a CA alone or a client
+// certificate with its key.
+func tlsComplete(m map[string]string) bool {
+	return (m["tlsCert"] != "") == (m["tlsKey"] != "")
 }
 
 // ---- storage ----
@@ -790,7 +845,8 @@ func (s *connectionStore) fillInfo(v *connectionView, info map[string]json.RawMe
 	}
 	if raw, ok := info["secureConnectionBundlePath"]; ok {
 		if p, ok := rawString(raw); ok && plainText(p, 4096) {
-			v.Info.SecureConnectionBundlePath = p
+			// Only the file's name goes to the page.
+			v.Info.SecureConnectionBundlePath = baseName(p)
 		}
 	}
 	var ax axonOpsInfo
@@ -866,10 +922,16 @@ func (s *connectionStore) writeFiles(ctx context.Context, base wsLoc, c *connect
 	return s.writeJSON(ctx, base, connInfoFile, infoJSON(&c.Info))
 }
 
-func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConnection, error) {
+func (s *connectionStore) save(ctx context.Context, window string, p saveConnection) (savedConnection, error) {
 	c := p.Connection
 	folder, ssh, plain, err := checkIn(&c)
 	if err != nil {
+		return savedConnection{}, err
+	}
+	if _, err := clearedSecrets(c.ClearFiles); err != nil {
+		return savedConnection{}, err
+	}
+	if err := s.addStaged(window, &c, ssh != nil, plain); err != nil {
 		return savedConnection{}, err
 	}
 	dataMu.Lock()
@@ -906,6 +968,9 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 		return savedConnection{}, err
 	}
 	dropSecrets(secrets, c.Info.Credentials, c.Info.Vault != nil, ssh != nil)
+	if !tlsComplete(secrets) {
+		return savedConnection{}, badConn("tls")
+	}
 
 	for _, sub := range []string{"", "/logs", "/config", "/snapshots"} {
 		if err := s.fs.Mkdir(ctx, base.root, base.dir+sub); err != nil {
@@ -931,6 +996,7 @@ func (s *connectionStore) save(ctx context.Context, p saveConnection) (savedConn
 		_ = s.putSecrets(context.WithoutCancel(ctx), c.Info.ID, nil)
 		return savedConnection{}, err
 	}
+	s.stage.dropRefs(window, c.Files)
 	return savedConnection{Secrets: secrets}, nil
 }
 
@@ -984,12 +1050,19 @@ func (s *connectionStore) idTaken(ctx context.Context, loc wsLoc, list []entry, 
 
 // ---- update ----
 
-func (s *connectionStore) update(ctx context.Context, p updateConnection) (savedConnection, error) {
+func (s *connectionStore) update(ctx context.Context, window string, p updateConnection) (savedConnection, error) {
 	c := p.Connection
 	if err := checkConnFolder(p.Folder); err != nil {
 		return savedConnection{}, err
 	}
 	folder, ssh, plain, err := checkIn(&c)
+	if err != nil {
+		return savedConnection{}, err
+	}
+	if err := s.addStaged(window, &c, ssh != nil || p.KeepTunnel, plain); err != nil {
+		return savedConnection{}, err
+	}
+	cleared, err := clearedSecrets(c.ClearFiles)
 	if err != nil {
 		return savedConnection{}, err
 	}
@@ -1038,6 +1111,11 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 	if !persisted {
 		return savedConnection{}, ErrConnectionSecrets
 	}
+	for _, name := range cleared {
+		if _, replaced := newSecrets[name]; !replaced {
+			delete(merged, name)
+		}
+	}
 	for k, v := range newSecrets {
 		merged[k] = v
 	}
@@ -1051,6 +1129,9 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 		keptTunnel = &txt
 	}
 	dropSecrets(merged, c.Info.Credentials, c.Info.Vault != nil, ssh != nil || keepTunnel)
+	if !tlsComplete(merged) {
+		return savedConnection{}, badConn("tls")
+	}
 
 	if old != folder {
 		if err := s.fs.Rename(ctx, loc.root, loc.dir+"/"+old, loc.dir+"/"+folder); err != nil {
@@ -1080,6 +1161,7 @@ func (s *connectionStore) update(ctx context.Context, p updateConnection) (saved
 		undoRename()
 		return savedConnection{}, err
 	}
+	s.stage.dropRefs(window, c.Files)
 	return savedConnection{Secrets: merged}, nil
 }
 
@@ -1148,4 +1230,12 @@ func (s *connectionStore) accessible(ctx context.Context, p connectionRef) (bool
 	}
 	ok, err := s.fs.Exists(ctx, loc.root, loc.dir+"/"+list[i].str("folder"))
 	return err == nil && ok, nil
+}
+
+// baseName is the last component of a path written with / or \.
+func baseName(p string) string {
+	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }

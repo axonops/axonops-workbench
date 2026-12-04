@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"sync"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/config"
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
@@ -98,6 +99,15 @@ type Deps struct {
 	Docker    *docker.Service
 	Transform *transform.Service
 	MachineID *machineid.Service
+
+	// Launcher starts the system handler for a link or a preview file; the
+	// operating system's own is used when it is nil.
+	Launcher Launcher
+
+	openMu    sync.Mutex
+	openState *opener
+	stageMu   sync.Mutex
+	stage     *fileStage
 }
 
 // WindowResolver names the window a bound call came from.

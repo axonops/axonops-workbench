@@ -16,6 +16,8 @@ var hostTargets = map[string]bool{
 	"quit":      true, // ends the application
 	"app":       true, // facts about the build
 	"theme":     true, // the operating system's colour scheme
+	"stage":     true, // picked files kept in memory for the page
+	"opener":    true, // the operating system's handler for a link or a preview file
 }
 
 // CheckTargets returns a problem for every target of every spec that does not

@@ -3022,7 +3022,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                                 setTimeout(() => {
                                   // Get the newest/latest saved snapshot for the connection
-                                  Modules.Connections.getNewestSnapshot(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes(connectionElement, 'data-folder')), (snapshot) => {
+                                  Modules.Connections.getNewestSnapshot(Modules.Connections.snapshotPlace(workspaceID, getAttributes(connectionElement, 'data-folder'), false, Path.join(getWorkspaceFolderPath(workspaceID), getAttributes(connectionElement, 'data-folder'))), (snapshot) => {
                                     // The metadata to be loaded is by default the recently fetched one
                                     let toBeLoadedMetadata = metadata
 
@@ -6024,10 +6024,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             snapshotName = `${snapshotName}.json`
 
                             let workspacePath = getWorkspaceFolderPath(workspaceID),
-                              filePath = Path.join(isSandbox ? Path.join(workspacePath, '..', '..', 'localclusters') : workspacePath, getAttributes(connectionElement, 'data-folder'), 'snapshots', snapshotName)
+                              folderPath = Path.join(isSandbox ? Path.join(workspacePath, '..', '..', 'localclusters') : workspacePath, getAttributes(connectionElement, 'data-folder'))
 
                             // Write the snapshot file in the default snapshots folder of the connection
-                            FS.writeFile(filePath, metadata, (err) => {
+                            Modules.Connections.writeSnapshot(Modules.Connections.snapshotPlace(workspaceID, getAttributes(connectionElement, 'data-folder'), isSandbox, folderPath), snapshotName, metadata, (err) => {
                               // Click the backdrop element; to hide the snapshot's container
                               $('div.backdrop').click()
 
@@ -6046,7 +6046,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                               folderPath = Path.join(isSandbox ? Path.join(workspacePath, '..', '..', 'localclusters') : workspacePath, getAttributes(connectionElement, 'data-folder'))
 
                             // Get all saved snapshots of the connection
-                            Modules.Connections.getSnapshots(folderPath, (snapshots) => {
+                            Modules.Connections.getSnapshots(Modules.Connections.snapshotPlace(workspaceID, getAttributes(connectionElement, 'data-folder'), isSandbox, folderPath), (snapshots) => {
                               // If there are no saved snapshots then show feedback to the user and skip the upcoming code
                               if (snapshots.length <= 0)
                                 return showToast(I18next.capitalize(I18next.t('load schema snapshot')), I18next.capitalizeFirstLetter(I18next.replaceData('there are no saved schema snapshots related to the connection [b]$data[/b], attempt first to save one', [getAttributes(connectionElement, 'data-name')])) + '.', 'warning')
@@ -6113,7 +6113,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       } catch (e) {}
 
                                       // Read the snapshot's content
-                                      let snapshotContent = await FS.readFileSync(snapshotPath, 'utf8')
+                                      let snapshotContent = await Modules.Connections.readSnapshot(snapshotPath)
 
                                       // Convert it from JSON string to object
                                       snapshotContent = JSON.parse(snapshotContent)
@@ -6187,14 +6187,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                           $('#showLoadSnapshotDialog').click()
                                       }
 
-                                      // Remove the snapshot file
-                                      if (!keepFiles)
-                                        FS.remove(snapshotPath, callbackFunction)
-
-                                      // Keep the snapshot file, however, adding a prefix to the extension will cause to be ignored by the app
-                                      if (keepFiles) {
-                                        FS.move(snapshotPath, `${snapshotPath}_DEL_${getRandom.id(5)}`, callbackFunction)
-                                      }
+                                      // Remove the snapshot file, or keep it under a name that makes the app ignore it
+                                      Modules.Connections.removeSnapshot(snapshotPath, keepFiles, callbackFunction)
                                     }
 
                                     // Add log about this deletion process
@@ -8287,11 +8281,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         val: (currentConnection.ssh.dstAddr != undefined) ? currentConnection.ssh.dstAddr : ''
                       })
 
-                      // If we have a private key then show it to the user
+                      // If we have a private key then show it to the user; the Go build shows that one is kept, as the page holds only its ciphertext
+                      stagedFileInput('ssh-privatekey').removeData('stagedRef').removeData('stagedName').data('saved', window.__goIPC !== undefined && currentConnection.ssh.privatekey != undefined)
+
                       inputs.push({
                         section: 'none',
                         key: 'ssh-privatekey',
-                        val: (currentConnection.ssh.privatekey != undefined) ? currentConnection.ssh.privatekey : ''
+                        val: window.__goIPC !== undefined ? (currentConnection.ssh.privatekey != undefined ? I18next.capitalize(I18next.t('saved')) : '') : ((currentConnection.ssh.privatekey != undefined) ? currentConnection.ssh.privatekey : '')
                       })
 
                       // If we have a passphrase then show it to the user

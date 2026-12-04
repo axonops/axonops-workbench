@@ -71,6 +71,7 @@ type world struct {
 	// ipc
 	ip ipcState
 	cu customState
+	sf stagedState
 
 	// credits
 	cd creditsState

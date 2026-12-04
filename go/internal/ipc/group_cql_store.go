@@ -18,6 +18,10 @@ type storedConnection struct {
 	Secrets map[string]string
 }
 
+// ErrSCBUnsupported is returned for a connection that uses a secure connection
+// bundle, which the CQL service cannot open.
+var ErrSCBUnsupported = errors.New("ipc: secure connection bundles are not supported")
+
 // connectionSource finds a saved connection by workspace and connection ID.
 type connectionSource interface {
 	stored(ctx context.Context, workspaceID, connectionID string) (storedConnection, error)
@@ -32,7 +36,10 @@ func (s *connectionStore) stored(ctx context.Context, workspaceID, connectionID 
 		return storedConnection{}, err
 	}
 	for _, v := range list {
-		if v.Info.ID == connectionID && !v.SCB {
+		if v.Info.ID == connectionID && v.SCB {
+			return storedConnection{}, ErrSCBUnsupported
+		}
+		if v.Info.ID == connectionID {
 			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets}, nil
 		}
 	}

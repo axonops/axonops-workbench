@@ -33,7 +33,9 @@ var bundlesFS embed.FS
 // bundledPages maps a page to its bundle and to the script tag the bundle
 // replaces. The Electron build keeps using the tag.
 var bundledPages = map[string]struct{ bundle, tag string }{
-	"renderer/views/intro.html": {"intro.js", `<script src="../js/intro.js"></script>`},
+	"renderer/views/intro.html":      {"intro.js", `<script src="../js/intro.js"></script>`},
+	"renderer/views/index.html":      {"main.js", `<script src="../js/init.js"></script>`},
+	"renderer/views/background.html": {"background.js", `<script src="../js/background_processes.js"></script>`},
 }
 
 // Virtual layout. The renderer finds its files by walking up from its page

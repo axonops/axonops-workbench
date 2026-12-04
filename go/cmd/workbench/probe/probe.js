@@ -52,7 +52,9 @@
         cspViolations: diag.cspViolations,
         blockedNavigations: diag.blockedNavigations,
         pushes: diag.pushes,
-        modulesLoaded: diag.modulesLoaded
+        modulesLoaded: diag.modulesLoaded,
+        bundle: diag.bundle || '',
+        nodeCompat: !!diag.nodeCompat
       }
     }))
   }

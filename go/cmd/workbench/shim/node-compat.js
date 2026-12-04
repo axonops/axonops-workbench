@@ -17,6 +17,8 @@
   diag.unavailableApis = []
   diag.moduleErrors = []
   diag.modulesLoaded = 0
+  // The smoke probe reports whether a page was given this loader.
+  diag.nodeCompat = true
 
   var GOOS = '__GOOS__'
   var PLATFORMS = { linux: 'linux', darwin: 'darwin', windows: 'win32' }

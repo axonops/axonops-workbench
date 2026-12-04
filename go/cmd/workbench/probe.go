@@ -7,8 +7,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -167,6 +169,8 @@ type pageReport struct {
 		ListenerErrors    []string `json:"listenerErrors"`
 		CSPViolations     []string `json:"cspViolations"`
 		BlockedNav        []string `json:"blockedNavigations"`
+		Bundle            string   `json:"bundle"`
+		NodeCompat        bool     `json:"nodeCompat"`
 	} `json:"diag"`
 }
 
@@ -210,6 +214,7 @@ func (p *probeState) collect() {
 		}
 		p.mu.Unlock()
 		want := expected[name]
+		p.checkLoader(name, r.Diag.Bundle, r.Diag.NodeCompat)
 		p.unexpectedPrefix(name, "call-errors", r.Diag.CallErrors, want.callErrors)
 		p.unexpected(name, "unknown-channels", r.Diag.UnknownChannels, want.unknownChannels)
 		p.unexpected(name, "unresolved-modules", r.Diag.UnresolvedModules, want.unresolved)
@@ -242,6 +247,20 @@ func (p *probeState) collect() {
 	p.add("go.intro-window-closed", !introOpen, "")
 	p.add("go.forged-push-seen-by-host", forgedPushes.Load() >= 1, "the page's ipc:push reached Go as an event with a sender")
 	p.fileChecks()
+}
+
+// checkLoader says how the page was loaded. A page that has a bundle in this
+// build must have run it and must not have been given the node-compat loader;
+// a build made without the bundles (no esbuild) keeps the loader and says so.
+func (p *probeState) checkLoader(window, bundle string, nodeCompat bool) {
+	page := map[string]string{ipc.WindowIntro: "intro.js", ipc.WindowMain: "main.js"}[window]
+	if _, err := fs.Stat(bundlesFS, "bundles/"+page); err != nil {
+		p.mu.Lock()
+		p.checks = append(p.checks, check{window + ".loader", "info", "no bundle in this build; node-compat=" + strconv.FormatBool(nodeCompat)})
+		p.mu.Unlock()
+		return
+	}
+	p.add(window+".bundled-without-node-compat", bundle == strings.TrimSuffix(page, ".js") && !nodeCompat, "bundle="+bundle+" node-compat="+strconv.FormatBool(nodeCompat))
 }
 
 // onlyContaining fails the run on an entry that does not contain the marker

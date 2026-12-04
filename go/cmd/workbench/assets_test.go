@@ -323,3 +323,18 @@ func TestAssets_PageWhoseTagChangedIsNotRewritten(t *testing.T) {
 		t.Errorf("rewritten although the tag is gone: %s", body)
 	}
 }
+
+// A page's bundle replaces its script tag; if the page stops having exactly
+// that tag the bundle would silently stop being used, so the real pages are
+// checked against the table.
+func TestAssets_EveryBundledPageHasItsScriptTag(t *testing.T) {
+	for page, bp := range bundledPages {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(page)))
+		if err != nil {
+			t.Fatalf("%s: %v", page, err)
+		}
+		if n := strings.Count(string(b), bp.tag); n != 1 {
+			t.Errorf("%s has %d of %q, want 1", page, n, bp.tag)
+		}
+	}
+}

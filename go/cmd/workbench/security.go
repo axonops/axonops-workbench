@@ -10,15 +10,24 @@ import (
 //
 //   - Scripts come only from the app's own origin: no remote script, whatever
 //     a page or injected markup asks for.
-//   - 'unsafe-inline' stays because the renderer needs it in two places that
-//     the probe showed (script-src-elem violations, the main window never got
-//     past init.js): loadScript in renderer/js/utils/core.js loads each file
-//     with a synchronous jQuery $.ajax(dataType: 'script'), which runs the
-//     source as an inline <script> element, and renderer/views/index.html
-//     has onclick="..." attributes. Both go away with #1108; then remove it.
-//   - 'unsafe-eval' stays until the same change: the transitional require()
-//     in shim/node-compat.js builds each module with new Function, and
-//     Monaco's AMD loader evaluates its modules as well.
+//   - 'unsafe-inline' stays for two things. The script-tag files of the main
+//     window (init.js, utils, libs, events, the vendor scripts) share globals,
+//     so the bundle (renderer/bundle/runtime.js) evaluates each in the global
+//     scope from an inline <script> element, where the old loader did the
+//     same through jQuery's $.ajax(dataType: 'script'); and
+//     renderer/views/index.html has onclick="..." attributes. The first can
+//     become per-file hashes or real modules, the second needs delegated
+//     listeners (#1108, slice 9). Only then can it go.
+//   - 'unsafe-eval' stays for what the bundled main window still evaluates as
+//     text. A run of the main window without it (query and connection flows,
+//     Monaco loaded) recorded one violation, from the ionicons loader
+//     (renderer/js/external/ionicons, an eval); the page's own code adds
+//     eval() in custom_modules/renderer/shortcuts.js and in
+//     renderer/js/events/connections/events-connection-dialogs.js, and the
+//     store and js-yaml packages have eval and new Function fallbacks. Monaco
+//     did not need it. The node-compat shim (new Function per module) is no
+//     longer a reason: the main window does not load it when its bundle is
+//     embedded.
 //   - Styles allow inline: the renderer sets style attributes and Monaco
 //     injects <style> elements.
 //   - Images and fonts may be data: or blob: URLs, which the renderer makes

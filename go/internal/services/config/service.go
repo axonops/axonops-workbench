@@ -12,10 +12,31 @@ import (
 // that take paths or whole documents, and do not embed Store.
 type Service struct {
 	store *Store
+	// refusePath, when set, says that a folder may not be added to the
+	// folders searched for the containers tool.
+	refusePath func(dir string) bool
+}
+
+// ServiceOption customises a Service.
+type ServiceOption func(*Service)
+
+// WithToolDirGuard sets a check run on every folder of the
+// containersManagementToolsPaths settings: when it returns true the value is
+// refused (ErrInvalid). The shell uses it to keep out folders the webview
+// can write to, which would let it choose the program that gets run. The
+// docker service checks again when it looks for the tool.
+func WithToolDirGuard(refuse func(dir string) bool) ServiceOption {
+	return func(s *Service) { s.refusePath = refuse }
 }
 
 // NewService returns the webview facade over store.
-func NewService(store *Store) *Service { return &Service{store: store} }
+func NewService(store *Store, opts ...ServiceOption) *Service {
+	s := &Service{store: store}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
 
 // public maps internal errors to bare sentinels so that neither file paths nor
 // file content reach the renderer. The detail is already in the log.
@@ -60,7 +81,7 @@ func (s *Service) Set(ctx context.Context, section, key, value string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := validateSetting(Setting{Section: section, Key: key, Value: value}); err != nil {
+	if err := s.validateSetting(Setting{Section: section, Key: key, Value: value}); err != nil {
 		return err
 	}
 	return public(s.store.Set(ctx, section, key, value))
@@ -76,14 +97,14 @@ func (s *Service) SetMany(ctx context.Context, settings []Setting) error {
 		return err
 	}
 	for _, st := range settings {
-		if err := validateSetting(st); err != nil {
+		if err := s.validateSetting(st); err != nil {
 			return err
 		}
 	}
 	return public(s.store.SetMany(ctx, settings))
 }
 
-func validateSetting(st Setting) error {
+func (s *Service) validateSetting(st Setting) error {
 	check, ok := allowedSettings[[2]string{st.Section, st.Key}]
 	if !ok {
 		return ErrNotAllowed
@@ -95,6 +116,13 @@ func validateSetting(st Setting) error {
 	}
 	if err := check(st.Value); err != nil {
 		return ErrInvalid
+	}
+	if st.Section == "containersManagementToolsPaths" && s.refusePath != nil {
+		for _, p := range strings.Split(st.Value, "|") {
+			if p != "" && s.refusePath(p) {
+				return ErrInvalid
+			}
+		}
 	}
 	return nil
 }

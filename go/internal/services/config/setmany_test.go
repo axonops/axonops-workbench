@@ -163,3 +163,26 @@ func TestService_SetMany_FileProblemsAreBare(t *testing.T) {
 		t.Errorf("file changed: %q", got)
 	}
 }
+
+func TestService_ToolDirGuard_RefusesFoldersForSetAndSetMany(t *testing.T) {
+	bad, ok := t.TempDir(), t.TempDir()
+	p := writeTemp(t, "[updates]\ncheckForUpdates=true\n\n[containersManagementToolsPaths]\npodman=\ndocker=\n\n")
+	svc := NewService(NewStore(p, nil), WithToolDirGuard(func(dir string) bool { return dir == bad }))
+	ctx := context.Background()
+	if err := svc.Set(ctx, "containersManagementToolsPaths", "docker", ok+"|"+bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Set = %v", err)
+	}
+	err := svc.SetMany(ctx, []Setting{
+		{Section: "updates", Key: "checkForUpdates", Value: "false"},
+		{Section: "containersManagementToolsPaths", Key: "podman", Value: bad},
+	})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("SetMany = %v", err)
+	}
+	if v, _, _ := svc.Get(ctx, "updates", "checkForUpdates"); v != "true" {
+		t.Fatalf("SetMany wrote part of a refused batch: %q", v)
+	}
+	if err := svc.Set(ctx, "containersManagementToolsPaths", "docker", ok); err != nil {
+		t.Fatalf("an allowed folder was refused: %v", err)
+	}
+}

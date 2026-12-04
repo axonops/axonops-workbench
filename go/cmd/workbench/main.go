@@ -15,6 +15,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/go/internal/services/credits"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/docker"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
@@ -25,6 +26,9 @@ import (
 // in builds made with -tags dev (see devRoot). When unset, or in any other
 // build, the process behaves as a packaged build.
 const devRootEnv = "AXONOPS_WORKBENCH_ROOT"
+
+// singleInstanceID names the lock that keeps one app per user.
+const singleInstanceID = "com.axonops.workbench.cassandra"
 
 func main() {
 	if err := run(); err != nil {
@@ -117,19 +121,35 @@ func run() error {
 	creditsMgr := credits.New(creditsPath(packaged, root, filepath.Dir(exe)))
 	defer creditsMgr.Close()
 
+	// The local-cluster manager is made once the app exists (see below); the
+	// shutdown hook reads it then.
+	var dockerMgr *docker.Manager
+
 	// Only the narrow facades are bound to the webview. The Stores and
 	// Managers (paths, merge, keys, any keychain service) stay in Go.
 	app := application.New(application.Options{
 		Name: "AxonOps Workbench",
+		// One instance per user. A second launch exits inside New, before
+		// the local clusters are touched: otherwise it would take down
+		// clusters the first instance is using. The ID is the one of the
+		// Electron build.
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: singleInstanceID},
 		// The deferred closes below cover a normal return of Run; this also
 		// covers a quit the platform handles itself. Both are idempotent.
 		OnShutdown: func() {
 			cqlMgr.Shutdown()
 			sshMgr.Shutdown()
+			if dockerMgr != nil {
+				dockerMgr.Shutdown()
+			}
 			_ = creditsMgr.Close()
 		},
 		Services: []application.Service{
-			application.NewService(config.NewService(store)),
+			// A folder the webview can write to (a files root) cannot be added
+			// to the folders searched for docker or podman.
+			application.NewService(config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
+				return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
+			}))),
 			application.NewService(logging.NewService(logMgr)),
 			application.NewService(crypto.NewService(cryptoMgr)),
 			application.NewService(keychain.NewService(keys)),
@@ -142,5 +162,19 @@ func run() error {
 	// service is registered once the app exists.
 	fileMgr.SetDialogs(wailsDialogs{app: app})
 	app.RegisterService(application.NewService(files.NewService(fileMgr)))
+
+	// Local clusters: the docker or podman CLI is run with arguments only,
+	// the project folders live in the localclusters root of the files
+	// service, and the webview names a project by its folder ID. Projects
+	// this run started or saw running are stopped when the app exits. The
+	// manager is made last, just before Run, so no early return above (and
+	// no second instance) runs `down` on saved projects.
+	dockerMgr = docker.NewManager(
+		fileMgr,
+		docker.WithConfig(store),
+		docker.WithLogger(logMgr),
+	)
+	defer dockerMgr.Shutdown()
+	app.RegisterService(application.NewService(docker.NewService(dockerMgr)))
 	return app.Run()
 }

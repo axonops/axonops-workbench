@@ -21,6 +21,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerSSHTunnel(sc, w)
 	registerCredits(sc, w)
 	registerCQL(sc, w)
+	registerDocker(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

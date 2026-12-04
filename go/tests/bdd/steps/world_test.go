@@ -21,6 +21,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/go/internal/services/credits"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
+	"github.com/axonops/axonops-workbench/go/internal/services/docker"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
@@ -59,6 +60,9 @@ type world struct {
 
 	// sshtunnel
 	tun sshState
+
+	// docker
+	dk dockerState
 
 	// credits
 	cd creditsState
@@ -214,6 +218,17 @@ var failureKinds = map[string]error{
 	"a cql canceled error":            cqlai.ErrCanceled,
 	"a cql no trace error":            cqlai.ErrNoTrace,
 	"a cql shut down error":           cqlai.ErrClosed,
+
+	"a rejected local cluster request error": docker.ErrInvalidRequest,
+	"an unknown local cluster error":         docker.ErrNotFound,
+	"a local cluster busy error":             docker.ErrBusy,
+	"a running local cluster error":          docker.ErrRunning,
+	"a too many local clusters error":        docker.ErrTooMany,
+	"a missing containers tool error":        docker.ErrNotInstalled,
+	"a containers tool run error":            docker.ErrRun,
+	"a local cluster timeout error":          docker.ErrTimeout,
+	"a local cluster storage error":          docker.ErrStorage,
+	"a shut down local clusters error":       docker.ErrClosed,
 }
 
 func (w *world) theOperationFailsWith(kind string) error {

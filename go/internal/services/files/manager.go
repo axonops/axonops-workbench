@@ -204,6 +204,20 @@ func (m *Manager) RootDir(name string) (string, bool) {
 	return r.Dir, ok
 }
 
+// RootDirs returns the absolute folder of every root, sorted, for Go code that
+// must keep something out of them (the webview can write there). It exists on
+// Manager only.
+func (m *Manager) RootDirs() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]string, 0, len(m.roots))
+	for _, r := range m.roots {
+		out = append(out, r.Dir)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // RootInfo describes a root to the webview.
 type RootInfo struct {
 	Name     string `json:"name"`

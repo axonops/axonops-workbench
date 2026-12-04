@@ -61,6 +61,7 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 		Roots:     mgr,
 		Transform: transform.NewService(transform.NewManager(transform.WithSealer(c.mgr), transform.WithFiles(mgr), transform.WithGrants(mgr))),
 		Launcher:  &w.ip.launch,
+		Webviews:  &w.ip.webviews,
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()

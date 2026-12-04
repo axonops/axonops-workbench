@@ -151,7 +151,8 @@ func run() error {
 	// The facades below are not bound to the webview: only the ipc service
 	// is (see services.go), and it reaches them through its channel registry.
 	// The Stores and Managers (paths, merge, keys) stay in Go.
-	assetHandler := newAssetHandler(assetsRoot(), shimFS, serviceName())
+	frames := &frameSources{}
+	assetHandler := newAssetHandlerFor(assetsRoot(), shimFS, serviceName(), frames)
 	cfgSvc := config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
 		return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
 	}))
@@ -181,7 +182,7 @@ func run() error {
 			}
 			_ = creditsMgr.Close()
 		},
-		Assets: application.AssetOptions{Handler: assetHandler},
+		Assets: application.AssetOptions{Handler: assetHandler, Middleware: guardRuntime},
 	})
 	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
 		return err
@@ -227,7 +228,9 @@ func run() error {
 		Docker:          dockerSvc,
 		Transform:       transformSvc,
 		MachineID:       machineid.NewService(),
+		Webviews:        &wailsWebviews{app: app},
 	}
+	frames.set(deps.WebviewFrameSources)
 	reg, err := ipc.NewRegistry(deps)
 	if err != nil {
 		return err

@@ -23,6 +23,7 @@ var hostTargets = map[string]bool{
 	"box":        true, // a native message box
 	"tunnels":    true, // the Go-only label API of the SSH tunnel manager
 	"opener":     true, // the operating system's handler for a link or a preview file
+	"webview":    true, // a window that shows a remote page and has no IPC
 }
 
 // CheckTargets returns a problem for every target of every spec that does not

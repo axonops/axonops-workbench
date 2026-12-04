@@ -6421,8 +6421,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                     if (isNaN(axonopsPort))
                                       throw 0
 
-                                    // Append the `webview` ElectronJS custom element
-                                    workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
+                                    // Append the `webview` ElectronJS custom element; the Go build has a sandboxed frame instead, see `axonOpsFrame`
+                                    if (window.__goIPC !== undefined)
+                                      axonOpsFrame.localCluster(workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
+                                    else
+                                      workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
                                       // Point at the webview element
                                       let webView = $(this)[0]
 
@@ -7634,16 +7637,23 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                       setTimeout(() => setUIColor(getAttributes(workspaceElement, 'data-color')))
 
                       {
-                        let axonOpsIntegrationWebviewActionsBtns = workareaElement.find('div.axonops-webview-actions').children('div.webview-action.btn')
+                        // The Go build has a frame, and a button to open the page in a window, see `axonOpsFrame`
+                        if (window.__goIPC !== undefined)
+                          axonOpsFrame.addOpenButton(workareaElement.find('div.axonops-webview-actions'), axonOpsFrame.tab(workareaElement))
+
+                        let axonOpsIntegrationWebviewActionsBtns = workareaElement.find('div.axonops-webview-actions').children('div.webview-action.btn:not([action="open-window"])')
 
                         axonOpsIntegrationWebviewActionsBtns.click(function() {
                           let action = $(this).attr('action'),
-                            axonOpsIntegrationWebview = workareaElement.find('div.tab-pane[tab="axonops-integration"]').find('webview')
+                            axonOpsIntegrationWebview = window.__goIPC !== undefined ? axonOpsFrame.tab(workareaElement) : workareaElement.find('div.tab-pane[tab="axonops-integration"]').find('webview')
 
                           switch (action) {
                             case 'home': {
                               try {
-                                axonOpsIntegrationWebview.attr('src', $(this).attr('home-url'))
+                                if (window.__goIPC !== undefined)
+                                  axonOpsFrame.load(axonOpsIntegrationWebview, $(this).attr('home-url'))
+                                else
+                                  axonOpsIntegrationWebview.attr('src', $(this).attr('home-url'))
                               } catch (e) {}
 
                               try {
@@ -7656,7 +7666,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             }
                             case 'refresh': {
                               try {
-                                axonOpsIntegrationWebview[0].reloadIgnoringCache()
+                                if (window.__goIPC !== undefined)
+                                  axonOpsFrame.reload(axonOpsIntegrationWebview)
+                                else
+                                  axonOpsIntegrationWebview[0].reloadIgnoringCache()
                               } catch (e) {}
                               break
                             }
@@ -8057,8 +8070,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       if (isNaN(axonopsPort))
                                         throw 0
 
-                                      // Append the `webview`
-                                      $(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
+                                      // Append the `webview`; the Go build has a sandboxed frame instead, see `axonOpsFrame`
+                                      if (window.__goIPC !== undefined)
+                                        axonOpsFrame.localCluster($(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
+                                      else
+                                        $(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
                                         // Point at the webview element
                                         let webView = $(this)[0]
 

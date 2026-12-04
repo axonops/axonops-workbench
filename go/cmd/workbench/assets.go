@@ -76,16 +76,27 @@ const bundledHead = `<script src="/shim/ipc-shim.js"></script>` + pageHeadExtra
 // newAssetHandler serves the renderer from root (the source tree). Every
 // response, errors included, carries the security headers.
 func newAssetHandler(root string, shimSrc fs.FS, fqn string) http.Handler {
+	return newAssetHandlerFor(root, shimSrc, fqn, nil)
+}
+
+// newAssetHandlerFor is newAssetHandler with the frame sources of the pages.
+func newAssetHandlerFor(root string, shimSrc fs.FS, fqn string, frames *frameSources) http.Handler {
 	bundles, err := fs.Sub(bundlesFS, "bundles")
 	if err != nil {
 		bundles = nil
 	}
-	return newAssetHandlerWith(root, shimSrc, fqn, bundles)
+	return newAssetHandlerFrames(root, shimSrc, fqn, bundles, frames)
 }
 
 // newAssetHandlerWith is newAssetHandler with the bundles given (nil: none).
 func newAssetHandlerWith(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {
-	return withSecurityHeaders(assetHandler(root, shimSrc, fqn, bundles))
+	return newAssetHandlerFrames(root, shimSrc, fqn, bundles, nil)
+}
+
+// newAssetHandlerFrames is newAssetHandlerWith for an app that lets its pages
+// frame the origins in frames.
+func newAssetHandlerFrames(root string, shimSrc fs.FS, fqn string, bundles fs.FS, frames *frameSources) http.Handler {
+	return withFrameSources(assetHandler(root, shimSrc, fqn, bundles), frames)
 }
 
 func assetHandler(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {

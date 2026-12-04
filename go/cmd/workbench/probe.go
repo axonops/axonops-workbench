@@ -41,7 +41,7 @@ const pageHeadExtra = `<script src="/shim/probe.js"></script>`
 var (
 	probeResultsPath = flag.String("probe-results", "", "write the probe results JSON here and quit when both windows reported")
 	probeTimeout     = flag.Duration("probe-timeout", 90*time.Second, "fail the run after this long")
-	probeScenario    = flag.String("probe-scenario", "normal", "normal, logging (the renderer logs itself) or fresh (the licence notice is not yet acknowledged)")
+	probeScenario    = flag.String("probe-scenario", "normal", "normal, logging (the renderer logs itself), fresh (the licence notice is not yet acknowledged) or webview (frames and web windows)")
 	probeHold        = flag.Duration("probe-hold", 0, "keep the windows open this long after the results are written (for a screenshot)")
 )
 
@@ -138,6 +138,11 @@ func installProbe(app *application.App) {
 		flag.Parse()
 	}
 	probe.app = app
+	if *probeScenario == "webview" {
+		if err := wvProbe.start(); err != nil {
+			probe.add("webview.server", false, err.Error())
+		}
+	}
 	app.RegisterService(application.NewService(&ProbeService{})) // services_test.go skips this file
 	time.AfterFunc(*probeTimeout, func() {
 		probe.add("probe.completed", false, "timed out waiting for both windows to report")
@@ -154,6 +159,12 @@ func (p *probeState) add(name string, ok bool, detail string) {
 		p.failed = true
 	}
 	p.checks = append(p.checks, check{name, st, detail})
+}
+
+func (p *probeState) info(name, detail string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.checks = append(p.checks, check{name, "info", detail})
 }
 
 type pageReport struct {
@@ -234,7 +245,7 @@ func (p *probeState) collect() {
 		p.unexpected(name, "listener-errors", r.Diag.ListenerErrors, nil)
 		// Only what the probe provoked itself may be refused by the policy or
 		// the guard; a page that loses a script of its own must fail the run.
-		p.onlyContaining(name, "csp-violations", r.Diag.CSPViolations, "probe-csp.invalid")
+		p.onlyContaining(name, "csp-violations", r.Diag.CSPViolations, "probe-csp.invalid", "probe-frame.invalid")
 		p.onlyContaining(name, "blocked-navigations", r.Diag.BlockedNav, "probe-nav.invalid")
 	}
 
@@ -247,6 +258,7 @@ func (p *probeState) collect() {
 	p.add("go.intro-window-closed", !introOpen, "")
 	p.add("go.forged-push-seen-by-host", forgedPushes.Load() >= 1, "the page's ipc:push reached Go as an event with a sender")
 	p.fileChecks()
+	p.webviewChecks()
 }
 
 // checkLoader says how the page was loaded. A page that has a bundle in this
@@ -265,10 +277,14 @@ func (p *probeState) checkLoader(window, bundle string, nodeCompat bool) {
 
 // onlyContaining fails the run on an entry that does not contain the marker
 // of the probe's own request.
-func (p *probeState) onlyContaining(window, what string, got []string, marker string) {
+func (p *probeState) onlyContaining(window, what string, got []string, markers ...string) {
 	var extra []string
 	for _, g := range got {
-		if !strings.Contains(g, marker) {
+		ok := false
+		for _, m := range markers {
+			ok = ok || strings.Contains(g, m)
+		}
+		if !ok {
 			extra = append(extra, g)
 		}
 	}

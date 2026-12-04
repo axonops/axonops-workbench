@@ -11,6 +11,8 @@
 #   normal   shipped config: notice acknowledged, logging off
 #   logging  logging on: the renderer's own logging:init and logging:add are used
 #   fresh    notice not acknowledged: the probe ticks the box in the intro
+#   webview  a loopback page stands in for the AxonOps dashboard: it is put in a
+#            sandboxed frame and opened in a web window, and what it can reach is checked
 # env: PROBE_BIN (a prebuilt binary), PROBE_NODE_MODULES (an installed
 #   node_modules), PROBE_ARGS (extra flags)
 #
@@ -112,7 +114,7 @@ PY
 }
 
 overall=0
-for s in ${SCENARIOS:-normal logging fresh}; do
+for s in ${SCENARIOS:-normal logging fresh webview}; do
   run_scenario "$s" || overall=1
 done
 exit "$overall"

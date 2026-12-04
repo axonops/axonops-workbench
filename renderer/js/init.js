@@ -283,6 +283,17 @@ $(document).on('initialize', () => {
       if (!isAIAssistantEnabled)
         return
 
+      // The Go build has no tag for remote pages: the assistant is shown in a window of its own, which Go allows for the assistant's server only
+      if (window.__goIPC !== undefined) {
+        $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).click(() => {
+          IPCRenderer.invoke('webview:open', {
+            url: Modules.Consts.URLS.AIAssistantServer
+          }).catch(() => showToast(I18next.capitalize(I18next.t('open in window')), I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
+        })
+
+        return
+      }
+
       // Point at the hidden area
       let hiddenAreaElement = $('div.main.hidden-area'),
         // Point at the web view element
@@ -1387,8 +1398,8 @@ $(document).on('initialize', () => {
   try {
     // Define the events files folder path
     let eventsFilesPath = Path.join(__dirname, '..', 'js', 'events'),
-      // Attempt to read the files insid-e the folder
-      eventsFiles = FS.readdirSync(eventsFilesPath)
+      // Attempt to read the files insid-e the folder; a bundled page (Go build) has the list embedded at build time
+      eventsFiles = (window.__goAssets != undefined ? window.__goAssets.list(eventsFilesPath) : undefined) || FS.readdirSync(eventsFilesPath)
 
     // Loop through events files
     eventsFiles.forEach((eventFile) => {

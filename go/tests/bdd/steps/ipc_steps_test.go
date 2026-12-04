@@ -56,6 +56,9 @@ type ipcState struct {
 	menuHost    *menuHost // context menu scenarios
 	noMachineID bool
 	launch      recordingLauncher
+	webviews    recordingWebWindows
+	wvSources   fakeWebSources
+	registry    *ipc.Registry
 }
 
 type ipcEcho struct {
@@ -615,9 +618,9 @@ func registerIPC(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the refusal does not contain "([^"]*)"$`, w.theRefusalDoesNotContain)
 	sc.Step(`^a channel is registered with (no window|an empty window name|any window mixed with a named one)$`, w.registeringAChannelWithWindows)
 	sc.Step(`^the registry refuses the channel$`, w.theRegistryRefusesTheChannel)
-	sc.Step(`^the (main|intro|unknown) window (sends|invokes) "([^"]*)"(?: with the payload (.*))?$`, w.windowCalls)
-	sc.Step(`^the (main|intro|unknown) window (sends|invokes) "([^"]*)" with a payload of (\d+) bytes$`, w.windowCallsWithSize)
-	sc.Step(`^the (main|intro|unknown) window (sends|invokes) "([^"]*)" after cancelling the call with the payload (.*)$`, w.windowCallsCancelled)
+	sc.Step(`^the (main|intro|unknown|webview-1) window (sends|invokes) "([^"]*)"(?: with the payload (.*))?$`, w.windowCalls)
+	sc.Step(`^the (main|intro|unknown|webview-1) window (sends|invokes) "([^"]*)" with a payload of (\d+) bytes$`, w.windowCallsWithSize)
+	sc.Step(`^the (main|intro|unknown|webview-1) window (sends|invokes) "([^"]*)" after cancelling the call with the payload (.*)$`, w.windowCallsCancelled)
 
 	sc.Step(`^the call succeeds$`, w.theCallSucceeds)
 	sc.Step(`^the call is refused$`, w.theCallIsRefused)

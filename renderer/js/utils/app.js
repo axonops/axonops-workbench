@@ -952,6 +952,89 @@ let saveContentWithDialog = (title, suggestedName, content, callback) => {
 }
 
 /**
+ * The AxonOps pages in the Go build
+ *
+ * The Go build has no Electron tag for remote pages. The AxonOps tab of a connection and the AxonOps view of a local cluster
+ * are shown in sandboxed frames, and the same address can be opened in a window of its own through `webview:open`, which is
+ * what a frame cannot show (a server that refuses to be framed, or an address the page's policy does not list).
+ * Electron keeps its tag, and none of this runs there
+ *
+ * What a frame cannot do, against that tag:
+ * - Run a script in the page: the AxonOps tab used `executeJavaScript` to change the route of the page that is already
+ *   loaded; here the frame is sent to the new address
+ * - Hear the page: the `reload-webview` message the page's preload sent when its reload button was clicked is not available,
+ *   and neither is the preload that added that button
+ * - Go back and forward, and reload ignoring the cache: the frame is reloaded by setting its address again
+ */
+let axonOpsFrame = {
+  // A sandboxed frame; the page it shows is another origin, so `allow-same-origin` does not give it the app
+  make: () => $('<iframe title="AxonOps" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" style="position:absolute;top:0;bottom:0;right:0;left:0;margin:auto;width:100%;height:100%;border:0;"></iframe>'),
+  // The frame of a connection's AxonOps tab; it takes the place of the tag in the tab the first time it is asked for
+  tab: (workareaElement) => {
+    let pane = workareaElement.find('div.tab-pane[tab="axonops-integration"]'),
+      frame = pane.children('iframe')
+
+    if (frame.length > 0)
+      return frame
+
+    pane.children().not('div').remove()
+
+    return axonOpsFrame.make().prependTo(pane)
+  },
+  // Show an address in a frame
+  load: (frame, address) => {
+    $(frame).data('address', `${address}`).attr('src', address)
+  },
+  // Reload what the frame shows
+  reload: (frame) => {
+    let address = $(frame).data('address')
+
+    if (address != undefined)
+      $(frame).attr('src', address)
+  },
+  // Show what the frame shows in a window of its own
+  openInWindow: (frame) => {
+    let title = I18next.capitalize(I18next.t('open in window'))
+
+    IPCRenderer.invoke('webview:open', {
+      url: `${$(frame).data('address') || ''}`
+    }).catch(() => showToast(title, I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
+  },
+  // Add the button that opens the page in a window to a bar of actions
+  addOpenButton: (container, frame) => {
+    let button = $(`
+      <div class="webview-action btn btn-tertiary" data-mdb-ripple-color="light" action="open-window" data-tippy="tooltip" data-mdb-placement="top" data-title data-mulang="open in window" capitalize-first>
+        <ion-icon name="external-link"></ion-icon>
+      </div>`)
+
+    container.append(button)
+
+    button.click(() => axonOpsFrame.openInWindow(frame))
+
+    try {
+      Modules.Localization.applyLanguageSpecific(button)
+      getElementMDBObject(button, 'Tooltip')
+    } catch (e) {}
+
+    return button
+  },
+  // The AxonOps view of a local cluster: a frame in its tab, with its own bar of actions
+  localCluster: (paneElement, address) => {
+    let frame = axonOpsFrame.make().appendTo(paneElement),
+      actions = $('<div class="axonops-webview-actions"></div>').appendTo(paneElement)
+
+    axonOpsFrame.load(frame, address)
+
+    // The page may not be up yet, as with the tag
+    setTimeout(() => axonOpsFrame.reload(frame), 1000)
+
+    axonOpsFrame.addOpenButton(actions, frame)
+
+    return frame
+  }
+}
+
+/**
  * Close all active work areas - connections and sandbox projects -
  * This function is called once the user decides to close all work areas, and on app termination
  */

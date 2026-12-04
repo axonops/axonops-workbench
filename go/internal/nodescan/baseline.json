@@ -59,13 +59,14 @@
   },
   "renderer/js/events/connections/events-get-connections.js": {
     "fs_sync": 3,
-    "go_ipc": 14,
+    "go_ipc": 20,
     "webview": 6
   },
   "renderer/js/events/connections/ipc-cql-operations.js": {
     "go_ipc": 2
   },
   "renderer/js/events/connections/ipc-misc.js": {
+    "go_ipc": 2,
     "webview": 1
   },
   "renderer/js/events/workspaces.js": {
@@ -74,7 +75,7 @@
   },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 4,
+    "go_ipc": 5,
     "require": 11
   },
   "renderer/js/intro.js": {
@@ -94,6 +95,6 @@
     "go_ipc": 2
   },
   "renderer/views/index.html": {
-    "webview": 3
+    "webview": 2
   }
 }

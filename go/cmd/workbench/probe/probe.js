@@ -25,7 +25,7 @@
 
   async function call(method) {
     var rt = await import('/wails/runtime.js')
-    return rt.Call.ByName('main.ProbeService.' + method)
+    return rt.Call.ByName.apply(rt.Call, ['main.ProbeService.' + method].concat([].slice.call(arguments, 1)))
   }
 
   function log(msg) {
@@ -176,6 +176,86 @@
     await report()
   }
 
+
+  // ---- webview scenario: frames and web windows for the AxonOps pages ----
+  async function webviewProbe() {
+    var cfg = JSON.parse(await call('WebviewConfig'))
+    var ipc = window.IPCRenderer
+    var diag = window.__ipcDiag
+    var fact = function (who, k) { return call('WebviewFact', who, k) }
+    var pollAsync = async function (fn, ms) {
+      var end = Date.now() + ms, v = await fn()
+      while (!v && Date.now() < end) { await sleep(200); v = await fn() }
+      return v
+    }
+    var waitFact = function (who, k) { return pollAsync(function () { return fact(who, k) }, 30000) }
+
+    // The page's policy: frame-src names the exact origins and nothing else.
+    var csp = (await fetch('/renderer/views/index.html')).headers.get('content-security-policy') || ''
+    var fs = (/frame-src ([^;]*)/.exec(csp) || [])[1] || ''
+    add('wv.csp-frame-src-exact', fs.split(' ').indexOf("'self'") === 0 && fs.indexOf(cfg.base) >= 0 && fs.indexOf('http://localhost:' + cfg.port) >= 0 &&
+      fs.indexOf('https://dash.axonops.cloud') >= 0 && fs.indexOf('ai.axonops.cloud') < 0 && fs.indexOf('*') < 0, fs)
+
+    // The renderer's own helper makes the frame and the button.
+    var pane = $('<div class="tab-pane show active" tab="axonops-integration" style="position:fixed;left:30px;top:30px;width:760px;height:430px;z-index:99999;background:#fff;border:2px solid #0e8cc4"><webview></webview><div class="axonops-webview-actions"></div></div>').appendTo('body')
+    var workarea = $('<div></div>').appendTo('body').append(pane)
+    var frame = axonOpsFrame.tab(workarea)
+    axonOpsFrame.addOpenButton(pane.find('div.axonops-webview-actions'), frame)
+    add('wv.frame-is-sandboxed', frame.is('iframe') && frame.attr('sandbox') === 'allow-scripts allow-same-origin allow-forms allow-popups' && frame.attr('referrerpolicy') === 'no-referrer' && pane.children('webview').length === 0,
+      'sandbox=' + frame.attr('sandbox') + ' referrerpolicy=' + frame.attr('referrerpolicy'))
+    axonOpsFrame.load(frame, cfg.base + '/dash?who=frame' + cfg.query)
+    var loaded = await waitFact('frame', 'done')
+    add('wv.frame-loads-the-page', loaded === 'yes', 'done=' + loaded)
+
+    // Reload by setting the address again.
+    var before = await call('WebviewHits', '/dash?frame')
+    axonOpsFrame.reload(frame)
+    var reloaded = await pollAsync(async function () { var n = await call('WebviewHits', '/dash?frame'); return n > before ? n : 0 }, 20000)
+    add('wv.reload-by-setting-src', reloaded > before, 'hits ' + before + ' -> ' + reloaded)
+
+    // A frame to an origin the policy does not list is refused by the engine.
+    var blocked = $('<iframe style="position:fixed;left:800px;top:30px;width:200px;height:100px;z-index:99999" sandbox="allow-scripts" src="http://probe-frame.invalid/x"></iframe>').appendTo('body')
+    var refused = await waitFor(function () { return diag.cspViolations.some(function (v) { return /frame-src.*probe-frame\.invalid/.test(v) }) }, 20000)
+    add('wv.unlisted-origin-frame-refused', !!refused, JSON.stringify(diag.cspViolations.filter(function (v) { return /probe-frame/.test(v) })))
+    blocked.remove()
+
+    // The local cluster view.
+    var lc = $('<div style="position:fixed;left:800px;top:150px;width:420px;height:300px;z-index:99999;background:#fff;border:2px solid #0e8cc4"></div>').appendTo('body')
+    axonOpsFrame.localCluster(lc, cfg.base + '/dash?who=local' + cfg.query)
+    add('wv.local-cluster-frame-loads', (await waitFact('local', 'done')) === 'yes', '')
+
+    // Open in window: the button of the helper, then webview:open in Go.
+    var btn = pane.find('div.axonops-webview-actions div[action="open-window"]')
+    add('wv.open-button-added', btn.length === 1, 'buttons=' + btn.length)
+    var windowsBefore = await call('WebviewWindows')
+    frame.data('address', cfg.base + '/dash?who=window&nav=1' + cfg.query)
+    btn.trigger('click')
+    var shown = await waitFact('window', 'done')
+    var count = await call('WebviewWindows')
+    add('wv.open-in-window', shown === 'yes' && count === windowsBefore + 1, 'done=' + shown + ' windows=' + windowsBefore + ' -> ' + count)
+
+    // Refused addresses, through the real channel.
+    var bad = ['https://evil.example.test/', 'http://' + cfg.base.split('//')[1].replace(/:\d+$/, ':1') + '/', 'file:///etc/passwd', 'https://ai.axonops.cloud@evil.example.test/', cfg.base.replace('http://', 'http://user:pw@')]
+    var refusedAll = true, detail = []
+    for (var i = 0; i < bad.length; i++) {
+      await sleep(600)
+      var res = await rejects(ipc.invoke('webview:open', { url: bad[i] }), /address not allowed in a web window/)
+      consumeCallError(/^webview:open: /)
+      if (res !== 'ok') { refusedAll = false; detail.push(bad[i] + ' -> ' + res) }
+    }
+    var after = await call('WebviewWindows')
+    add('wv.refused-addresses', refusedAll && after === count, detail.join(' | ') + ' windows=' + after)
+
+    // The window's navigation guard: it leaves the origin it was opened on,
+    // and the page there should be gone (no more pings) a few seconds later.
+    var reached = await pollAsync(function () { return call('WebviewHits', '/other?window-nav') }, 20000)
+    await sleep(4000)
+    var still = await call('WebviewAlive')
+    add('wv.window-leaves-no-page-on-another-origin', reached > 0 && still === 0, 'other origin served ' + reached + ' times, pings in the last 2s=' + still)
+    // Leave the windows and frames up for the screenshot.
+    await sleep(1500)
+  }
+
   // ---- main window ----
   async function mainProbe() {
     var diag = window.__ipcDiag
@@ -243,6 +323,7 @@
     var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
     add('intro-only-channel-refused', refusedIntroOnly, '')
     await securityProbe()
+    if (scenario === 'webview') await webviewProbe()
     await report()
   }
 

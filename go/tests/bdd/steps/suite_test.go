@@ -35,6 +35,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCStaged(sc, w)
 	registerIPCTransform(sc, w)
 	registerIPCWindow(sc, w)
+	registerIPCWebview(sc, w)
 	registerSSHTunnelLabels(sc, w)
 	registerIPCSSHTunnel(sc, w)
 }

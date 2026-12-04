@@ -6,7 +6,7 @@
 // and the pages without a bundle never see it.
 import path from 'path'
 import { Buffer } from 'buffer'
-import { bundleRequire, hasModule, scriptText } from './globals.js'
+import { asset, bundleRequire, hasModule, listing, scriptText } from './globals.js'
 
 const diag = window.__ipcDiag || {}
 for (const list of ['unresolvedModules', 'unavailableApis', 'moduleErrors']) diag[list] = diag[list] || []
@@ -59,6 +59,22 @@ export function nodeRequire(request) {
   }
 }
 window.nodeRequire = nodeRequire
+
+// The folder listings and the language files embedded at build time, for the
+// code that would otherwise read them from disk. A page without a bundle has
+// no __goAssets, and that code keeps to the file system.
+Object.defineProperty(window, '__goAssets', {
+  value: Object.freeze({
+    list(folder) {
+      const names = listing(folder)
+      return names ? names.slice() : undefined
+    },
+    json(file) {
+      const value = asset(file)
+      return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+    }
+  })
+})
 
 // Monaco's AMD loader assigns its own function to window.require. Both have
 // to keep working: AMD calls pass an array of module ids, Node calls a string.

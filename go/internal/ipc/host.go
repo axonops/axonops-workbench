@@ -137,6 +137,12 @@ type Deps struct {
 	// operating system's own is used when it is nil.
 	Launcher Launcher
 
+	// Webviews opens the windows of webview:open; without it the channel
+	// fails. WebviewSources overrides where the allowed addresses are read
+	// from (the saved connections and local clusters when nil).
+	Webviews       WebviewWindows
+	WebviewSources WebviewSources
+
 	// MinimiseOnClose makes the main window's close button minimise it (macOS).
 	MinimiseOnClose bool
 
@@ -148,6 +154,9 @@ type Deps struct {
 	openState *opener
 	stageMu   sync.Mutex
 	stage     *fileStage
+
+	webviewMu    sync.Mutex
+	webviewState *webviewState
 }
 
 // WindowResolver names the window a bound call came from.

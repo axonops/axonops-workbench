@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -164,5 +165,141 @@ func TestWindowOptions_DevToolsFollowTheBuild(t *testing.T) {
 	}
 	if mainWindowOptions().Name == introWindowOptions().Name {
 		t.Error("the windows share a name")
+	}
+}
+
+// The policy before frame-src existed. The frame-src of a page is added to it
+// and nothing else may change; a change to the base policy has to be made on
+// purpose, here as well.
+const policyWithoutFrameSrc = "default-src 'self'; " +
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' wails: http://wails.localhost https://wails.localhost; " +
+	"style-src 'self' 'unsafe-inline' wails: http://wails.localhost https://wails.localhost; " +
+	"img-src 'self' data: blob: wails: http://wails.localhost https://wails.localhost; " +
+	"font-src 'self' data: wails: http://wails.localhost https://wails.localhost; " +
+	"media-src 'self' blob: data:; " +
+	"worker-src 'self' blob:; " +
+	"connect-src 'self' wails: http://wails.localhost https://wails.localhost; " +
+	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
+func TestPolicyForPage_OnlyAddsFrameSrc(t *testing.T) {
+	if contentSecurityPolicy != policyWithoutFrameSrc {
+		t.Fatalf("the base policy changed:\n%s", contentSecurityPolicy)
+	}
+	if got := policyForPage(nil); got != policyWithoutFrameSrc {
+		t.Fatalf("no origins must leave the policy as it was: %s", got)
+	}
+	got := policyForPage([]string{"https://dash.axonops.cloud", "http://localhost:3000"})
+	base, frame, found := strings.Cut(got, "; frame-src ")
+	if !found || base != policyWithoutFrameSrc {
+		t.Fatalf("the rest of the policy differs:\n%s", got)
+	}
+	if frame != "'self' https://dash.axonops.cloud http://localhost:3000" {
+		t.Fatalf("frame-src = %q", frame)
+	}
+}
+
+func TestPolicyForPage_DropsAnythingThatIsNotOneOrigin(t *testing.T) {
+	bad := []string{
+		"*", "https://*", "https://*.axonops.cloud", "http://localhost:*", "https:", "http://", "https://host/path",
+		"https://host; script-src *", "https://host script-src", "https://user@host", "ftp://host", "wails://localhost",
+		"https://HOST", "https://ho st", "https://host:", "https://host:123456", "'none'", "'self'", "data:", "",
+	}
+	if got := policyForPage(bad); got != policyWithoutFrameSrc {
+		t.Fatalf("an invalid origin got into the policy: %s", got)
+	}
+	got := policyForPage(append(bad, "https://ok.example.org:8443"))
+	if !strings.HasSuffix(got, "; frame-src 'self' https://ok.example.org:8443") {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestWithFrameSources_OnlyPagesGetFrameSrc(t *testing.T) {
+	var frames frameSources
+	h := withFrameSources(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}), &frames)
+	policy := func(path string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Header().Get("Content-Security-Policy")
+	}
+	if got := policy("/renderer/views/index.html"); got != policyWithoutFrameSrc {
+		t.Errorf("before the sources are set: %s", got)
+	}
+	frames.set(func(context.Context) []string { return []string{"http://localhost:4000"} })
+	if got := policy("/renderer/views/index.html"); !strings.HasSuffix(got, "; frame-src 'self' http://localhost:4000") {
+		t.Errorf("page: %s", got)
+	}
+	if got := policy("/renderer/views/INDEX.HTML"); !strings.HasSuffix(got, "; frame-src 'self' http://localhost:4000") {
+		t.Errorf("upper case page: %s", got)
+	}
+	for _, p := range []string{"/renderer/js/init.js", "/bundles/main.js", "/package.json", "/shim/ipc-shim.js", "/"} {
+		if got := policy(p); got != policyWithoutFrameSrc {
+			t.Errorf("%s: %s", p, got)
+		}
+	}
+	// A source read per page: a change shows at the next page.
+	frames.set(func(context.Context) []string { return nil })
+	if got := policy("/renderer/views/index.html"); got != policyWithoutFrameSrc {
+		t.Errorf("after the sources are gone: %s", got)
+	}
+	var none *frameSources
+	if got := none.origins(context.Background()); got != nil {
+		t.Errorf("nil sources: %v", got)
+	}
+}
+
+func TestGuardRuntime_OnlyTheAppsOwnCallsGetThrough(t *testing.T) {
+	reached := 0
+	h := guardRuntime(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reached++ }))
+	do := func(method, target string, hdr map[string]string) int {
+		req := httptest.NewRequest(method, target, nil)
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	own := map[string]string{"X-Wails-Client-Id": "abc", "Content-Type": "application/json", "Origin": "wails://localhost"}
+	if c := do(http.MethodPost, "/wails/runtime", own); c != 200 || reached != 1 {
+		t.Fatalf("the app's own call: %d reached=%d", c, reached)
+	}
+	reached = 0
+	// The runtime is also called without an Origin header by some engines.
+	if c := do(http.MethodPost, "/wails/runtime", map[string]string{"X-Wails-Client-Id": "abc"}); c != 200 {
+		t.Fatalf("no Origin header: %d", c)
+	}
+	refused := []struct {
+		name   string
+		method string
+		path   string
+		hdr    map[string]string
+	}{
+		{"a form post", http.MethodPost, "/wails/runtime", map[string]string{"Content-Type": "text/plain", "Origin": "http://127.0.0.1:3000"}},
+		{"a no-cors fetch", http.MethodPost, "/wails/runtime", map[string]string{"Content-Type": "text/plain"}},
+		{"a sandboxed page", http.MethodPost, "/wails/runtime", map[string]string{"Origin": "null"}},
+		{"a get with query", http.MethodGet, "/wails/runtime?object=0&method=0", nil},
+		{"a get with the header", http.MethodGet, "/wails/runtime?object=0&method=0", map[string]string{"X-Wails-Client-Id": "abc"}},
+		{"a foreign origin with the header", http.MethodPost, "/wails/runtime", map[string]string{"X-Wails-Client-Id": "abc", "Origin": "https://dash.axonops.cloud"}},
+		{"a lookalike origin", http.MethodPost, "/wails/runtime", map[string]string{"X-Wails-Client-Id": "abc", "Origin": "wails://localhost.evil.test"}},
+		{"a cross-site fetch", http.MethodPost, "/wails/runtime", map[string]string{"X-Wails-Client-Id": "abc", "Sec-Fetch-Site": "cross-site"}},
+		{"an empty client id", http.MethodPost, "/wails/runtime", map[string]string{"X-Wails-Client-Id": " "}},
+		{"a doubled slash", http.MethodPost, "//wails//runtime", nil},
+		{"a dot segment", http.MethodPost, "/wails/x/../runtime", nil},
+		{"a sub path", http.MethodPost, "/wails/runtime/", nil},
+		{"the stream transport", http.MethodPost, "/wails/stream/abc", nil},
+		{"the stream socket", http.MethodGet, "/wails/stream", nil},
+	}
+	for _, tt := range refused {
+		reached = 0
+		if c := do(tt.method, tt.path, tt.hdr); c != http.StatusForbidden || reached != 0 {
+			t.Errorf("%s: code %d reached=%d", tt.name, c, reached)
+		}
+	}
+	// What is not a runtime call is not touched: the runtime script and the pages.
+	for _, p := range []string{"/wails/runtime.js", "/renderer/views/index.html", "/wails/runtimex", "/shim/ipc-shim.js"} {
+		reached = 0
+		if c := do(http.MethodGet, p, nil); c != 200 || reached != 1 {
+			t.Errorf("%s: code %d reached=%d", p, c, reached)
+		}
 	}
 }

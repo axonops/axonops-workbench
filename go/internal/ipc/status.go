@@ -109,7 +109,7 @@ var deferred = merge(
 		"cli:import-connection:result", "cli:import-connection:test-connection:result", "cli:import-workspace",
 		"cli:import-workspace:result", "cli:list-connections", "cli:list-connections:result",
 		"cli:list-workspaces", "cli:list-workspaces:result"),
-	group("webview: the webview tag has no Wails equivalent (#1108)", "reload-webview"),
+	group("webview: sent by the preload of a <webview> page (sendToHost); the Go build shows the pages in sandboxed frames or a window, which have no preload (#1108)", "reload-webview"),
 	group("not needed: only stored the Electron webContents id", "view-content-id"),
 )
 

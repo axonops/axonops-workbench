@@ -256,6 +256,11 @@ func (e Entry) exec(ctx context.Context, c Call, raw json.RawMessage) (res Resul
 	if len(raw) > max {
 		return Result{}, ErrPayloadTooLarge
 	}
+	// A window that shows a remote page (webview:open) may call nothing, not
+	// even a channel open to every window.
+	if strings.HasPrefix(c.Window, WebviewWindowPrefix) {
+		return Result{}, ErrForbiddenWindow
+	}
 	if !contains(e.spec.Windows, AnyWindow) && !contains(e.spec.Windows, c.Window) {
 		return Result{}, ErrForbiddenWindow
 	}

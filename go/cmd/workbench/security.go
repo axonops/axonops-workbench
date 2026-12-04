@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"path"
@@ -14,24 +16,29 @@ import (
 //
 //   - Scripts come only from the app's own origin: no remote script, whatever
 //     a page or injected markup asks for.
-//   - 'unsafe-inline' stays for two things. The script-tag files of the main
-//     window (init.js, utils, libs, events, the vendor scripts) share globals,
-//     so the bundle (renderer/bundle/runtime.js) evaluates each in the global
-//     scope from an inline <script> element, where the old loader did the
-//     same through jQuery's $.ajax(dataType: 'script'); and
-//     renderer/views/index.html has onclick="..." attributes. The first can
-//     become per-file hashes or real modules, the second needs delegated
-//     listeners (#1108, slice 9). Only then can it go.
-//   - 'unsafe-eval' stays for what the bundled main window still evaluates as
-//     text. A run of the main window without it (query and connection flows,
-//     Monaco loaded) recorded one violation, from the ionicons loader
-//     (renderer/js/external/ionicons, an eval); the page's own code adds
-//     eval() in custom_modules/renderer/shortcuts.js and in
-//     renderer/js/events/connections/events-connection-dialogs.js, and the
-//     store and js-yaml packages have eval and new Function fallbacks. Monaco
-//     did not need it. The node-compat shim (new Function per module) is no
-//     longer a reason: the main window does not load it when its bundle is
-//     embedded.
+//   - script-src has neither 'unsafe-inline' nor 'unsafe-eval' (#1108).
+//     The script-tag files of the main window (init.js, utils, libs, events,
+//     the vendor scripts) share globals, so the bundle
+//     (renderer/bundle/runtime.js) evaluates each in the global scope from an
+//     inline <script> element, as the old loader did through jQuery's
+//     $.ajax(dataType: 'script'). Those elements carry the nonce of the page
+//     response: it is made per HTML response (withFrameSources), named in the
+//     page's script-src and put in a <meta name="csp-nonce"> by bundledPage.
+//     Markup injected into a page has no nonce and does not run. Click
+//     handlers are data-click-* attributes with delegated listeners
+//     (renderer/js/events/inline-actions.js), not onclick attributes, and
+//     TestRenderer_HasNoInlineEventHandlerAttributes keeps it so. The
+//     renderer's eval() calls (the Monaco shortcut expression, the connection
+//     dialog's secrets) and the ionicons loader's Function are gone.
+//   - What cannot go: the nonce is readable by script that already runs in
+//     the page, which is no worse than before; a page served without a
+//     bundle (a -tags dev build before make bundle) still uses the node-compat
+//     loader, which evaluates modules as text, and does not run under this
+//     policy. Libraries keep guarded fallbacks that evaluate text
+//     (new Function("return this") in webpack-built vendor code, Monaco's
+//     trusted-types probe); none was reached in the probe or in the
+//     workspace, connection, query and metadata flows run under Xvfb, and
+//     they fall back without evaluating when refused.
 //   - Styles allow inline: the renderer sets style attributes and Monaco
 //     injects <style> elements.
 //   - Images and fonts may be data: or blob: URLs, which the renderer makes
@@ -42,7 +49,7 @@ import (
 // "wails:" and the wails.localhost hosts are the origins the webview gives
 // the app on Linux and macOS, and on Windows.
 const contentSecurityPolicy = "default-src 'self'; " +
-	"script-src 'self' 'unsafe-inline' 'unsafe-eval' wails: http://wails.localhost https://wails.localhost; " +
+	"script-src 'self' wails: http://wails.localhost https://wails.localhost; " +
 	"style-src 'self' 'unsafe-inline' wails: http://wails.localhost https://wails.localhost; " +
 	"img-src 'self' data: blob: wails: http://wails.localhost https://wails.localhost; " +
 	"font-src 'self' data: wails: http://wails.localhost https://wails.localhost; " +
@@ -95,6 +102,36 @@ func policyForPage(origins []string) string {
 	return contentSecurityPolicy + "; frame-src 'self' " + strings.Join(ok, " ")
 }
 
+// nonceKey carries the nonce of the page being served from the policy's
+// header to the page's body.
+type nonceKey struct{}
+
+func nonceFrom(ctx context.Context) string {
+	n, _ := ctx.Value(nonceKey{}).(string)
+	return n
+}
+
+// newNonce is a fresh random value for one response. An error from the random
+// source is not recoverable and not expected; the page then gets no nonce and
+// its scripts are refused.
+func newNonce() string {
+	b := make([]byte, 18)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// withNonce lets the scripts that carry the nonce run, on top of the ones
+// loaded from the app's own origin. A page without one (nonce "") gets the
+// policy unchanged.
+func withNonce(policy, nonce string) string {
+	if nonce == "" {
+		return policy
+	}
+	return strings.Replace(policy, "script-src 'self'", "script-src 'self' 'nonce-"+nonce+"'", 1)
+}
+
 // withSecurityHeaders puts the policy and the content-type guard on every
 // response of next, errors and the no-renderer page included.
 func withSecurityHeaders(next http.Handler) http.Handler {
@@ -108,7 +145,9 @@ func withFrameSources(next http.Handler, frames *frameSources) http.Handler {
 		h := w.Header()
 		policy := contentSecurityPolicy
 		if strings.HasSuffix(strings.ToLower(r.URL.Path), ".html") {
-			policy = policyForPage(frames.origins(r.Context()))
+			nonce := newNonce()
+			policy = withNonce(policyForPage(frames.origins(r.Context())), nonce)
+			r = r.WithContext(context.WithValue(r.Context(), nonceKey{}, nonce))
 		}
 		h.Set("Content-Security-Policy", policy)
 		h.Set("X-Content-Type-Options", "nosniff")

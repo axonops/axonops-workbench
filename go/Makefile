@@ -43,7 +43,8 @@ BIN_CQLAI := bin/workbench-cqlai$(EXE)
 
 .DEFAULT_GOAL := help
 .PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
-        fmt-check deps-linux clean
+        fmt-check deps-linux clean deps-node stage-assets release-guard release-build \
+        release repro-check
 
 help: ## List the targets
 	@echo "Usage: make [target] [GO=go] [TAGS='$(TAGS)'] [ARGS='app flags']"
@@ -129,6 +130,45 @@ deps-linux: ## Print the packages needed for gtk3, webkit2gtk-4.1 and the probe
 	@echo "       xorg-x11-server-Xvfb dbus-daemon ImageMagick python3 nodejs npm"
 	@echo "xvfb, dbus, imagemagick, python3 and node are only for 'make probe'."
 
-clean: ## Remove bin/ and the page bundles
-	rm -rf bin
+# --- release (packaged binary) ------------------------------------------------
+# A packaged build is made with -tags production and neither dev nor probe: it
+# serves the renderer embedded in the binary and ignores AXONOPS_WORKBENCH_ROOT.
+# `make release` is the one recipe; it refuses TAGS and any dev or probe tag. Tools needed: node
+# and npm (esbuild), the C toolchain and webkit2gtk-4.1 dev files on Linux.
+DIST ?= dist
+# Set SKIP_NPM=1 when node_modules is already installed (npm ci --ignore-scripts).
+SKIP_NPM ?=
+
+deps-node: ## npm ci --ignore-scripts in the repo root (esbuild and the renderer's packages)
+	cd $(REPO) && npm ci --ignore-scripts --no-audit --no-fund
+
+# Refuses a request for a dev or probe tag before anything is built; the same
+# check is repeated on the finished binary's own build record (release.sh) and
+# at compile time (production_guard.go).
+release-guard:
+	@if [ -n "$(filter dev probe,$(RELEASE_EXTRA_TAGS))" ]; then \
+	  echo "release: refusing the dev/probe tag: $(filter dev probe,$(RELEASE_EXTRA_TAGS))" >&2; exit 1; fi
+	@if [ "$(origin TAGS)" != "undefined" ] && [ "$(origin TAGS)" != "file" ]; then \
+	  echo "release: TAGS is for dev builds and is ignored by release; unset it (use RELEASE_EXTRA_TAGS for extras)" >&2; exit 1; fi
+	@case "$$GOFLAGS" in *-tags*) echo "release: GOFLAGS carries -tags; unset it" >&2; exit 1;; esac
+
+# Copies the renderer tree go:embed serves into cmd/workbench/embedded.
+stage-assets: ## Stage the renderer tree for embedding (needs node_modules)
+	$(NODE) $(REPO)/tools/bundle/stage.mjs
+
+release-build: release-guard
+	NATIVE_TAGS='$(NATIVE_TAGS)' RELEASE_EXTRA_TAGS='$(RELEASE_EXTRA_TAGS)' GO='$(GO)' REPO='$(REPO)' \
+	  bash scripts/release.sh '$(DIST)'
+
+release: release-guard ## npm ci, bundle, stage, then build, checksum and record dist/workbench-<os>-<arch>/
+	$(if $(SKIP_NPM),,$(MAKE) deps-node)
+	$(MAKE) bundle stage-assets
+	$(MAKE) release-build
+
+repro-check: ## release with a second build compared byte for byte (needs the bundles and tree staged)
+	REPRO=1 $(MAKE) release-build
+
+clean: ## Remove bin/, dist/, the page bundles and the embedded tree
+	rm -rf bin dist
+	find cmd/workbench/embedded -mindepth 1 ! -name .gitkeep -delete 2>/dev/null || true
 	find cmd/workbench/bundles -type f ! -name .gitkeep -delete 2>/dev/null || true

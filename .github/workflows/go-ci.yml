@@ -1,0 +1,227 @@
+# CI for the Go + Wails build (go/). Separate from the Electron workflows,
+# which are unchanged. No secrets are used; the token is read-only and no job
+# publishes anything. Signing, notarisation and publishing are not here (see
+# docs/go-packaging.md).
+name: Go build
+
+on:
+  pull_request:
+    paths:
+      - 'go/**'
+      - 'renderer/**'
+      - 'custom_modules/**'
+      - 'localization/**'
+      - 'tools/bundle/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'data/credits.db'
+      - '.github/workflows/go-ci.yml'
+  push:
+    branches: [main, 'feat/port-to-wails']
+    paths:
+      - 'go/**'
+      - 'renderer/**'
+      - 'custom_modules/**'
+      - 'localization/**'
+      - 'tools/bundle/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'data/credits.db'
+      - '.github/workflows/go-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  # Linux needs gtk3 (webkit2gtk-4.1) until the GTK4 packages are the baseline.
+  LINUX_TAGS: gtk3
+
+defaults:
+  run:
+    shell: bash
+    working-directory: go
+
+jobs:
+  lint:
+    name: gofmt and vet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install GTK and WebKitGTK headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "not gofmt-formatted:"; echo "$out"; exit 1; fi
+      - name: go vet (linux, gtk3)
+        run: go vet -tags "$LINUX_TAGS bdd" ./...
+      - name: go vet (linux, production tags)
+        run: go vet -tags "$LINUX_TAGS production" ./...
+      - name: go vet (windows)
+        run: GOOS=windows go vet -tags production ./...
+      - name: go vet (darwin, purego, no cgo)
+        run: GOOS=darwin CGO_ENABLED=0 go vet -tags purego ./...
+
+  test:
+    name: test (race, bdd)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install GTK and WebKitGTK headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      # The godog suite is behind the bdd tag; plain `go test ./...` skips it.
+      # This also runs the tag-guard tests (production with dev or probe fails
+      # to build; release.sh refuses them).
+      - name: go test -race (dev tags plus bdd)
+        run: go test -race -count=1 -tags "bdd $LINUX_TAGS" ./...
+      - name: go test -race (the packaged-build variant of cmd/workbench)
+        run: go test -race -count=1 -tags "$LINUX_TAGS" ./cmd/workbench
+
+  nodescan:
+    name: nodescan baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      # Fails when the renderer uses more Node (require, FS.*Sync, __goIPC,
+      # <webview>) than internal/nodescan/baseline.json allows.
+      - name: nodescan baseline
+        run: go test -count=1 -run TestBaseline ./internal/nodescan
+
+  release-build:
+    name: bundle, release build, reproducibility (linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install GTK and WebKitGTK headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      # npm ci --ignore-scripts, make bundle, make stage-assets, then the build
+      # with -tags 'gtk3 production' (cqlai_public and modernc_sqlite when they
+      # resolve; the log says when they do not).
+      - name: make release
+        run: make release
+      # Builds the same tree twice and compares the bytes.
+      - name: Reproducibility check
+        run: make repro-check
+      - name: Checksums
+        run: cd dist/workbench-linux-* && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-linux-unsigned
+          path: go/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  compile:
+    name: compile (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    needs: [lint]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-arm64, os: ubuntu-24.04-arm, tags: 'gtk3 production', linux: true }
+          # Windows: WebView2 through the Go loader, no cgo.
+          - { name: windows-amd64, os: windows-latest, tags: 'production' }
+          # macOS: WKWebView through cgo (Xcode command line tools are on the runner).
+          - { name: macos-arm64, os: macos-latest, tags: 'production' }
+          - { name: macos-amd64, os: macos-15-intel, tags: 'production' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install GTK and WebKitGTK headers
+        if: matrix.linux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      # Compile only: the embedded tree is the placeholder, so the binary
+      # would refuse to start. The packaged build is made by the release job.
+      - name: go build
+        run: go build -trimpath -tags "${{ matrix.tags }}" -o "${RUNNER_TEMP}/workbench-${{ matrix.name }}" ./cmd/workbench
+      - name: go vet
+        run: go vet -tags "${{ matrix.tags }}" ./...
+
+  security:
+    name: govulncheck, staticcheck, gosec
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Install GTK and WebKitGTK headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      # Tool versions are pinned; their own dependencies are resolved through
+      # the module proxy and checked against go.sum of the tool's module.
+      - name: Install tools
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+      - name: govulncheck
+        run: govulncheck -tags "$LINUX_TAGS" ./...
+      # staticcheck and gosec have not been run on this code yet: informational
+      # until the first findings are triaged, then drop continue-on-error.
+      - name: staticcheck
+        continue-on-error: true
+        run: staticcheck -tags "$LINUX_TAGS" ./...
+      - name: gosec
+        continue-on-error: true
+        run: gosec -quiet -tags "$LINUX_TAGS" ./...

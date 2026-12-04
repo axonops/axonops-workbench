@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -43,8 +42,9 @@ func main() {
 func run() error {
 	// A restarted instance waits here for the one that started it to end.
 	waitForRelaunchParent()
-	if assetsRoot() == "" {
-		return errors.New("this build has no embedded renderer yet: build with -tags dev and set " + devRootEnv)
+	assets, err := assetSource()
+	if err != nil {
+		return err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -152,7 +152,7 @@ func run() error {
 	// is (see services.go), and it reaches them through its channel registry.
 	// The Stores and Managers (paths, merge, keys) stay in Go.
 	frames := &frameSources{}
-	assetHandler := newAssetHandlerFor(assetsRoot(), shimFS, serviceName(), frames)
+	assetHandler := newAssetHandlerSrc(assets, shimFS, serviceName(), frames)
 	cfgSvc := config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
 		return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
 	}))

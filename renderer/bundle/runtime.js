@@ -99,8 +99,14 @@ Object.defineProperty(window, 'require', {
 // top-level declarations are the page's globals, shared with every other
 // script. An inline script element runs when it is inserted, so the caller
 // continues once the script has run.
+// The page's policy lets inline scripts run only with the nonce of the
+// response that served the page, which the server puts in a meta tag.
+const nonceMeta = document.querySelector('meta[name="csp-nonce"]')
+const nonce = (nonceMeta && nonceMeta.content) || ''
+
 export function runGlobal(text, file) {
   const el = document.createElement('script')
+  if (nonce) el.nonce = nonce
   el.textContent = `${text}\n//# sourceURL=${file}`
   document.head.appendChild(el)
   el.remove()

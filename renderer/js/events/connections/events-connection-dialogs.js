@@ -1898,21 +1898,15 @@
               finalConnection.original = editedConnectionObject
 
             try {
-              /**
-               * Check username and password for both; Apache Cassandra and SSH tunnel
-               *
-               * Define the secrets to be checked
-               */
-              let values = ['username', 'password', 'ssh-sshUsername', 'ssh-sshPassword', 'ssh-sshPrivatekey', 'ssh-sshPassphrase']
+              // Check username and password for both; Apache Cassandra and SSH tunnel, getting each secret's value from the related input field
+              let readSecret = (key) => `${$(`[info-section="none"][info-key="${key}"]`).val()}`
 
-              // Loop through each secret
-              values.forEach((value) => {
-                /**
-                 * Get the secret's value from the related input field
-                 * Using `eval` here won't affect the performance at all
-                 */
-                eval(`${value.replace('ssh-', '')} = "${$(`[info-section="none"][info-key="${(value.replace('-ssh', '-')).toLowerCase()}"]`).val()}"`)
-              })
+              username = readSecret('username')
+              password = readSecret('password')
+              sshUsername = readSecret('ssh-username')
+              sshPassword = readSecret('ssh-password')
+              sshPrivatekey = readSecret('ssh-privatekey')
+              sshPassphrase = readSecret('ssh-passphrase')
 
               // The Go build holds a reference to the picked key, not its content; what the input shows is the file's name
               if (window.__goIPC !== undefined)

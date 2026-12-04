@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestContentSecurityPolicy_Directives(t *testing.T) {
@@ -19,7 +24,7 @@ func TestContentSecurityPolicy_Directives(t *testing.T) {
 	for name, v := range directives {
 		for _, src := range strings.Fields(v) {
 			switch src {
-			case "'self'", "'none'", "'unsafe-eval'", "'unsafe-inline'", "data:", "blob:", "wails:", "http://wails.localhost", "https://wails.localhost":
+			case "'self'", "'none'", "'unsafe-inline'", "data:", "blob:", "wails:", "http://wails.localhost", "https://wails.localhost":
 			default:
 				t.Errorf("%s allows %q", name, src)
 			}
@@ -33,17 +38,19 @@ func TestContentSecurityPolicy_Directives(t *testing.T) {
 	if !strings.Contains(directives["script-src"], "'self'") || !strings.Contains(directives["script-src"], "wails:") {
 		t.Errorf("script-src = %q: the app's own origins are missing", directives["script-src"])
 	}
-	// 'unsafe-inline' is recorded in security.go with its reason (jQuery's
-	// script loading and onclick attributes); the sources stay local.
-	if !strings.Contains(directives["script-src"], "'unsafe-inline'") {
-		t.Error("script-src lost 'unsafe-inline': the renderer's loadScript needs it until #1108; update security.go with the policy")
+	// script-src runs no inline text and no eval: the page's scripts are
+	// files of its own origin, or inline elements that carry the page's nonce
+	// (see withNonce). Styles keep 'unsafe-inline' (documented in security.go).
+	for _, banned := range []string{"'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "'strict-dynamic'"} {
+		if strings.Contains(directives["script-src"], banned) {
+			t.Errorf("script-src has %s: %q", banned, directives["script-src"])
+		}
+	}
+	if !strings.Contains(directives["style-src"], "'unsafe-inline'") {
+		t.Error("style-src lost 'unsafe-inline': the renderer's style attributes and Monaco's style elements need it")
 	}
 	if directives["object-src"] != "'none'" {
 		t.Errorf("object-src = %q", directives["object-src"])
-	}
-	// The one loosening of script-src is recorded with its reason in security.go.
-	if !strings.Contains(directives["script-src"], "'unsafe-eval'") {
-		t.Error("script-src lost 'unsafe-eval': node-compat.js needs it until #1108; update security.go with the policy")
 	}
 }
 
@@ -172,7 +179,7 @@ func TestWindowOptions_DevToolsFollowTheBuild(t *testing.T) {
 // and nothing else may change; a change to the base policy has to be made on
 // purpose, here as well.
 const policyWithoutFrameSrc = "default-src 'self'; " +
-	"script-src 'self' 'unsafe-inline' 'unsafe-eval' wails: http://wails.localhost https://wails.localhost; " +
+	"script-src 'self' wails: http://wails.localhost https://wails.localhost; " +
 	"style-src 'self' 'unsafe-inline' wails: http://wails.localhost https://wails.localhost; " +
 	"img-src 'self' data: blob: wails: http://wails.localhost https://wails.localhost; " +
 	"font-src 'self' data: wails: http://wails.localhost https://wails.localhost; " +
@@ -219,7 +226,7 @@ func TestWithFrameSources_OnlyPagesGetFrameSrc(t *testing.T) {
 	policy := func(path string) string {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		return rec.Header().Get("Content-Security-Policy")
+		return withoutNonce(rec.Header().Get("Content-Security-Policy"))
 	}
 	if got := policy("/renderer/views/index.html"); got != policyWithoutFrameSrc {
 		t.Errorf("before the sources are set: %s", got)
@@ -301,5 +308,105 @@ func TestGuardRuntime_OnlyTheAppsOwnCallsGetThrough(t *testing.T) {
 		if c := do(http.MethodGet, p, nil); c != 200 || reached != 1 {
 			t.Errorf("%s: code %d reached=%d", p, c, reached)
 		}
+	}
+}
+
+var nonceRe = regexp.MustCompile(` 'nonce-[^']+'`)
+
+// withoutNonce is a page's policy as it is before the response's nonce.
+func withoutNonce(policy string) string { return nonceRe.ReplaceAllString(policy, "") }
+
+func TestWithNonce(t *testing.T) {
+	got := withNonce(contentSecurityPolicy, "abc123")
+	if !strings.Contains(got, "script-src 'self' 'nonce-abc123' wails:") {
+		t.Fatalf("nonce not in script-src: %s", got)
+	}
+	if strings.Count(got, "nonce-") != 1 {
+		t.Fatalf("nonce in more than script-src: %s", got)
+	}
+	if withNonce(contentSecurityPolicy, "") != contentSecurityPolicy {
+		t.Error("an empty nonce changed the policy")
+	}
+	a, b := newNonce(), newNonce()
+	if len(a) < 16 || a == b {
+		t.Errorf("nonces %q %q are short or repeated", a, b)
+	}
+}
+
+func TestHeaders_HTMLPagesGetTheirOwnNonce(t *testing.T) {
+	h := withSecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(nonceFrom(r.Context())))
+	}))
+	get := func(path string) (string, string) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Header().Get("Content-Security-Policy"), rec.Body.String()
+	}
+	csp1, n1 := get("/renderer/views/index.html")
+	csp2, n2 := get("/renderer/views/index.html")
+	if n1 == "" || n1 == n2 {
+		t.Fatalf("nonces %q %q", n1, n2)
+	}
+	if !strings.Contains(csp1, "'nonce-"+n1+"'") || !strings.Contains(csp2, "'nonce-"+n2+"'") || strings.Contains(csp2, n1) {
+		t.Errorf("header does not carry the response's own nonce:\n%s\n%s", csp1, csp2)
+	}
+	cspJS, nJS := get("/renderer/js/init.js")
+	if nJS != "" || strings.Contains(cspJS, "nonce-") {
+		t.Errorf("a script file got a nonce: %q %q", cspJS, nJS)
+	}
+}
+
+func TestAssets_BundledPageCarriesTheHeadersNonce(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "renderer", "views"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page := "<html><head></head><body>" + bundledPages["renderer/views/intro.html"].tag + "</body></html>"
+	if err := os.WriteFile(filepath.Join(root, "renderer", "views", "intro.html"), []byte(page), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := newAssetHandlerWith(root, shimFS, "pkg.Service", fstest.MapFS{"intro.js": {Data: []byte("x")}})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/renderer/views/intro.html", nil))
+	m := regexp.MustCompile(`<meta name="csp-nonce" content="([^"]+)">`).FindStringSubmatch(rec.Body.String())
+	if m == nil {
+		t.Fatalf("no nonce meta in %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "'nonce-"+m[1]+"'") {
+		t.Errorf("the page's nonce %q is not in the header %q", m[1], rec.Header().Get("Content-Security-Policy"))
+	}
+}
+
+// The policy refuses inline event handler attributes, so none may be written
+// in the renderer's pages or in the markup its code makes. Click actions are
+// data-click-* attributes (renderer/js/events/inline-actions.js).
+func TestRenderer_HasNoInlineEventHandlerAttributes(t *testing.T) {
+	re := regexp.MustCompile(`(?i)[\s"'\x60]on(click|dblclick|change|input|submit|load|error|focus|blur|mouse[a-z]+|key[a-z]+|drag[a-z]*|drop|contextmenu)\s*=`)
+	root := filepath.Join("..", "..", "..")
+	for _, dir := range []string{"renderer/views", "renderer/js", "custom_modules/renderer"} {
+		_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if d.Name() == "external" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if ext := filepath.Ext(p); ext != ".js" && ext != ".html" {
+				return nil
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return nil
+			}
+			for i, line := range strings.Split(string(b), "\n") {
+				if re.MatchString(line) {
+					t.Errorf("%s:%d: inline event handler attribute: %s", p, i+1, strings.TrimSpace(line))
+				}
+			}
+			return nil
+		})
 	}
 }

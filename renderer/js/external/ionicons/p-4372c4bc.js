@@ -18,7 +18,7 @@ const e = () => s && s.supports && s.supports("color", "var(--c)") ? a() : __sc_
   i = (s, o) => {
     const a = "__sc_import_" + n.replace(/\s|-/g, "_");
     try {
-      t[a] = Function("w", "return import(w);//" + Math.random())
+      t[a] = w => import(w)
     } catch (e) {
       const n = new Map;
       t[a] = e => {

@@ -99,14 +99,49 @@ func newAssetHandlerFrames(root string, shimSrc fs.FS, fqn string, bundles fs.FS
 	return withFrameSources(assetHandler(root, shimSrc, fqn, bundles), frames)
 }
 
+// assetSrc is where the renderer files are read from: a folder on disk in a
+// dev build (root set; links are resolved and must not lead out of the served
+// folders) or the tree embedded in the binary (root empty; an embedded tree
+// has no links).
+type assetSrc struct {
+	fsys fs.FS
+	root string
+}
+
+// dirSrc reads from a folder of the source tree.
+func dirSrc(root string) assetSrc { return assetSrc{fsys: os.DirFS(root), root: root} }
+
+// embedSrc reads from a tree embedded in the binary.
+func embedSrc(fsys fs.FS) assetSrc { return assetSrc{fsys: fsys} }
+
+func (s assetSrc) inside(rel string) bool {
+	if s.root == "" {
+		return true
+	}
+	return insideRoot(s.root, rel)
+}
+
+// newAssetHandlerSrc is newAssetHandlerFor over an assetSrc, with the bundles
+// embedded in the binary.
+func newAssetHandlerSrc(src assetSrc, shimSrc fs.FS, fqn string, frames *frameSources) http.Handler {
+	bundles, err := fs.Sub(bundlesFS, "bundles")
+	if err != nil {
+		bundles = nil
+	}
+	return withFrameSources(assetHandlerSrc(src, shimSrc, fqn, bundles), frames)
+}
+
 func assetHandler(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {
 	if root == "" {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the renderer is not embedded in this build; run a -tags dev build", http.StatusServiceUnavailable)
 		})
 	}
+	return assetHandlerSrc(dirSrc(root), shimSrc, fqn, bundles)
+}
+
+func assetHandlerSrc(src assetSrc, shimSrc fs.FS, fqn string, bundles fs.FS) http.Handler {
 	runtimeJS := application.BundledAssetFileServer(shimSrc)
-	disk := os.DirFS(root)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -117,13 +152,13 @@ func assetHandler(root string, shimSrc fs.FS, fqn string, bundles fs.FS) http.Ha
 		case strings.HasPrefix(p, "/wails/"):
 			runtimeJS.ServeHTTP(w, r)
 		case strings.HasPrefix(p, "/__ls/"):
-			serveListing(w, r, root, strings.TrimPrefix(p, "/__ls/"))
+			serveListing(w, r, src, strings.TrimPrefix(p, "/__ls/"))
 		case strings.HasPrefix(p, "/shim/"):
 			serveShim(w, r, shimSrc, strings.TrimPrefix(p, "/"), fqn)
 		case strings.HasPrefix(p, "/bundles/"):
 			serveBundle(w, r, bundles, strings.TrimPrefix(p, "/bundles/"))
 		case allowed(p):
-			serveSource(w, r, root, disk, strings.TrimPrefix(p, "/"), bundles)
+			serveSource(w, r, src, strings.TrimPrefix(p, "/"), bundles)
 		default:
 			http.NotFound(w, r)
 		}
@@ -162,16 +197,16 @@ func hasDotSegment(rel string) bool {
 
 // serveListing answers with the names of the files in one of the listable
 // folders, as a JSON array.
-func serveListing(w http.ResponseWriter, r *http.Request, root, rel string) {
+func serveListing(w http.ResponseWriter, r *http.Request, src assetSrc, rel string) {
 	ok := false
 	for _, d := range listable {
 		ok = ok || rel == d
 	}
-	if !ok || !insideRoot(root, rel) {
+	if !ok || !src.inside(rel) {
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
+	entries, err := fs.ReadDir(src.fsys, rel)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -224,13 +259,13 @@ func serveBundle(w http.ResponseWriter, r *http.Request, bundles fs.FS, name str
 	_, _ = w.Write(b)
 }
 
-func serveSource(w http.ResponseWriter, r *http.Request, root string, disk fs.FS, rel string, bundles fs.FS) {
+func serveSource(w http.ResponseWriter, r *http.Request, src assetSrc, rel string, bundles fs.FS) {
 	// A link inside the tree must not lead out of it.
-	if !insideRoot(root, rel) {
+	if !src.inside(rel) {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := fs.ReadFile(disk, rel)
+	b, err := fs.ReadFile(src.fsys, rel)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -238,7 +273,7 @@ func serveSource(w http.ResponseWriter, r *http.Request, root string, disk fs.FS
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", contentType(rel))
 	if strings.HasSuffix(rel, ".html") && strings.HasPrefix(rel, "renderer/views/") {
-		if page, ok := bundledPage(rel, b, bundles); ok {
+		if page, ok := bundledPage(rel, b, bundles, nonceFrom(r.Context())); ok {
 			b = page
 		} else {
 			b = injectHead(b)
@@ -280,7 +315,7 @@ func insideRoot(root, rel string) bool {
 // page's script tag becomes the bundle's and only the IPC shim is injected.
 // It reports false, and the page is served as before, when the build has no
 // bundle for it or the page no longer has the tag.
-func bundledPage(rel string, page []byte, bundles fs.FS) ([]byte, bool) {
+func bundledPage(rel string, page []byte, bundles fs.FS, nonce string) ([]byte, bool) {
 	bp, ok := bundledPages[rel]
 	if !ok || bundles == nil {
 		return nil, false
@@ -293,7 +328,13 @@ func bundledPage(rel string, page []byte, bundles fs.FS) ([]byte, bool) {
 		return nil, false
 	}
 	s = strings.Replace(s, bp.tag, `<script src="/bundles/`+bp.bundle+`"></script>`, 1)
-	return []byte(withHead(s, bundledHead)), true
+	head := bundledHead
+	if nonce != "" {
+		// The bundle evaluates the page's script files as inline elements that
+		// carry this nonce (renderer/bundle/runtime.js reads it from here).
+		head = `<meta name="csp-nonce" content="` + nonce + `">` + head
+	}
+	return []byte(withHead(s, head)), true
 }
 
 func injectHead(page []byte) []byte {

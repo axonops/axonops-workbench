@@ -2,7 +2,10 @@
 
 package main
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
 // assetsEnv names the folder the renderer is served from in a development
 // run. It defaults to the dev root; a test run points it at the source tree
@@ -28,3 +31,12 @@ const devBuild = true
 
 // devToolsEnabled: the web inspector is for development runs only.
 const devToolsEnabled = true
+
+// assetSource reads the renderer from the folder assetsRoot names.
+func assetSource() (assetSrc, error) {
+	root := assetsRoot()
+	if root == "" {
+		return assetSrc{}, errors.New("a -tags dev build needs " + devRootEnv + " (or " + assetsEnv + ") set to the source tree")
+	}
+	return dirSrc(root), nil
+}

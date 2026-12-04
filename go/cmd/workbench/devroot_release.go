@@ -6,8 +6,8 @@ package main
 // must not be able to move the config and log folders of a packaged app.
 func devRoot() string { return "" }
 
-// assetsRoot is empty: the renderer is not embedded in packaged builds yet
-// (see GO_MIGRATION.md, packaging), so only a -tags dev build can show it.
+// assetsRoot is empty: a packaged build reads the renderer from the tree
+// embedded in the binary (assetSource), never from a folder.
 func assetsRoot() string { return "" }
 
 // devBuild is false in a build without the dev tag.

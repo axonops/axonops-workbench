@@ -307,7 +307,7 @@
     <div class="main right hide-content-info">
       <div class="content-info">
         <div class="_left">
-          <div class="_main" onclick="$('div.body div.left div.content div.switch-workspaces div.workspace.workspace[home]').click()">
+          <div class="_main" data-click-target="div.body div.left div.content div.switch-workspaces div.workspace.workspace[home]">
             <div class="icon">
               <ion-icon name="workspaces"></ion-icon>
             </div>
@@ -335,19 +335,19 @@
           </div>
           <div class="actions-group">
             <div class="_actions _for-workspaces show">
-              <div class="action" action="add" onclick="$('button#addWorkspaceAction').click()">
+              <div class="action" action="add" data-click-target="button#addWorkspaceAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="plus"></ion-icon>
                   <span mulang="add workspace"></span>
                 </button>
               </div>
-              <div class="action" action="refresh" onclick="$('button#refreshWorkspacesAction').click()">
+              <div class="action" action="refresh" data-click-target="button#refreshWorkspacesAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="refresh"></ion-icon>
                   <span mulang="refresh workspaces"></span>
                 </button>
               </div>
-              <div class="action" action="import" onclick="$('button#importWorkspacesAction').click()">
+              <div class="action" action="import" data-click-target="button#importWorkspacesAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="import"></ion-icon>
                   <span mulang="import workspaces"></span>
@@ -356,13 +356,13 @@
             </div>
 
             <div class="_actions _for-connections">
-              <div class="action" action="add" onclick="$('button#addConnectionAction').click()">
+              <div class="action" action="add" data-click-target="button#addConnectionAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="plus"></ion-icon>
                   <span mulang="add connection"></span>
                 </button>
               </div>
-              <div class="action" action="refresh" onclick="$('button#refreshConnectionsAction').click()">
+              <div class="action" action="refresh" data-click-target="button#refreshConnectionsAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="refresh"></ion-icon>
                   <span mulang="refresh connections"></span>
@@ -387,7 +387,7 @@
           Indicates the emptiness of workspaces' container -->
           <div class="empty">
             <div class="sub-content">
-              <div class="create-item" onclick="$('#addWorkspaceProcess').click()">
+              <div class="create-item" data-click-target="#addWorkspaceProcess">
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -430,7 +430,7 @@
           <div class="section-actions" hidden>
             <!-- The main action; which shows up the two main actions -->
             <div class="main">
-              <button type="button" class="btn btn-secondary btn-lg btn-floating" onclick="$(this).parent().parent().toggleClass('show')">
+              <button type="button" class="btn btn-secondary btn-lg btn-floating" data-click-do="toggle-grandparent">
                 <ion-icon name="cogs"></ion-icon>
               </button>
             </div>
@@ -468,7 +468,7 @@
           Indicates the emptiness of connections' container -->
           <div class="empty">
             <div class="sub-content">
-              <div class="create-item" onclick="$('#addConnectionProcess').click()">
+              <div class="create-item" data-click-target="#addConnectionProcess">
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -476,7 +476,7 @@
                   <ion-icon name="plus"></ion-icon>
                 </div>
               </div>
-              <div class="create-item" onclick="$('#addSandboxProjectProcess').click()" for-sandbox>
+              <div class="create-item" data-click-target="#addSandboxProjectProcess" for-sandbox>
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -505,7 +505,7 @@
           <div class="section-actions" hidden>
             <!-- The main action's button; which shows up the two main actions -->
             <div class="main">
-              <button type="button" class="btn btn-secondary btn-lg btn-floating" onclick="$(this).parent().parent().toggleClass('show')">
+              <button type="button" class="btn btn-secondary btn-lg btn-floating" data-click-do="toggle-grandparent">
                 <ion-icon name="cogs"></ion-icon>
               </button>
             </div>
@@ -2187,7 +2187,7 @@
               <button type="button" class="btn btn-primary btn-sm" id="importWorkspacesFinish" disabled>
                 <span mulang="import"></span>
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" onclick="setTimeout(() => $('#importWorkspacesReset').click(), 1000)" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" data-click-target="#importWorkspacesReset" data-click-delay="1000" hidden>
                 <span mulang="close"></span>
               </button>
             </div>

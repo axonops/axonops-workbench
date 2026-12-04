@@ -212,7 +212,7 @@ func TestAssets_EveryResponseHasSecurityHeaders(t *testing.T) {
 			if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 				t.Errorf("X-Content-Type-Options = %q", got)
 			}
-			if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
+			if got := withoutNonce(rec.Header().Get("Content-Security-Policy")); got != contentSecurityPolicy {
 				t.Errorf("Content-Security-Policy = %q", got)
 			}
 		})

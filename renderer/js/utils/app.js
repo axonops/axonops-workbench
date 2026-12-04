@@ -1354,7 +1354,7 @@ let buildTableFieldsTreeview = (keys = [], columns = [], udts = [], keyspaceUDTs
           inputFieldUIElement = `
             <div data-is-main-input="true" class="form-check form-switch form-white ignored-applied null-related">
               <input class="form-check-input checkbox-checked" type="checkbox" role="switch" id="_${switchBtnID}" data-field-type="${nodeObject.type}" data-set-indeterminate="true">
-              <label class="form-check-label uppercase" for="_${switchBtnID}" onclick="handleLabelClickEvent(this)">not set</label>
+              <label class="form-check-label uppercase" for="_${switchBtnID}" data-click-do="label">not set</label>
               <div class="focus-area checkbox"></div>
             </div>`
         } catch (e) {}

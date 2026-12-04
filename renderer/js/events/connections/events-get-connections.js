@@ -1561,10 +1561,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                         </span>
                                         <div class="text"><pre>${statementText}</pre></div>
                                         <div class="actions for-statement" ${isOnlyInfo ? 'hidden' : ''}>
-                                          <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" action="execute-statement" data-tippy="tooltip" data-mdb-placement="bottom" data-title onclick="executeStatement(this)" data-mulang="execute the statement" capitalize-first>
+                                          <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" action="execute-statement" data-tippy="tooltip" data-mdb-placement="bottom" data-title data-click-do="execute-statement" data-mulang="execute the statement" capitalize-first>
                                             <ion-icon name="execute-solid" style="font-size: 125%;"></ion-icon>
                                           </div>
-                                          <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" action="copy-statement" data-tippy="tooltip" data-mdb-placement="bottom" onclick="copyStatement(this)" data-mulang="copy the statement" capitalize-first>
+                                          <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" action="copy-statement" data-tippy="tooltip" data-mdb-placement="bottom" data-click-do="copy-statement" data-mulang="copy the statement" capitalize-first>
                                             <ion-icon name="copy-solid"></ion-icon>
                                           </div>
                                         </div>
@@ -3406,7 +3406,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let keyspaceAndTableNames = `${data.output.data.keyspace}.${data.output.data.table}`
 
                             blockElement.find('div.statement, div.statement-content').each(function() {
-                              $(this).html($(this).html().replace(new RegExp(keyspaceAndTableNames, 'gi'), `<span class="clickable-entity" onclick="goToNodeInTree('${keyspaceAndTableNames}')">${keyspaceAndTableNames}</span>`))
+                              $(this).html($(this).html().replace(new RegExp(keyspaceAndTableNames, 'gi'), `<span class="clickable-entity" data-click-do="go-to-node" data-node-name="${keyspaceAndTableNames.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">${keyspaceAndTableNames}</span>`))
                             })
                           } catch (e) {}
 
@@ -4654,7 +4654,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                              </div>
                                              <div class="sub-output error" data-id="${fileExecutionInfoID}_error" data-count="0" hidden>
                                                <span class="arrow"><ion-icon name="arrow-down"></ion-icon></span>
-                                               <div class="sub-output-content" onclick="$(this).parent().children('div.sub-output-content.all-errors').slideToggle('fast');$(this).parent().children('span.arrow').toggleClass('show');" style="display: inline;"><span>-</span></div>
+                                               <div class="sub-output-content" data-click-do="toggle-errors" style="display: inline;"><span>-</span></div>
                                                <div class="sub-output-content all-errors" style="display: none;"></div>
                                              </div>
                                              <div class="sub-output info" data-id="${fileExecutionInfoID}_info" hidden>

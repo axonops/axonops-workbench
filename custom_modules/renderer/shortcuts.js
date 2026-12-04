@@ -939,7 +939,19 @@ let getShortcut = (id, onlyKey = false) => {
   return shortcut
 }
 
-let getShortcutForMonacoEditor = (id) => eval(Modules.Shortcuts.utils.tinyKeysToMonaco(Modules.Shortcuts.getShortcut(id, true)))
+// Turns the expression `tinyKeysToMonaco` makes (`monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK`) into the key chord's number, without evaluating text
+let getShortcutForMonacoEditor = (id) => {
+  let chord
+
+  Modules.Shortcuts.utils.tinyKeysToMonaco(Modules.Shortcuts.getShortcut(id, true)).split('|').forEach((part) => {
+    let [, group, name] = /^\s*monaco\.(KeyMod|KeyCode)\.(\w+)\s*$/.exec(part) || []
+
+    if (group != undefined)
+      chord = chord | monaco[group][name]
+  })
+
+  return chord
+}
 
 let getKbd = (shortcutTinyKeyFormat, handleUnset = false) => {
   let shortcutArray = Modules.Shortcuts.utils.tinyKeysToKeysArray(shortcutTinyKeyFormat),

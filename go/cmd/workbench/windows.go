@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -14,32 +15,58 @@ const (
 	introPage = "/renderer/views/intro.html"
 )
 
+// windowIcon is the icon the Electron build gave its windows (renderer/assets/
+// images/axonops-icon-256x256.png; a test keeps the two copies equal). Wails
+// uses it for the taskbar and window switcher on Linux; Windows and macOS take
+// theirs from the executable and the bundle.
+//
+//go:embed icon/axonops-icon-256x256.png
+var windowIcon []byte
+
+// Electron's minimum size and background colour (main/main.js).
+const (
+	minWindowWidth  = 1266
+	minWindowHeight = 768
+)
+
+// windowBackground is #17181a, painted before the first page does.
+var windowBackground = application.NewRGBA(0x17, 0x18, 0x1a, 0xff)
+
 // mainWindowOptions and introWindowOptions are the two windows the Electron
 // app showed at start-up. The web inspector follows devToolsEnabled, never
-// the Wails default.
+// the Wails default. The main window is shown maximised by the lifecycle
+// handshake (ipc.Lifecycle), as in Electron.
 func mainWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Name:            ipc.WindowMain,
-		Title:           "AxonOps Workbench",
-		Width:           1280,
-		Height:          800,
-		URL:             mainPage,
-		Hidden:          true,
-		DevToolsEnabled: devToolsEnabled,
+		Name:             ipc.WindowMain,
+		Title:            "AxonOps Workbench",
+		Width:            1280,
+		Height:           800,
+		MinWidth:         minWindowWidth,
+		MinHeight:        minWindowHeight,
+		InitialPosition:  application.WindowCentered,
+		BackgroundColour: windowBackground,
+		Linux:            application.LinuxWindow{Icon: windowIcon},
+		URL:              mainPage,
+		Hidden:           true,
+		DevToolsEnabled:  devToolsEnabled,
 	}
 }
 
 func introWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Name:            ipc.WindowIntro,
-		Title:           "AxonOps Workbench",
-		Width:           700,
-		Height:          425,
-		URL:             introPage,
-		Frameless:       true,
-		AlwaysOnTop:     true,
-		DisableResize:   true,
-		DevToolsEnabled: devToolsEnabled,
+		Name:             ipc.WindowIntro,
+		Title:            "AxonOps Workbench",
+		Width:            700,
+		Height:           425,
+		InitialPosition:  application.WindowCentered,
+		BackgroundColour: windowBackground,
+		Linux:            application.LinuxWindow{Icon: windowIcon},
+		URL:              introPage,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		DisableResize:    true,
+		DevToolsEnabled:  devToolsEnabled,
 	}
 }
 

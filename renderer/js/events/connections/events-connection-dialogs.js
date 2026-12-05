@@ -248,7 +248,7 @@
 
           setConnectionDialogCredentialsSource(isVault)
 
-          // Suggest the Vault address from the environment - same order as cqlai-node - when none has been given yet
+          // Suggest the Vault address from the environment - same order as cqlai-node - when none has been given yet (the Go build's main process puts it in `process.env`)
           try {
             let addrInput = $('div.modal#addEditConnectionDialog [info-section="none"][info-key="vault-addr"]'),
               envAddr = `${process.env.BAO_ADDR || process.env.VAULT_ADDR || ''}`.trim()
@@ -755,7 +755,13 @@
                     password: vault.enabled ? '' : `${password}`,
                     tls: `${cqlshValues.connection.ssl}`.toLowerCase() == 'true',
                     validate: `${(cqlshValues.ssl || {}).validate}`.toLowerCase() != 'false',
-                    vault: vault.enabled,
+                    // The Vault settings and the token as typed: the main process reads the credentials from Vault and keeps nothing
+                    ...(vault.enabled ? {
+                      vault: vaultOptions,
+                      credentials: vault.token.length > 0 ? {
+                        vaultToken: vault.token
+                      } : undefined
+                    } : {}),
                     ...(sshInfo != null ? {
                       ssh: sshInfo
                     } : {}),
@@ -2261,7 +2267,7 @@
 
           // The Go build keeps SSH keys and TLS files in the main process; the other files are not supported yet
           if (window.__goIPC !== undefined && (stagedFileKinds[key] == undefined || $(this).attr('id') == 'astraDBSCBPath'))
-            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, secure connection bundles, Cassandra credentials files and Vault CA files cannot be selected') + '.', 'failure')
+            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, secure connection bundles and Cassandra credentials files cannot be selected') + '.', 'failure')
 
           // Set other attributes to be used to create the dialog
           let data = {

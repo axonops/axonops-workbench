@@ -29,6 +29,9 @@ type typedCredentials struct {
 	SSHUsername   string `json:"sshUsername"`
 	SSHPassword   string `json:"sshPassword"`
 	SSHPassphrase string `json:"sshPassphrase"`
+	// VaultToken is the Vault or OpenBao token of a connection whose
+	// credentials come from there.
+	VaultToken string `json:"vaultToken"`
 }
 
 const redactedCredentials = "typedCredentials{redacted}"
@@ -44,7 +47,7 @@ func (c *typedCredentials) check() error {
 	if c == nil {
 		return nil
 	}
-	for _, v := range []string{c.Username, c.Password, c.SSHUsername, c.SSHPassword, c.SSHPassphrase} {
+	for _, v := range []string{c.Username, c.Password, c.SSHUsername, c.SSHPassword, c.SSHPassphrase, c.VaultToken} {
 		if len(v) > maxTypedSecret || !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
 			return ErrCredentialsInvalid
 		}
@@ -59,6 +62,15 @@ func (c *typedCredentials) db(user, pass string) (string, string) {
 		return user, pass
 	}
 	return orStored(c.Username, user), orStored(c.Password, pass)
+}
+
+// vaultToken returns the Vault token to use: the typed one where given, the
+// stored one otherwise.
+func (c *typedCredentials) vaultToken(stored string) string {
+	if c == nil {
+		return stored
+	}
+	return orStored(c.VaultToken, stored)
 }
 
 // ssh returns the tunnel's username, password and key passphrase to use.

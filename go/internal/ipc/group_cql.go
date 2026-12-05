@@ -15,6 +15,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/variables"
+	"github.com/axonops/axonops-workbench/go/internal/services/vault"
 )
 
 // The Electron app ran a cqlsh-like process per connection in its main
@@ -139,6 +140,9 @@ func cqlGroup(d *Deps) []Entry {
 	if d.Crypto != nil {
 		h.crypto = d.Crypto
 	}
+	if d.Vault != nil {
+		h.vault = d.Vault
+	}
 	if d.Files != nil && d.Keychain != nil && d.Crypto != nil {
 		h.store = &connectionStore{fs: d.Files, ws: newWorkspaceStore(d.Files), kc: d.Keychain, enc: d.Crypto}
 	}
@@ -163,6 +167,8 @@ type cqlSession struct {
 	tunnelID string
 	host     string
 	pageSize int
+	// lease is the Vault lease behind the session's credentials, if any.
+	lease *vault.Lease
 
 	// What the cqlsh shell commands set (see group_cql_shell.go).
 	tracing     bool
@@ -183,6 +189,7 @@ type cqlHandlers struct {
 	tunnels tunnelAPI
 	labels  TunnelLabels
 	crypto  secretOpener
+	vault   vaultAPI
 	store   connectionSource
 	stage   *fileStage
 	// vars and legacy are optional: without them a placeholder is an unknown
@@ -225,7 +232,7 @@ func (h *cqlHandlers) entries() []Entry {
 	)
 	testSpec := spec(PtyTestConnection, KindSend, cqlMaxPayload, cqlConnectTimeout,
 		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, encr, kget, kset, kdel, read, write, rmTree)
-	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no Vault; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection; ${NAME} placeholders in the host and in the saved connection are filled from the saved variables"
+	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path; the Vault settings of the dialog, with the token as typed credentials, are read for the test; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection; ${NAME} placeholders in the host and in the saved connection are filled from the saved variables"
 	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, encr, kget, kset, kdel, read, write, rmTree)
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a secure connection bundle is refused"
@@ -312,6 +319,16 @@ func failureText(err error) string {
 		{errLegacyUnusable, "a key or certificate file saved with the connection cannot be used, select it again", "file"},
 		{variables.ErrInvalid, "the saved variables could not be read", "variables"},
 		{errVariablesStore, "the saved variables are not available", "variables"},
+		{vault.ErrInvalidRequest, "the Vault settings are not valid", "vault-invalid"},
+		{vault.ErrNoToken, "no Vault token was given", "vault-token"},
+		{vault.ErrCA, "the Vault CA certificate could not be used", "vault-ca"},
+		{vault.ErrTLS, "the Vault server's certificate was not accepted", "vault-tls"},
+		{vault.ErrTimeout, "Vault did not answer in time", "vault-timeout"},
+		{vault.ErrUnreachable, "Vault could not be reached", "vault-connect"},
+		{vault.ErrDenied, "Vault refused the token for this path", "vault-denied"},
+		{vault.ErrNotFound, "Vault has no secret at this path", "vault-not-found"},
+		{vault.ErrRedirect, "Vault answered with a redirect, which is not followed", "vault-redirect"},
+		{vault.ErrResponse, "the answer from Vault is not usable, it needs a username and a password", "vault-response"},
 		{variables.ErrTooLarge, "the connection settings are too large once variables are applied", "variables"},
 	}
 	var unknown *variables.UnknownError
@@ -360,10 +377,12 @@ type testPayload struct {
 	Password  string `json:"password"`
 	// TLS asks for an encrypted connection; Validate says the certificate
 	// and host name are checked. The certificate and key files come from Files.
-	TLS      bool     `json:"tls"`
-	Validate bool     `json:"validate"`
-	Vault    bool     `json:"vault"`
-	SSH      *testSSH `json:"ssh,omitempty"`
+	TLS      bool `json:"tls"`
+	Validate bool `json:"validate"`
+	// Vault says the credentials are read from Vault or OpenBao; the token
+	// goes in Credentials.
+	Vault *vaultInfo `json:"vault,omitempty"`
+	SSH   *testSSH   `json:"ssh,omitempty"`
 	// WorkspaceID and ConnectionID name a saved connection whose stored
 	// credentials stand in for a username and password left empty.
 	WorkspaceID  string `json:"workspaceID"`
@@ -476,8 +495,8 @@ func (h *cqlHandlers) testConnection(ctx context.Context, c Call, raw json.RawMe
 }
 
 func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload, staged stagedContent) (cqlai.TestResult, error) {
-	if p.Vault {
-		return cqlai.TestResult{}, cqlai.ErrUnsupported
+	if p.Vault != nil && (!p.Vault.valid() || strings.TrimSpace(p.Vault.Path) == "") {
+		return cqlai.TestResult{}, cqlai.ErrInvalidRequest
 	}
 	if p.Host == "" && p.ConnectionID != "" {
 		return h.runStoredTest(ctx, window, p, staged)
@@ -519,6 +538,19 @@ func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload,
 	}
 	if err := h.addTLSFiles(ctx, &req.SSL, sc, staged, rcFiles(sc)); err != nil {
 		return cqlai.TestResult{}, err
+	}
+	if p.Vault != nil {
+		// What is kept with the saved connection (token, CA) goes only to the
+		// address it was saved with: the page names this one.
+		kept := sc
+		if sc != nil && (sc.Vault == nil || strings.TrimSpace(sc.Vault.Addr) != strings.TrimSpace(p.Vault.Addr)) {
+			kept = nil
+		}
+		lease, err := h.useVault(ctx, &req, kept, *p.Vault, staged, p.Credentials)
+		defer revokeLease(ctx, lease)
+		if err != nil {
+			return cqlai.TestResult{}, err
+		}
 	}
 	if p.SSH != nil {
 		if h.tunnels == nil {
@@ -578,6 +610,13 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, window string, p testPa
 	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
 	if err := h.addTLSFiles(ctx, &req.SSL, &sc, staged, target); err != nil {
 		return cqlai.TestResult{}, err
+	}
+	if sc.Vault != nil {
+		lease, err := h.useVault(ctx, &req, &sc, *sc.Vault, staged, p.Credentials)
+		defer revokeLease(ctx, lease)
+		if err != nil {
+			return cqlai.TestResult{}, err
+		}
 	}
 	if sc.SSH != nil {
 		if req.TunnelID, err = h.openStoredTunnel(ctx, tunnelLabel(window, p.ProcessID), sc, target, p.Credentials, staged); err != nil {
@@ -825,8 +864,14 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		return fail(err)
 	}
 	sess := &cqlSession{host: target.Host, pageSize: 100}
+	if sc.Vault != nil {
+		if sess.lease, err = h.useVault(cctx, &req, &sc, *sc.Vault, staged, p.Credentials); err != nil {
+			return fail(err)
+		}
+	}
 	if sc.SSH != nil {
 		if sess.tunnelID, err = h.openStoredTunnel(cctx, tunnelLabel(c.Window, p.ID), sc, target, p.Credentials, staged); err != nil {
+			revokeLease(ctx, sess.lease)
 			return fail(err)
 		}
 		req.TunnelID = sess.tunnelID
@@ -834,6 +879,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	res, err := h.cql.Connect(cctx, req)
 	if err != nil {
 		h.closeTunnel(ctx, sess.tunnelID)
+		revokeLease(ctx, sess.lease)
 		return fail(err)
 	}
 	sess.id = res.ID
@@ -932,6 +978,7 @@ func (h *cqlHandlers) release(ctx context.Context, s *cqlSession) {
 		_ = h.cql.Close(cctx, s.id)
 	}
 	h.closeTunnel(cctx, s.tunnelID)
+	revokeLease(cctx, s.lease)
 }
 
 func (h *cqlHandlers) closeSession(ctx context.Context, c Call, id string) (Result, error) {

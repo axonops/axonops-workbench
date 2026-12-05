@@ -30,7 +30,8 @@
   // Always present in the Go build; the renderer keys its IPC code paths on it.
   window.__goIPC = true
   // The build's platform, for the bundles' "os" adapter (renderer/bundle).
-  window.__goPlatform = Object.freeze({ os: '__GOOS__', arch: '__GOARCH__' })
+  // env holds the Vault address variables only, which the connection dialog suggests
+  window.__goPlatform = Object.freeze({ os: '__GOOS__', arch: '__GOARCH__', env: Object.freeze(__PAGE_ENV__) })
 
   window.addEventListener('error', function (e) {
     diag.pageErrors.push((e.message || 'error') + (e.filename ? ' @' + e.filename.split('/').slice(-2).join('/') + ':' + e.lineno : ''))

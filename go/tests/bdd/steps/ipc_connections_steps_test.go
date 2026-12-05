@@ -21,6 +21,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
+	"github.com/axonops/axonops-workbench/go/internal/services/vault"
 )
 
 const connSlotService = "AxonOpsWorkbenchClustersSecrets"
@@ -76,6 +77,11 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()
+	}
+	if w.vt.srv != nil {
+		vm := vault.NewManager(vault.WithEnv(func(string) string { return "" }))
+		w.onCleanup(vm.Shutdown)
+		deps.Vault = vm
 	}
 	reg, err := ipc.NewRegistry(deps)
 	if err != nil {

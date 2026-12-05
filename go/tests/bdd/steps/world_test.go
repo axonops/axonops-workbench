@@ -91,6 +91,9 @@ type world struct {
 	// pty channels
 	cqx cqlChannelState
 
+	// vault
+	vt vaultState
+
 	// logging
 	clock      time.Time
 	loc        *time.Location

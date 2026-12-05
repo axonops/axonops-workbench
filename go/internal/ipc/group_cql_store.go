@@ -16,6 +16,8 @@ type storedConnection struct {
 	CQLSHRC string
 	SSH     *sshFile
 	Secrets map[string]string
+	// Vault is where the username and password are read from, when they are.
+	Vault *vaultInfo
 
 	// Where the connection is kept, so a credential read from a legacy file can
 	// be put back. Empty for a connection that is not kept in a workspace.
@@ -50,7 +52,7 @@ func (s *connectionStore) stored(ctx context.Context, workspaceID, connectionID 
 			return storedConnection{}, ErrSCBUnsupported
 		}
 		if v.Info.ID == connectionID {
-			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets, WorkspaceID: workspaceID, ID: connectionID, Folder: v.Folder}, nil
+			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets, Vault: v.Info.vaultSource(), WorkspaceID: workspaceID, ID: connectionID, Folder: v.Folder}, nil
 		}
 	}
 	return storedConnection{}, ErrConnectionNotFound

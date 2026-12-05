@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/axonops/axonops-workbench/go/internal/services/vault"
 )
 
 // shimFS holds the two scripts injected into every renderer page. They are
@@ -236,6 +238,7 @@ func serveShim(w http.ResponseWriter, r *http.Request, shimSrc fs.FS, name, fqn 
 		"__GOOS__", runtime.GOOS,
 		"__GOARCH__", runtime.GOARCH,
 		"__PROBE__", strconv.FormatBool(probeBuild),
+		"__PAGE_ENV__", pageEnv(os.Getenv),
 	).Replace(string(b)))
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -359,4 +362,22 @@ func contentType(rel string) string {
 		return t
 	}
 	return "application/octet-stream"
+}
+
+// pageEnv is the part of the environment the page may read as process.env: the
+// Vault or OpenBao address that the connection dialog suggests, as a JSON
+// object. A value that is not an address the Vault client would use is left
+// out, so nothing else of the environment, and nothing odd, reaches the page.
+func pageEnv(get func(string) string) string {
+	env := map[string]string{}
+	for _, name := range []string{"BAO_ADDR", "VAULT_ADDR"} {
+		if v := strings.TrimSpace(get(name)); v != "" && vault.ValidAddr(v) {
+			env[name] = v
+		}
+	}
+	b, err := json.Marshal(env)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
 }

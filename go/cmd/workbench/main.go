@@ -27,6 +27,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 	"github.com/axonops/axonops-workbench/go/internal/services/updater"
+	"github.com/axonops/axonops-workbench/go/internal/services/vault"
 )
 
 // devRootEnv points at the source tree for development runs; it is only read
@@ -107,6 +108,12 @@ func run() error {
 		sshtunnel.WithLogger(logMgr),
 	)
 	defer sshMgr.Shutdown()
+
+	// Vault and OpenBao: the leases handed out for connections are ended when
+	// their sessions close and, for any still open, when the app exits, after
+	// the sessions are closed (deferred first, so it runs last).
+	vaultMgr := vault.NewManager()
+	defer vaultMgr.Shutdown()
 
 	// CQL sessions: cqlai is called in-process. Credentials come per call or
 	// from the keychain slot of a saved connection, a tunnel is named by ID,
@@ -194,6 +201,7 @@ func run() error {
 		// covers a quit the platform handles itself. Both are idempotent.
 		OnShutdown: func() {
 			cqlMgr.Shutdown()
+			vaultMgr.Shutdown()
 			sshMgr.Shutdown()
 			transformMgr.Shutdown()
 			if dockerMgr != nil {
@@ -249,6 +257,7 @@ func run() error {
 		})),
 		Credits:   creditsSvc,
 		CQL:       cqlSvc,
+		Vault:     vaultMgr,
 		Docker:    dockerSvc,
 		Transform: transformSvc,
 		ToolPaths: toolPathsSvc,

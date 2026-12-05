@@ -64,9 +64,14 @@
 // is refused with ErrBusy. Cancel is the exception and aborts the running one.
 //
 // Not ported, because the logic lives in cqlai-node's cgo main package or in
-// cqlai's internal packages and is not public: Vault credentials (cqlai only
-// reads them from the process environment), Astra bundles, multi-statement and
+// cqlai's internal packages and is not public: Astra bundles, multi-statement and
 // SOURCE execution, COPY, DESCRIBE and the other shell commands, per-connection
 // cqlshrc and variables files, DDL of tables and keyspaces, trace by session
 // ID and the host list.
+//
+// Vault credentials are not read here either (cqlai only reads them from the
+// process environment): the ipc layer reads the username and password from
+// Vault or OpenBao with internal/services/vault and hands them over as a plain
+// username and password, so a ConnectRequest that names a VaultPath is still
+// refused.
 package cqlai

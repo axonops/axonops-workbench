@@ -41,6 +41,8 @@ const (
 	stageCA     = "tlsCA"
 	stageCert   = "tlsCert"
 	stageKey    = "tlsKey"
+	// stageVaultCA is the CA certificate of the Vault or OpenBao server.
+	stageVaultCA = "vaultCA"
 	// stageSCB is a secure connection bundle. The CQL service cannot open
 	// one, so the grant is not redeemed.
 	stageSCB = "scb"
@@ -55,15 +57,16 @@ const (
 
 // stageMarkers are what the content of each kind must contain.
 var stageMarkers = map[string][]string{
-	stageSSHKey: {"PRIVATE KEY-----"},
-	stageKey:    {"PRIVATE KEY-----"},
-	stageCA:     {"-----BEGIN CERTIFICATE-----"},
-	stageCert:   {"-----BEGIN CERTIFICATE-----"},
+	stageSSHKey:  {"PRIVATE KEY-----"},
+	stageKey:     {"PRIVATE KEY-----"},
+	stageCA:      {"-----BEGIN CERTIFICATE-----"},
+	stageCert:    {"-----BEGIN CERTIFICATE-----"},
+	stageVaultCA: {"-----BEGIN CERTIFICATE-----"},
 }
 
 // secretOfKind is the name of the credential a kind is kept as.
 var secretOfKind = map[string]string{
-	stageSSHKey: "sshPrivatekey", stageCA: "tlsCA", stageCert: "tlsCert", stageKey: "tlsKey",
+	stageSSHKey: "sshPrivatekey", stageCA: "tlsCA", stageCert: "tlsCert", stageKey: "tlsKey", stageVaultCA: "vaultCACert",
 }
 
 type stageReader interface {
@@ -214,13 +217,14 @@ type stagedRefs struct {
 	TLSCA   string `json:"tlsCA,omitempty"`
 	TLSCert string `json:"tlsCert,omitempty"`
 	TLSKey  string `json:"tlsKey,omitempty"`
+	VaultCA string `json:"vaultCA,omitempty"`
 }
 
 func (r *stagedRefs) each(fn func(kind, ref string)) {
 	if r == nil {
 		return
 	}
-	for _, p := range [][2]string{{stageSSHKey, r.SSHKey}, {stageCA, r.TLSCA}, {stageCert, r.TLSCert}, {stageKey, r.TLSKey}} {
+	for _, p := range [][2]string{{stageSSHKey, r.SSHKey}, {stageCA, r.TLSCA}, {stageCert, r.TLSCert}, {stageKey, r.TLSKey}, {stageVaultCA, r.VaultCA}} {
 		if p[1] != "" {
 			fn(p[0], p[1])
 		}
@@ -289,7 +293,7 @@ func stageEntries(st *fileStage) []Entry {
 		Channel: FilesStage, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: stageMaxCall,
 		Timeout: grantWriteTimeout, Targets: []string{"files.Service.ReadGrantBytes"},
 		Note: "keeps a picked key or certificate file in memory under a reference; the page never gets its content or " +
-			"path. Kinds: sshKey, tlsCA, tlsCert, tlsKey. A secure connection bundle (scb) is refused",
+			"path. Kinds: sshKey, tlsCA, tlsCert, tlsKey, vaultCA. A secure connection bundle (scb) is refused",
 	}
 	unstageSpec := Spec{
 		Channel: FilesUnstage, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: stageMaxCall,

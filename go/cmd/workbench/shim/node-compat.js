@@ -28,7 +28,7 @@
   window.process = window.process || {
     platform: platform,
     arch: '__GOARCH__',
-    env: {},
+    env: (window.__goPlatform && window.__goPlatform.env) || {},
     versions: {},
     argv: [],
     cwd: function () { return '/' },

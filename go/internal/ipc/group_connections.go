@@ -80,13 +80,13 @@ var (
 var secretNames = map[string]bool{
 	"username": true, "password": true, "vaultToken": true,
 	"sshUsername": true, "sshPassword": true, "sshPassphrase": true, "sshPrivatekey": true,
-	"tlsCA": true, "tlsCert": true, "tlsKey": true,
+	"tlsCA": true, "tlsCert": true, "tlsKey": true, "vaultCACert": true,
 }
 
 // fileSecrets are kept as ciphertexts in the connection's folder, not in the
 // keychain: macOS holds at most about 4 KB in one keychain item, less than a
 // certificate chain and key once encrypted.
-var fileSecrets = map[string]bool{"tlsCA": true, "tlsCert": true, "tlsKey": true, "sshPrivatekey": true}
+var fileSecrets = map[string]bool{"tlsCA": true, "tlsCert": true, "tlsKey": true, "sshPrivatekey": true, "vaultCACert": true}
 
 // authSecrets and sshSecrets are dropped when the user chooses to be asked
 // for that credential next time.
@@ -334,6 +334,16 @@ func checkConnFolder(folder string) error {
 
 func (a *axonOpsInfo) valid() bool {
 	return plainText(a.Organization, maxFieldLen) && plainText(a.ClusterName, maxFieldLen) && plainText(a.URL, 1024)
+}
+
+// vaultSource is the connection's Vault settings when it reads its credentials
+// from there, and nil otherwise: without a secret path there is no Vault.
+func (c infoView) vaultSource() *vaultInfo {
+	if c.Vault == nil || strings.TrimSpace(c.Vault.Path) == "" {
+		return nil
+	}
+	v := *c.Vault
+	return &v
 }
 
 func (v *vaultInfo) valid() bool {
@@ -1071,6 +1081,7 @@ func dropSecrets(m map[string]string, cr *credentialsInfo, vault, tunnel bool) {
 		delete(m, "password")
 	} else {
 		delete(m, "vaultToken")
+		delete(m, "vaultCACert")
 	}
 }
 

@@ -26,7 +26,7 @@ window.global = window
 window.process = window.process || {
   platform: PLATFORMS[info.os] || info.os,
   arch: ARCHS[info.arch] || info.arch,
-  env: {},
+  env: info.env || {},
   versions: {},
   argv: [],
   cwd: () => '/',

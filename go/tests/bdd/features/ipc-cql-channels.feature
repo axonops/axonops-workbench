@@ -80,9 +80,9 @@ Feature: Testing and opening connections through the pty channels
       | null                                                                       |
       | "text"                                                                     |
 
-  Scenario: Vault credentials are refused in the answer
+  Scenario: Vault credentials are refused when this build has no Vault client
     Given the ipc layer serves the cql channels over that cluster
-    When the main window sends "pty:test-connection" with the payload {"requestID":"req1","processID":"proc1","host":"db.example.com","port":9042,"vault":true}
+    When the main window sends "pty:test-connection" with the payload {"requestID":"req1","processID":"proc1","host":"db.example.com","port":9042,"vault":{"path":"database/creds/app","addr":"https://vault.example.com:8200"},"credentials":{"vaultToken":"t"}}
     Then the reply on "pty:test-connection:req1" has "error" equal to "this option is not supported [unsupported]"
     And the cluster saw no connection attempt
 

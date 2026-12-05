@@ -18,6 +18,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 	"github.com/axonops/axonops-workbench/go/internal/services/updater"
+	"github.com/axonops/axonops-workbench/go/internal/services/vault"
 )
 
 // Window names used by the application shell.
@@ -135,8 +136,11 @@ type Deps struct {
 	LegacyFiles *legacyfile.Reader
 	Credits     *credits.Service
 	CQL         *cqlai.Service
-	Docker      *docker.Service
-	Transform   *transform.Service
+	// Vault reads the credentials of a connection that takes them from Vault
+	// or OpenBao; without it such a connection is refused.
+	Vault     *vault.Manager
+	Docker    *docker.Service
+	Transform *transform.Service
 	// ToolPaths keeps the extra folders of the containers tool; without it the
 	// settings:tool-paths channels fail.
 	ToolPaths *toolpaths.Service

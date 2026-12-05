@@ -213,8 +213,9 @@ type ConnectRequest struct {
 	Username  string `json:"username"`
 	Password  string `json:"password"`
 	SecretsID string `json:"secretsID"`
-	// VaultPath is not supported (see package documentation); a value is
-	// refused with ErrUnsupported rather than silently dropped.
+	// VaultPath is not supported by this service (see package documentation:
+	// the ipc layer resolves Vault into Username and Password first); a value
+	// is refused with ErrUnsupported rather than silently dropped.
 	VaultPath string `json:"vaultPath"`
 	Keyspace  string `json:"keyspace"`
 	// Consistency is the default level of the session; empty is LOCAL_ONE.

@@ -373,14 +373,10 @@ func TestPtyTest_OtherWindowsAreRefused(t *testing.T) {
 	}
 }
 
-func TestPtyTest_VaultAndMissingServiceAreAnswered(t *testing.T) {
+func TestPtyTest_MissingServiceIsAnswered(t *testing.T) {
 	r := newCQLRig(t, nil)
-	replies := r.send(t, PtyTestConnection, testBody(`,"vault":true`))
-	if got := asJSON(t, replies[0].Payload); !strings.Contains(got, "not supported [unsupported]") || len(r.cql.tests) != 0 {
-		t.Fatalf("vault: %s", got)
-	}
 	r.h.cql = nil
-	replies = r.send(t, PtyTestConnection, testBody(""))
+	replies := r.send(t, PtyTestConnection, testBody(""))
 	if got := asJSON(t, replies[0].Payload); !strings.Contains(got, "not supported [unsupported]") {
 		t.Fatalf("no service: %s", got)
 	}

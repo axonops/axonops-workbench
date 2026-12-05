@@ -54,6 +54,11 @@ func (w *world) expandTokens(s string, asJSON bool) string {
 func (w *world) tokenValue(tok string) string {
 	kind, name, _ := strings.Cut(tok, ":")
 	switch kind {
+	case "vault":
+		if w.vt.srv == nil {
+			return "{{error}}"
+		}
+		return w.vt.srv.URL
 	case "picked":
 		d, err := w.pickedFilesFolder()
 		if err != nil {

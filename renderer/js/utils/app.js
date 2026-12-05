@@ -392,7 +392,7 @@ let getPromptedCredentials = (connectionID) => ['username', 'password', 'sshUser
 let promptedCredentialsPayload = (connectionID) => {
   let credentials = {}
 
-  for (let field of ['username', 'password', 'sshUsername', 'sshPassword', 'sshPassphrase']) {
+  for (let field of ['username', 'password', 'vaultToken', 'sshUsername', 'sshPassword', 'sshPassphrase']) {
     let value = (promptedCredentials[connectionID] || {})[field]
 
     if (typeof value == 'string' && value.length > 0)
@@ -411,7 +411,8 @@ const stagedFileKinds = {
   'ssh-privatekey': 'sshKey',
   'certfile': 'tlsCA',
   'userkey': 'tlsKey',
-  'usercert': 'tlsCert'
+  'usercert': 'tlsCert',
+  'vault-cacert': 'vaultCA'
 }
 
 let stagedFileInput = (infoKey) => $(`div.modal#addEditConnectionDialog input[info-key="${infoKey}"]`)
@@ -1895,6 +1896,12 @@ let setConnectionDialogCredentialsSource = (vault) => {
   $(`input#${vault ? 'credentialsSourceVault' : 'credentialsSourceBasic'}`).prop('checked', true)
 
   toggleCredentialsSourceFields($('div.modal#addEditConnectionDialog div.modal-section[section="authentication"]'), vault)
+
+  // The Go build never reads a token from the environment or ~/.vault-token, so the hint under the token differs
+  let goBuild = window.__goPlatform !== undefined
+
+  $('div.modal#addEditConnectionDialog span[data-vault-hint="env"]').attr('hidden', goBuild ? '' : null)
+  $('div.modal#addEditConnectionDialog span[data-vault-hint="stored"]').attr('hidden', goBuild ? null : '')
 }
 
 /**

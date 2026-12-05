@@ -106,6 +106,14 @@
   var runtime = import('/wails/runtime.js')
   var listeners = Object.create(null)
 
+  // Start-up pushes the page must not miss. The main page registers its
+  // extra-resources-path listener in $(document).ready, which jQuery runs from
+  // a timer, and WebKit throttles timers in the hidden main window: the push
+  // that answers ipc:window-loaded can arrive first. One that finds no
+  // listener is kept and handed to the first listener of its channel.
+  var HELD = { 'extra-resources-path': true }
+  var held = Object.create(null)
+
   function note(list, value) {
     if (list.length < 200) list.push(value)
   }
@@ -153,6 +161,12 @@
     },
     on: function (channel, fn) {
       (listeners[channel] = listeners[channel] || []).push(fn)
+      if (channel in held) {
+        var payload = held[channel]
+        delete held[channel]
+        // A microtask, not a timer: timers are what the hidden window delays.
+        Promise.resolve().then(function () { dispatch(channel, payload) })
+      }
       return ipcRenderer
     },
     removeAllListeners: function (channel) {
@@ -175,6 +189,10 @@
     }
     diag.pushed++
     if (diag.pushes.length < 200) diag.pushes.push(d.channel)
+    if (HELD[d.channel] === true && !(listeners[d.channel] || []).length) {
+      held[d.channel] = d.payload
+      return
+    }
     dispatch(d.channel, d.payload)
   }
   if (PROBE) diag.onPush = onPush

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"log"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
@@ -35,7 +36,7 @@ const (
 
 type transformAPI interface {
 	DetectDifferences(ctx context.Context, oldText, newText string) ([]transform.Difference, error)
-	ReadBlobHex(ctx context.Context, grant string) (string, error)
+	ReadBlobHex(ctx context.Context, grant string, maxBytes int64) (string, error)
 }
 
 func init() { RegisterGroup("transform", transformGroup) }
@@ -63,7 +64,7 @@ type blobPayload struct {
 	RequestID string `json:"requestID"`
 	Grant     string `json:"grant"`
 	// MaxBytes is the page's size limit for an uploaded item (the config's
-	// insertBlobSize); the file is refused above it. The service's own cap
+	// insertBlobSize); a file over it is not read. The service's own cap
 	// applies whatever it says.
 	MaxBytes int64 `json:"maxBytes"`
 }
@@ -113,18 +114,18 @@ func transformEntries(svc transformAPI) []Entry {
 			if svc == nil {
 				return blobResult(ans), nil
 			}
-			hexText, err := svc.ReadBlobHex(ctx, p.Grant)
+			hexText, err := svc.ReadBlobHex(ctx, p.Grant, p.MaxBytes)
 			switch {
 			case err == nil:
-				if p.MaxBytes > 0 && int64(len(hexText)-2)/2 > p.MaxBytes {
-					ans.TooLarge = true
-				} else {
-					ans.ItemHEXString = hexText
-				}
+				ans.ItemHEXString = hexText
 			case errors.Is(err, transform.ErrTooLarge):
 				ans.TooLarge = true
 			case ctx.Err() != nil:
 				return Result{}, ctx.Err()
+			default:
+				// The page gets the empty answer Electron gave. The error is
+				// one of the service's own, with no path in it.
+				log.Printf("blob:read-convert: %v", err)
 			}
 			return blobResult(ans), nil
 		}),

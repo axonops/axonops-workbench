@@ -94,6 +94,7 @@ type gate struct {
 	release chan struct{}
 	honour  bool
 	calls   atomic.Int32
+	limit   atomic.Int64
 	data    []byte
 	err     error
 }
@@ -102,7 +103,8 @@ func newGate(honour bool) *gate {
 	return &gate{started: make(chan struct{}, 16), release: make(chan struct{}), honour: honour}
 }
 
-func (g *gate) ReadGrant(ctx context.Context, token string) ([]byte, error) {
+func (g *gate) ReadGrantLimit(ctx context.Context, token string, limit int64) ([]byte, error) {
+	g.limit.Store(limit)
 	g.calls.Add(1)
 	g.started <- struct{}{}
 	if g.honour {
@@ -114,6 +116,9 @@ func (g *gate) ReadGrant(ctx context.Context, token string) ([]byte, error) {
 	} else {
 		<-g.release
 	}
+	if int64(len(g.data)) > limit {
+		return nil, files.ErrTooLarge
+	}
 	return g.data, g.err
 }
 
@@ -123,12 +128,12 @@ func TestRun_SlotsAreBoundedAndWaitingHonoursContext(t *testing.T) {
 	t.Cleanup(m.Shutdown)
 
 	first := make(chan error, 1)
-	go func() { _, err := m.ReadBlobHex(context.Background(), "t1"); first <- err }()
+	go func() { _, err := m.ReadBlobHex(context.Background(), "t1", 0); first <- err }()
 	<-g.started
 
 	ctx, cancel := context.WithCancel(context.Background())
 	second := make(chan error, 1)
-	go func() { _, err := m.ReadBlobHex(ctx, "t2"); second <- err }()
+	go func() { _, err := m.ReadBlobHex(ctx, "t2", 0); second <- err }()
 	cancel()
 	if err := <-second; !errors.Is(err, context.Canceled) {
 		t.Fatalf("waiting call: %v", err)
@@ -148,7 +153,7 @@ func TestRun_AbandonedWorkerKeepsItsSlot(t *testing.T) {
 
 	ctx1, cancel1 := context.WithCancel(context.Background())
 	first := make(chan error, 1)
-	go func() { _, err := m.ReadBlobHex(ctx1, "t1"); first <- err }()
+	go func() { _, err := m.ReadBlobHex(ctx1, "t1", 0); first <- err }()
 	<-g.started
 	cancel1()
 	if err := <-first; !errors.Is(err, context.Canceled) {
@@ -158,7 +163,7 @@ func TestRun_AbandonedWorkerKeepsItsSlot(t *testing.T) {
 	// The worker still runs, so no slot is free: a second call cannot start.
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	second := make(chan error, 1)
-	go func() { _, err := m.ReadBlobHex(ctx2, "t2"); second <- err }()
+	go func() { _, err := m.ReadBlobHex(ctx2, "t2", 0); second <- err }()
 	cancel2()
 	if err := <-second; !errors.Is(err, context.Canceled) {
 		t.Fatalf("second call: %v", err)
@@ -169,7 +174,7 @@ func TestRun_AbandonedWorkerKeepsItsSlot(t *testing.T) {
 
 	close(g.release)
 	m.Shutdown() // waits for the abandoned worker to end
-	if _, err := m.ReadBlobHex(context.Background(), "t3"); !errors.Is(err, ErrClosed) {
+	if _, err := m.ReadBlobHex(context.Background(), "t3", 0); !errors.Is(err, ErrClosed) {
 		t.Fatalf("after shutdown: %v", err)
 	}
 }
@@ -178,7 +183,7 @@ func TestRun_TimeoutIsASentinel(t *testing.T) {
 	g := newGate(true)
 	m := NewManager(WithGrants(g), WithLimits(Limits{Timeout: time.Millisecond}))
 	t.Cleanup(m.Shutdown)
-	if _, err := m.ReadBlobHex(context.Background(), "t"); !errors.Is(err, ErrTimeout) {
+	if _, err := m.ReadBlobHex(context.Background(), "t", 0); !errors.Is(err, ErrTimeout) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -187,7 +192,7 @@ func TestRun_ShutdownCancelsRunningWork(t *testing.T) {
 	g := newGate(true)
 	m := NewManager(WithGrants(g))
 	done := make(chan error, 1)
-	go func() { _, err := m.ReadBlobHex(context.Background(), "t"); done <- err }()
+	go func() { _, err := m.ReadBlobHex(context.Background(), "t", 0); done <- err }()
 	<-g.started
 	m.Shutdown()
 	if err := <-done; !errors.Is(err, ErrClosed) {
@@ -202,7 +207,7 @@ func TestRun_CancelledContextNeverStartsWork(t *testing.T) {
 	t.Cleanup(m.Shutdown)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := m.ReadBlobHex(ctx, "t"); !errors.Is(err, context.Canceled) {
+	if _, err := m.ReadBlobHex(ctx, "t", 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
 	if g.calls.Load() != 0 {
@@ -235,21 +240,34 @@ func TestReadBlobHex(t *testing.T) {
 	t.Cleanup(m.Shutdown)
 
 	g.data = []byte{0x00, 0xAB, 0xff}
-	if got, err := m.ReadBlobHex(ctx, "t"); err != nil || got != "0x00abff" {
+	if got, err := m.ReadBlobHex(ctx, "t", 0); err != nil || got != "0x00abff" {
 		t.Fatalf("got %q, %v", got, err)
 	}
 	g.data = nil
-	if got, err := m.ReadBlobHex(ctx, "t"); err != nil || got != "0x" {
+	if got, err := m.ReadBlobHex(ctx, "t", 0); err != nil || got != "0x" {
 		t.Fatalf("empty file: %q, %v", got, err)
 	}
 	g.data = []byte{1, 2, 3, 4, 5}
-	if _, err := m.ReadBlobHex(ctx, "t"); !errors.Is(err, ErrTooLarge) {
+	if _, err := m.ReadBlobHex(ctx, "t", 0); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("over cap: %v", err)
 	}
-	if _, err := m.ReadBlobHex(ctx, ""); !errors.Is(err, ErrInvalidInput) {
+	if got := g.limit.Load(); got != 4 {
+		t.Fatalf("limit asked of the reader = %d, want the manager's 4", got)
+	}
+	g.data = []byte{1, 2, 3}
+	if _, err := m.ReadBlobHex(ctx, "t", 2); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("over the caller's limit: %v", err)
+	}
+	if got := g.limit.Load(); got != 2 {
+		t.Fatalf("limit asked of the reader = %d, want the caller's 2", got)
+	}
+	if _, err := m.ReadBlobHex(ctx, "t", 9); err != nil || g.limit.Load() != 4 {
+		t.Fatalf("a caller limit above the cap raised it: %d, %v", g.limit.Load(), err)
+	}
+	if _, err := m.ReadBlobHex(ctx, "", 0); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("empty grant: %v", err)
 	}
-	if _, err := NewManager().ReadBlobHex(ctx, "t"); !errors.Is(err, ErrUnavailable) {
+	if _, err := NewManager().ReadBlobHex(ctx, "t", 0); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("no reader: %v", err)
 	}
 }
@@ -443,16 +461,16 @@ func TestService_ErrorsAreBareSentinels(t *testing.T) {
 	close(g.release)
 	g.err = errors.New("open /home/testuser/private/key.pem: token=sekrit")
 	s := NewService(NewManager(WithGrants(g)))
-	_, err := s.ReadBlobHex(context.Background(), "t")
+	_, err := s.ReadBlobHex(context.Background(), "t", 0)
 	if err != ErrIO {
 		t.Fatalf("err = %v", err)
 	}
 	g.err = files.ErrGrant
-	if _, err := s.ReadBlobHex(context.Background(), "t"); err != ErrGrant {
+	if _, err := s.ReadBlobHex(context.Background(), "t", 0); err != ErrGrant {
 		t.Fatalf("err = %v", err)
 	}
 	g.err = files.ErrNotFound
-	if _, err := s.ReadBlobHex(context.Background(), "t"); err != ErrNotFound {
+	if _, err := s.ReadBlobHex(context.Background(), "t", 0); err != ErrNotFound {
 		t.Fatalf("err = %v", err)
 	}
 	for _, e := range sentinels {

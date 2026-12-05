@@ -16,7 +16,7 @@ import (
 
 // GrantReader redeems a single-use open-file grant. files.Manager implements it.
 type GrantReader interface {
-	ReadGrant(ctx context.Context, token string) ([]byte, error)
+	ReadGrantLimit(ctx context.Context, token string, limit int64) ([]byte, error)
 }
 
 // FileStore reads and writes files in a named root. files.Manager implements it.
@@ -241,8 +241,10 @@ func (m *Manager) settle(ctx context.Context, err error) error {
 // ReadBlobHex reads the file an open-file grant stands for and returns its
 // bytes as "0x" followed by lowercase hex. The Electron window did the same
 // from a path and returned an empty string on any error; here an error is an
-// error. An empty file is "0x". The grant is used up.
-func (m *Manager) ReadBlobHex(ctx context.Context, grant string) (string, error) {
+// error. An empty file is "0x". The grant is used up. maxBytes, when above
+// zero and below the Manager's cap, is the caller's own limit: a larger file
+// is ErrTooLarge and is not read.
+func (m *Manager) ReadBlobHex(ctx context.Context, grant string, maxBytes int64) (string, error) {
 	if m.grants == nil {
 		return "", ErrUnavailable
 	}
@@ -250,12 +252,16 @@ func (m *Manager) ReadBlobHex(ctx context.Context, grant string) (string, error)
 		return "", ErrInvalidInput
 	}
 	return run(ctx, m, func(ctx context.Context) (string, error) {
-		b, err := m.grants.ReadGrant(ctx, grant)
+		limit := int64(m.limits.MaxBlobBytes)
+		if maxBytes > 0 && maxBytes < limit {
+			limit = maxBytes
+		}
+		b, err := m.grants.ReadGrantLimit(ctx, grant, limit)
+		if errors.Is(err, files.ErrTooLarge) {
+			return "", ErrTooLarge
+		}
 		if err != nil {
 			return "", err
-		}
-		if len(b) > m.limits.MaxBlobBytes {
-			return "", ErrTooLarge
 		}
 		out := make([]byte, 2, 2+hex.EncodedLen(len(b)))
 		out[0], out[1] = '0', 'x'

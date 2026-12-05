@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -16,6 +19,7 @@ type fakeTransform struct {
 	hex     string
 	hexErr  error
 	grants  []string
+	limits  []int64
 	texts   [][2]string
 }
 
@@ -24,7 +28,8 @@ func (f *fakeTransform) DetectDifferences(_ context.Context, o, n string) ([]tra
 	return f.diffs, f.diffErr
 }
 
-func (f *fakeTransform) ReadBlobHex(_ context.Context, g string) (string, error) {
+func (f *fakeTransform) ReadBlobHex(_ context.Context, g string, max int64) (string, error) {
+	f.limits = append(f.limits, max)
 	f.grants = append(f.grants, g)
 	return f.hex, f.hexErr
 }
@@ -133,22 +138,45 @@ func TestTransform_BlobReadConvertFailuresAnswerAnEmptyText(t *testing.T) {
 }
 
 func TestTransform_BlobReadConvertSizeLimits(t *testing.T) {
-	// 4 bytes read, limit 3: refused with the flag the page shows a toast for.
-	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hex: "0xdeadbeef"}))
+	// The page's limit goes to the service, which enforces it before reading;
+	// its answer is the flag the page shows a toast for.
+	f := &fakeTransform{hexErr: transform.ErrTooLarge}
+	svc := serviceOf(t, WindowMain, transformEntries(f))
 	rep, _ := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`","maxBytes":3}`)
 	if got := asJSON(t, rep[0].Payload); got != `{"itemHEXString":"","requestID":"r","tooLarge":true}` {
 		t.Fatalf("%s", got)
 	}
-	// Exactly at the limit is fine.
+	f.hexErr, f.hex = nil, "0xdeadbeef"
 	rep, _ = sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`","maxBytes":4}`)
 	if got := asJSON(t, rep[0].Payload); got != `{"itemHEXString":"0xdeadbeef","requestID":"r"}` {
 		t.Fatalf("%s", got)
+	}
+	if !reflect.DeepEqual(f.limits, []int64{3, 4}) {
+		t.Fatalf("limits passed on: %v", f.limits)
 	}
 	// The service's own cap is reported the same way.
 	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}))
 	rep, _ = sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`)
 	if got := asJSON(t, rep[0].Payload); got != `{"itemHEXString":"","requestID":"r","tooLarge":true}` {
 		t.Fatalf("%s", got)
+	}
+}
+
+func TestTransform_BlobReadConvertLogsANonSizeFailure(t *testing.T) {
+	var buf strings.Builder
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrIO}))
+	if _, err := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.Contains(got, transform.ErrIO.Error()) || strings.Contains(got, grantTok) {
+		t.Fatalf("log %q", got)
+	}
+	buf.Reset()
+	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}))
+	if _, err := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`); err != nil || buf.Len() != 0 {
+		t.Fatalf("a size refusal was logged: %q, %v", buf.String(), err)
 	}
 }
 

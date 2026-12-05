@@ -32,7 +32,7 @@ type stuckReader struct {
 	release chan struct{}
 }
 
-func (s *stuckReader) ReadGrant(ctx context.Context, _ string) ([]byte, error) {
+func (s *stuckReader) ReadGrantLimit(ctx context.Context, _ string, _ int64) ([]byte, error) {
 	s.started <- struct{}{}
 	select {
 	case <-s.release:
@@ -228,7 +228,7 @@ func (w *world) iReadTheGrantAsHex(tok string) error {
 }
 
 func (w *world) readHex(tok string) error {
-	h, err := w.tf.svc.ReadBlobHex(w.tfCtx(), tok)
+	h, err := w.tf.svc.ReadBlobHex(w.tfCtx(), tok, 0)
 	w.tf.hex = h
 	return w.record(err)
 }
@@ -280,7 +280,7 @@ func (w *world) iStartReadingABlob() error {
 	}
 	w.tf.first = make(chan error, 1)
 	svc := w.tf.svc
-	go func() { _, err := svc.ReadBlobHex(context.Background(), "first"); w.tf.first <- err }()
+	go func() { _, err := svc.ReadBlobHex(context.Background(), "first", 0); w.tf.first <- err }()
 	return w.awaitRead()
 }
 
@@ -302,7 +302,7 @@ func (w *world) iStartAnotherReadAndCancelIt() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	res := make(chan error, 1)
 	svc := w.tf.svc
-	go func() { _, err := svc.ReadBlobHex(ctx, "second"); res <- err }()
+	go func() { _, err := svc.ReadBlobHex(ctx, "second", 0); res <- err }()
 	cancel()
 	select {
 	case err := <-res:
@@ -316,7 +316,7 @@ func (w *world) iReadABlobFromTheStuckFile() error {
 	if err := w.tfReady(); err != nil {
 		return err
 	}
-	_, err := w.tf.svc.ReadBlobHex(w.tfCtx(), "stuck")
+	_, err := w.tf.svc.ReadBlobHex(w.tfCtx(), "stuck", 0)
 	return w.record(err)
 }
 

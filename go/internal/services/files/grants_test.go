@@ -215,6 +215,34 @@ func TestGrant_ReadCap(t *testing.T) {
 	wantErr(t, err, ErrGrant) // used up even though the read failed
 }
 
+func TestGrant_ReadGrantLimitUsesTheLowerCap(t *testing.T) {
+	e := newEnv(t, Limits{MaxFileBytes: 4})
+	ctx := context.Background()
+	cases := []struct {
+		name    string
+		content string
+		limit   int64
+		want    error
+	}{
+		{"under both", "12", 3, nil},
+		{"over the caller's", "123", 2, ErrTooLarge},
+		{"over the service's", "12345", 100, ErrTooLarge},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g := e.pickOpen(e.outside(strings.ReplaceAll(c.name, " ", "_")+".txt", c.content))
+			b, err := e.m.ReadGrantLimit(ctx, g.Token, c.limit)
+			if c.want != nil {
+				wantErr(t, err, c.want)
+			} else if err != nil || string(b) != c.content {
+				t.Fatalf("got %q, %v", b, err)
+			}
+			_, err = e.m.ReadGrantLimit(ctx, g.Token, c.limit)
+			wantErr(t, err, ErrGrant)
+		})
+	}
+}
+
 func TestGrant_SaveFile(t *testing.T) {
 	e := newEnv(t, Limits{MaxFileBytes: 8})
 	ctx := context.Background()

@@ -282,6 +282,18 @@ func (m *Manager) ReadGrant(ctx context.Context, token string) ([]byte, error) {
 	return readCapped(ctx, r, g.name, m.limits.MaxFileBytes)
 }
 
+// ReadGrantLimit is ReadGrant with a cap of the caller's own, used when it is
+// lower than the service's: a file over it is ErrTooLarge and is not read.
+// The token is used up either way.
+func (m *Manager) ReadGrantLimit(ctx context.Context, token string, limit int64) ([]byte, error) {
+	g, r, err := m.redeem(ctx, token, grantOpenFile)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return readCapped(ctx, r, g.name, min(limit, m.limits.MaxFileBytes))
+}
+
 // GrantInfo is what the webview may learn about a picked file without
 // reading it.
 type GrantInfo struct {

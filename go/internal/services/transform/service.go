@@ -20,9 +20,10 @@ func (s *Service) DetectDifferences(ctx context.Context, oldText, newText string
 }
 
 // ReadBlobHex returns the file an open-file grant stands for as 0x and hex
-// digits. The grant is used up.
-func (s *Service) ReadBlobHex(ctx context.Context, grant string) (string, error) {
-	h, err := s.m.ReadBlobHex(ctx, grant)
+// digits. The grant is used up. A file over maxBytes (when above zero) is
+// ErrTooLarge.
+func (s *Service) ReadBlobHex(ctx context.Context, grant string, maxBytes int64) (string, error) {
+	h, err := s.m.ReadBlobHex(ctx, grant, maxBytes)
 	return h, public(err)
 }
 

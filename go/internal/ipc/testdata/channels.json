@@ -1142,7 +1142,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2169,
+          "line": 2179,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1731,7 +1731,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2142,
+          "line": 2152,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1740,7 +1740,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2267,
+          "line": 2277,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1749,7 +1749,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2269,
+          "line": 2279,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1758,7 +1758,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2306,
+          "line": 2316,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1785,7 +1785,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 7584,
+          "line": 7591,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1898,7 +1898,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2139,
+          "line": 2149,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1907,7 +1907,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2261,
+          "line": 2271,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1925,7 +1925,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 7582,
+          "line": 7589,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2238,7 +2238,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2277,
+          "line": 2287,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2660,7 +2660,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9591,
+          "line": 9612,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -2669,7 +2669,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9592,
+          "line": 9613,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2692,7 +2692,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1241,
+          "line": 1251,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2701,7 +2701,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8847,
+          "line": 8854,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2715,7 +2715,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1250,
+          "line": 1260,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2724,7 +2724,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8850,
+          "line": 8857,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -2733,7 +2733,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8854,
+          "line": 8861,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2825,7 +2825,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8667,
+          "line": 8674,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2875,7 +2875,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8661,
+          "line": 8668,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2898,7 +2898,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9083,
+          "line": 9090,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -2907,7 +2907,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9086,
+          "line": 9093,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2993,7 +2993,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9068,
+          "line": 9075,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3002,7 +3002,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9075,
+          "line": 9082,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3364,7 +3364,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9320,
+          "line": 9327,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3373,7 +3373,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9329,
+          "line": 9336,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3477,7 +3477,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9339,
+          "line": 9346,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3486,7 +3486,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9361,
+          "line": 9368,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -3509,7 +3509,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1219,
+          "line": 1229,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3518,7 +3518,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1245,
+          "line": 1255,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3527,7 +3527,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8789,
+          "line": 8796,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3536,7 +3536,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8825,
+          "line": 8832,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3642,7 +3642,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1993,
+          "line": 2003,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3656,7 +3656,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1987,
+          "line": 1997,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3729,7 +3729,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8700,
+          "line": 8707,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3941,7 +3941,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1230,
+          "line": 1240,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3959,7 +3959,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8671,
+          "line": 8678,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3968,7 +3968,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8836,
+          "line": 8843,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3977,7 +3977,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 9420,
+          "line": 9427,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4141,7 +4141,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1234,
+          "line": 1244,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4150,7 +4150,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 8840,
+          "line": 8847,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4191,7 +4191,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 1549,
+          "line": 1559,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4425,7 +4425,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
-          "line": 6792,
+          "line": 6799,
           "side": "renderer",
           "window": "main",
           "verb": "push",

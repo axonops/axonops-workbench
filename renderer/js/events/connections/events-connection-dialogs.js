@@ -982,7 +982,10 @@
                     } catch (e) {}
 
                     // Check if there are post-connection scripts to be executed after the connection attempt
-                    if (scripts.post.length != 0) {
+                    if (scripts.post.length != 0 && window.__goIPC !== undefined)
+                      // The Go build does not run scripts: warn and carry on
+                      Modules.Connections.warnScriptsSkipped('post')
+                    else if (scripts.post.length != 0) {
                       // Show feedback to the user about starting the execution process
                       setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), I18next.capitalizeFirstLetter(I18next.t('post-connection scripts are being executed after closing the connection, you\'ll be notified once the process is finished')) + '.'), 50)
 
@@ -1144,6 +1147,13 @@
               // If there's no pre-connection script(s) to be executed then skip this try-catch block
               if (scripts.pre.length <= 0)
                 throw 0
+
+              // The Go build does not run scripts: warn and carry on
+              if (window.__goIPC !== undefined) {
+                Modules.Connections.warnScriptsSkipped('pre')
+
+                throw 0
+              }
 
               // Show feedback to the user about starting the execution process
               setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('pre')])), I18next.capitalizeFirstLetter(I18next.t('pre-connection scripts are being executed before starting the connection, you\'ll be notified once the process is finished')) + '.'), 50)

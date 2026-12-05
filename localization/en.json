@@ -98,6 +98,7 @@
       "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]": "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]",
       "an error has occurred while executing $data-connection scripts of the connection": "an error has occurred while executing $data-connection scripts of the connection",
       "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system": "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system",
+      "$data-connection scripts are not supported in this build and have been skipped": "$data-connection scripts are not supported in this build and have been skipped",
       "an incomplete statement would have interrupted the execution flow": "an incomplete statement would have interrupted the execution flow",
       "analyzing status": "analyzing status",
       "any column omitted from the JSON map its value will be set to [code]NULL[/code]": "any column omitted from the JSON map its value will be set to [code]NULL[/code]",

@@ -6549,6 +6549,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   if (scripts.post.length <= 0)
                                     throw 0
 
+                                  // The Go build does not run scripts: warn and carry on
+                                  if (window.__goIPC !== undefined) {
+                                    Modules.Connections.warnScriptsSkipped('post')
+
+                                    throw 0
+                                  }
+
                                   // Show feedback to the user about starting the execution process
                                   setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), I18next.capitalizeFirstLetter(I18next.replaceData('post-connection scripts are being executed after closing the connection [b]$data[/b], you\'ll be notified once the process is finished', [getAttributes(connectionElement, 'data-name')])) + '.'), 50)
 
@@ -9467,6 +9474,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 if (scripts.post.length <= 0)
                   throw 0
 
+                // The Go build does not run scripts: warn and carry on
+                if (window.__goIPC !== undefined) {
+                  Modules.Connections.warnScriptsSkipped('post')
+
+                  throw 0
+                }
+
                 // Show feedback to the user about starting the execution process
                 setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), I18next.capitalizeFirstLetter(I18next.replaceData('post-connection scripts are being executed after closing the connection [b]$data[/b], you\'ll be notified once the process is finished', [getAttributes(connectionElement, 'data-name')])) + '.'), 50)
 
@@ -9583,6 +9597,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
           // If there's no pre-connection script to execute then skip this try-catch block
           if (scripts.pre.length <= 0)
             throw 0
+
+          // The Go build does not run scripts: warn and carry on
+          if (window.__goIPC !== undefined) {
+            Modules.Connections.warnScriptsSkipped('pre')
+
+            throw 0
+          }
 
           // Add the loading/processing class to the connection UI element
           connectionElement.addClass('test-connection')

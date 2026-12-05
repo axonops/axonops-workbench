@@ -93,6 +93,7 @@
       "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]": "Se ha producido un error al ejecutar scripts de conexión $data de conexión [b]$data[/b]",
       "an error has occurred while executing $data-connection scripts of the connection": "Se ha producido un error al ejecutar scripts de conexión $data de la conexión",
       "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system": "Se ha producido un error con las claves secretas, verifique los permisos de la aplicación y asegúrese de que la función de llavero esté disponible en su sistema",
+      "$data-connection scripts are not supported in this build and have been skipped": "$data-connection scripts are not supported in this build and have been skipped",
       "an incomplete statement would have interrupted the execution flow": "Una instrucción incompleta habría interrumpido el flujo de ejecución",
       "analyzing status": "Analizando el estado",
       "any column omitted from the JSON map its value will be set to [code]NULL[/code]": "cualquier columna omitida del mapa JSON tendrá como valor [code]NULL[/code]",

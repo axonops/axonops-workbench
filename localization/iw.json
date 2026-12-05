@@ -93,6 +93,7 @@
       "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]": "אירעה שגיאה בעת הפעלת קבצי script של חיבור חיבור $data [b]$data[/b]",
       "an error has occurred while executing $data-connection scripts of the connection": "אירעה שגיאה בעת הפעלת קבצי script של חיבור $data של החיבור",
       "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system": "אירעה שגיאה עם מפתחות סודיים, בדוק את הרשאות האפליקציה וודא שהתכונה צרור המפתחות זמינה במערכת שלך",
+      "$data-connection scripts are not supported in this build and have been skipped": "$data-connection scripts are not supported in this build and have been skipped",
       "an incomplete statement would have interrupted the execution flow": "הצהרה חלקית הייתה קוטעת את זרימת הביצוע",
       "analyzing status": "ניתוח מצב",
       "any column omitted from the JSON map its value will be set to [code]NULL[/code]": "כל עמודה שלא צוינה ב-JSON תקבל ערך [code]NULL[/code]",

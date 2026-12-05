@@ -93,6 +93,7 @@
       "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]": "Une erreur s’est produite lors de l’exécution des scripts de connexion $data de connexion [b]$data[/b]",
       "an error has occurred while executing $data-connection scripts of the connection": "Une erreur s’est produite lors de l’exécution des scripts de $data-connexion de la connexion",
       "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system": "Une erreur s’est produite avec les clés secrètes, veuillez vérifier les autorisations de l’application et vous assurer que la fonction de trousseau est disponible sur votre système",
+      "$data-connection scripts are not supported in this build and have been skipped": "$data-connection scripts are not supported in this build and have been skipped",
       "an incomplete statement would have interrupted the execution flow": "Une instruction incomplète aurait interrompu le flux d’exécution",
       "analyzing status": "Analyse de l’état",
       "any column omitted from the JSON map its value will be set to [code]NULL[/code]": "toute colonne omise de la carte JSON aura comme valeur [code]NULL[/code]",

@@ -1963,6 +1963,16 @@ let checkConnectivity = (connectionID, callback) => {
 }
 
 /**
+ * Tell that the scripts of a connection are skipped, as the Go build does not run them
+ *
+ * @Parameters:
+ * {string} `type` either `pre` or `post`
+ */
+let warnScriptsSkipped = (type) => {
+  setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t(type)])), I18next.capitalizeFirstLetter(I18next.replaceData('$data-connection scripts are not supported in this build and have been skipped', [I18next.t(type)])) + '.', 'warning'), 50)
+}
+
+/**
  * Execute a given array of scripts
  *
  * @Parameters:
@@ -2214,6 +2224,7 @@ module.exports = {
   removeSnapshot,
   getNewestSnapshot,
   executeScript,
+  warnScriptsSkipped,
   getPrePostScripts,
   ignoredConnections,
   watchConnectionPath

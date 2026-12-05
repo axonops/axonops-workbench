@@ -198,6 +198,23 @@ func (w *world) iSetTogetherAfterCancel(t *godog.Table) error {
 	return w.record(w.service().SetMany(ctx, settings))
 }
 
+func (w *world) theConfigFolderExists() error {
+	return os.MkdirAll(filepath.Dir(w.cfgPath), 0o700)
+}
+
+func (w *world) iSeed(doc *godog.DocString) error {
+	created, err := w.store().Seed(context.Background(), []byte(doc.Content+"\n"))
+	w.seeded = created
+	return w.record(err)
+}
+
+func (w *world) theConfigFileWasCreated(want bool) error {
+	if w.seeded != want {
+		return fmt.Errorf("the seed created the file = %v, want %v", w.seeded, want)
+	}
+	return nil
+}
+
 func (w *world) iMerge() error {
 	return w.record(w.store().Merge(context.Background(), w.newPath))
 }
@@ -496,6 +513,9 @@ func registerConfig(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the renderer is limited to reading a value, reading everything and setting one or several values$`, w.theRendererIsLimited)
 	sc.Step(`^the renderer reads the whole configuration without learning where the file is$`, w.theRendererConfigAnswerDoesNotShowThePath)
 	sc.Step(`^I set the key ("[^"]*") in section "([^"]*)" to "([^"]*)"$`, w.iSetQuotedKey)
+	sc.Step(`^the config folder exists$`, w.theConfigFolderExists)
+	sc.Step(`^the workbench seeds its configuration from these defaults:$`, w.iSeed)
+	sc.Step(`^the config file was (created|not created)$`, func(state string) error { return w.theConfigFileWasCreated(state == "created") })
 	sc.Step(`^I merge the previous config into the new release layout$`, w.iMerge)
 
 	sc.Step(`^the value of "([^"]*)" in section "([^"]*)" is "([^"]*)"$`, w.theValueIs)

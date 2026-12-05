@@ -22,6 +22,10 @@ func TestCreditsPath(t *testing.T) {
 	if got, want := creditsPath(true, "", "exe"), filepath.Join("exe", "data", "credits.db"); got != want {
 		t.Fatalf("packaged: got %s, want %s", got, want)
 	}
+	bundle := filepath.Join("A.app", "Contents")
+	if got, want := creditsPath(true, "", filepath.Join(bundle, "MacOS")), filepath.Join(bundle, "Resources", "data", "credits.db"); got != want {
+		t.Fatalf("app bundle: got %s, want %s", got, want)
+	}
 }
 
 func TestDataBase_IsWhatTheDefaultWorkspacesFolderHangsFrom(t *testing.T) {

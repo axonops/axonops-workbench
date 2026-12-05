@@ -15,11 +15,15 @@ func knownHostsPath(cfgPath string) string {
 // creditsPath locates the credits database shipped with the app. A
 // development run reads the source tree's data/credits.db; a packaged build
 // expects data/credits.db next to the executable (Electron shipped it as an
-// extra resource). Where the Wails packaging puts it is still to be decided;
-// a missing file only makes the About credits report ErrNotFound.
+// extra resource). Inside a macOS bundle the file is in Contents/Resources,
+// because a data file in Contents/MacOS would have to be signed as code.
+// A missing file only makes the About credits report ErrNotFound.
 func creditsPath(packaged bool, appRoot, exeDir string) string {
 	if !packaged {
 		return filepath.Join(appRoot, "data", "credits.db")
+	}
+	if filepath.Base(exeDir) == "MacOS" && filepath.Base(filepath.Dir(exeDir)) == "Contents" {
+		return filepath.Join(filepath.Dir(exeDir), "Resources", "data", "credits.db")
 	}
 	return filepath.Join(exeDir, "data", "credits.db")
 }

@@ -1,0 +1,197 @@
+# Release packages for the Go + Wails build (go/). Manual only until the
+# Electron release.yml is retired: that workflow runs on v* tags and would
+# publish to the same release. Builds linux (deb, rpm, tar.gz), macOS (zip,
+# dmg, pkg) and Windows (NSIS), signs and notarises when the secrets are set,
+# then (publish: true) uploads to the existing release with SHA256SUMS.
+# Secret names are the ones release.yml uses. See docs/go-packaging.md.
+name: Go release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build, e.g. v2.0.0 (the release must exist for publish)'
+        required: true
+        type: string
+      publish:
+        description: 'Upload the packages to the release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+defaults:
+  run:
+    shell: bash
+    working-directory: go
+
+jobs:
+  build:
+    name: package (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
+          - { name: macos-arm64, os: macos-15, kind: macos }
+          - { name: macos-amd64, os: macos-15-intel, kind: macos }
+          - { name: windows-amd64, os: windows-latest, kind: windows }
+    env:
+      TAG: ${{ inputs.tag }}
+      HAVE_APPLE: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+      HAVE_AZURE: ${{ secrets.AZURE_CREDENTIALS != '' && secrets.AZURE_KEY_VAULT_URI != '' && secrets.AZURE_KEYVAULT_CERT_NAME != '' && secrets.AZURE_TENANT_ID != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: Version from the tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "tag $TAG is not vX.Y.Z[-suffix]" >&2; exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install GTK and WebKitGTK headers
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install make and NSIS
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y --no-progress }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      # The packaged binary needs the real CQL driver. The SQLite driver is not
+      # in go.mod yet, so REQUIRE_SQLITE is left off (docs/go-packaging.md).
+      - name: make release
+        run: make release REQUIRE_CQLAI=1
+
+      - name: Install AzureSignTool
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        run: dotnet tool install --no-cache --global AzureSignTool --version 6.0.1
+      - name: Azure login
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Sign workbench.exe
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
+          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
+        run: |
+          $token = az account get-access-token --scope https://vault.azure.net/.default --query accessToken --output tsv
+          Write-Output "::add-mask::$token"
+          azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $token -fd sha256 -tr http://timestamp.digicert.com -v dist/workbench-windows-amd64/workbench.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "AZ_TOKEN=$token" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Package (linux)
+        if: matrix.kind == 'linux'
+        run: make package-linux
+      - name: Package (windows)
+        if: matrix.kind == 'windows'
+        run: make package-windows
+      - name: Sign the installer
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
+          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
+        run: |
+          azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $env:AZ_TOKEN -fd sha256 -tr http://timestamp.digicert.com -v "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Checksum (windows)
+        if: matrix.kind == 'windows'
+        run: |
+          cd dist/packages
+          for f in *.exe; do sha256sum "$f" > "$f.sha256sum"; done
+
+      - name: Import the signing certificates (macOS)
+        if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.CSC_INSTALLER_LINK }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.CSC_INSTALLER_KEY_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          export KEYCHAIN_PATH KEYCHAIN_PASSWORD
+          bash scripts/macos-keychain.sh create
+          echo "APPLE_SIGNING_IDENTITY=Developer ID Application: AXONOPS Limited (UJ776LUP23)" >> "$GITHUB_ENV"
+          if [ -n "$CSC_INSTALLER_LINK" ]; then
+            echo "APPLE_INSTALLER_IDENTITY=Developer ID Installer: AXONOPS Limited (UJ776LUP23)" >> "$GITHUB_ENV"
+          fi
+      - name: Package (macOS)
+        if: matrix.kind == 'macos'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: make package-macos
+      - name: Remove the signing keychain
+        if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        run: bash scripts/macos-keychain.sh delete
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.name }}
+          path: go/dist/packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: upload to the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [build]
+    if: inputs.publish
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: SHA256SUMS
+        run: |
+          cd packages
+          shopt -s nullglob
+          files=(*.deb *.rpm *.tar.gz *.zip *.dmg *.pkg *.exe)
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload
+        run: gh release upload "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --clobber

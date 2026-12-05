@@ -27,8 +27,8 @@ import (
 // derived here from its name. A workspace in a folder of the user's choosing
 // is created from a folder grant: the folder becomes a root of the files
 // service under a name derived from the workspace ID, the folder's path is
-// kept in the manifest (never handed to the page) and the root is registered
-// again at the next start.
+// kept in the manifest (never handed to the page, which gets a masked display
+// text in the list) and the root is registered again at the next start.
 const (
 	WorkspacesList       = "workspaces:list"
 	WorkspacesCreate     = "workspaces:create"
@@ -102,6 +102,13 @@ type RootRegistry interface {
 	RemoveRoot(name string) error
 }
 
+// rootDisplayer is the part of the files manager that words where a root's
+// folder is without giving the path (files.DisplayPath). A registry without
+// it lists no display text.
+type rootDisplayer interface {
+	DisplayDir(name string) (string, bool)
+}
+
 // workspaceFiles is the part of files.Service the channels use.
 type workspaceFiles interface {
 	ReadText(ctx context.Context, root, rel string) (string, error)
@@ -144,6 +151,9 @@ type workspaceView struct {
 	Color       string `json:"color"`
 	Folder      string `json:"folder"`
 	DefaultPath bool   `json:"defaultPath"`
+	// Display is where a workspace in a folder of the user's choosing is, as
+	// text to show (never the path); absent for the default location.
+	Display string `json:"display,omitempty"`
 	// Connections is a JSON array, "[]" when there are none; nil (and so
 	// absent) means the folder cannot be read. A slice would lose its
 	// emptiness to omitempty.
@@ -474,6 +484,9 @@ func (s *workspaceStore) list(ctx context.Context) ([]workspaceView, error) {
 		}
 		if checkFolder(v.Folder) != nil {
 			v.Folder = ""
+		}
+		if rd, ok := s.roots.(rootDisplayer); ok && !v.DefaultPath && workspaceIDRe.MatchString(v.ID) {
+			v.Display, _ = rd.DisplayDir(rootNameFor(v.ID))
 		}
 		if c, ok := s.connections(ctx, e); ok {
 			v.Connections, _ = json.Marshal(c)

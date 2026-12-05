@@ -356,6 +356,16 @@ func (w *world) theGrantRevealsOnlyItsName() error {
 	return nil
 }
 
+func (w *world) theGrantDisplayIs(want string) error {
+	if len(w.fl.grants) != 1 {
+		return fmt.Errorf("%d grants were received", len(w.fl.grants))
+	}
+	if got := w.fl.grants[0].Display; got != want {
+		return fmt.Errorf("display text is %q, want %q", got, want)
+	}
+	return nil
+}
+
 func (w *world) theGrantsHaveDifferentTokens() error {
 	seen := map[string]bool{}
 	for _, g := range w.fl.grants {
@@ -636,6 +646,7 @@ func registerFilesGrants(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^I receive no grants$`, w.iReceiveNoGrants)
 	sc.Step(`^the grant is an? (openFile|saveFile|folder) grant named "([^"]*)"$`, w.theGrantIsNamed)
 	sc.Step(`^the grants reveal only a base name and an opaque token$`, w.theGrantRevealsOnlyItsName)
+	sc.Step(`^the grant shows the display text "([^"]*)"$`, w.theGrantDisplayIs)
 	sc.Step(`^the grants have different tokens$`, w.theGrantsHaveDifferentTokens)
 	sc.Step(`^no dialog was shown$`, w.noDialogWasShown)
 	sc.Step(`^the dialog shown was an? (open|save|folder) dialog titled "([^"]*)" with the filter "([^"]*)"$`, w.theDialogShownWas)

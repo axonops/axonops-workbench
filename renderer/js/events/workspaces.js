@@ -120,7 +120,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
         // Workspace UI element structure
         let element = `
             <div class="workspace ${inAccessible ? 'inaccessible' : ''} ${isSandbox ? 'sandbox' : ''}" data-id="${workspaceID}" data-name="${workspace.name}" data-folder="${workspace.folder}" data-color="${workspace.color}"
-              data-folder-path="${workspace.defaultPath ? 'default' : (workspace.path || workspace.folder)}" style="box-shadow: inset 0px 0px 0 3px #161719, inset 0px 0px 0 4px rgb(${color} / 50%);">
+              data-folder-path="${workspace.defaultPath ? 'default' : (workspace.path || workspace.display || workspace.folder)}" style="box-shadow: inset 0px 0px 0 3px #161719, inset 0px 0px 0 4px rgb(${color} / 50%);">
               <ion-icon name="sandbox" ${!isSandbox ? 'hidden' : '' }></ion-icon>
               <div class="header">
                 <div class="title workspace-name">${isSandbox ? '<span mulang="local clusters" capitalize></span>' : workspace.name}</div>

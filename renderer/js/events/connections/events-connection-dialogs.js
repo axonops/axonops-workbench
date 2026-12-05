@@ -2164,7 +2164,7 @@
               let input = $(this).parent().children('input')
 
               input.data('grant', grant.token)
-              input.val(`${grant.name}`)
+              input.val(`${grant.display || grant.name}`)
 
               try {
                 input.trigger('inputChanged')
@@ -2299,7 +2299,7 @@
                   tooltipObject.setContent(`${grant.name}`)
                 } catch (e) {}
 
-                input.val(`${grant.name}`).trigger('input')
+                input.val(`${grant.display || grant.name}`).trigger('input')
                 input.parent().attr('file-name', `${grant.name}`)
               }, () => {
                 releaseStagedFile(input)

@@ -111,6 +111,9 @@ func TestCustomWorkspace_CreatedInTheChosenFolderAndNeverShowsItsPath(t *testing
 	if strings.Contains(string(b), r.picked) {
 		t.Fatalf("path leaked: %s", b)
 	}
+	if want := "…" + string(filepath.Separator) + "elsewhere"; l[0].Display != want {
+		t.Fatalf("display = %q, want %q", l[0].Display, want)
+	}
 	if ok := mustInvoke(t, r.svc, WorkspacesAccessible, `{"id":"`+customID+`"}`); ok != true {
 		t.Fatalf("accessible = %v", ok)
 	}

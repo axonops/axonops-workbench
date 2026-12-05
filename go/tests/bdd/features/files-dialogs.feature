@@ -47,6 +47,18 @@ Feature: Native dialogs and grants
     And the grant is a folder grant named "WorkspaceToImport"
     And the grants reveal only a base name and an opaque token
 
+  Scenario: A folder grant shows a masked place, never the path
+    Given the outside folder holds a folder "WorkspaceToImport"
+    And the user will pick the outside folder "WorkspaceToImport"
+    When I choose a folder
+    Then the grant shows the display text "…/WorkspaceToImport"
+    And the grants reveal only a base name and an opaque token
+
+  Scenario: A file grant has no display text
+    Given the user will pick the outside file "key.pem"
+    When I choose to open a file
+    Then the grant shows the display text ""
+
   Scenario: Cancelling the dialog gives no grants and no error
     Given the user will cancel the dialog
     When I choose to open a file

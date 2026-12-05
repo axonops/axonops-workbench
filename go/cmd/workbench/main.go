@@ -88,7 +88,7 @@ func run() error {
 	roots := files.DefaultRoots(runtime.GOOS, packaged, root, home, logDir, tempDir)
 	// A workspace folder the user picks must not reach the configuration
 	// (settings, host keys) that the built-in roots leave out.
-	fileMgr, err := files.NewManager(roots, files.WithProtected(filepath.Dir(cfgPath)))
+	fileMgr, err := files.NewManager(roots, files.WithProtected(filepath.Dir(cfgPath)), files.WithDisplayHome(home))
 	if err != nil {
 		return err
 	}

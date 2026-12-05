@@ -23,12 +23,12 @@ Feature: Workspaces in a chosen folder and workspace import
     And the chosen folder "elsewhere" holds the file "Team/connections.json"
     And the workspace folder "Team" does not exist
 
-  Scenario: The listing never shows where the workspace is
+  Scenario: The listing masks where the workspace is
     Given the folder dialog will pick the folder "elsewhere"
     And the main window picks a folder
     And the main window creates the workspace "Team" in the picked folder
     When the main window invokes "workspaces:list"
-    Then the returned value is [{"id":"workspace-abc1234567","name":"Team","color":"#0e8cc4","folder":"Team","defaultPath":false,"connections":[]}]
+    Then the returned value is [{"id":"workspace-abc1234567","name":"Team","color":"#0e8cc4","folder":"Team","defaultPath":false,"display":"…/elsewhere","connections":[]}]
     And the returned value does not contain the chosen folder's path
 
   Scenario: A workspace in a chosen folder is found again after a restart
@@ -37,7 +37,7 @@ Feature: Workspaces in a chosen folder and workspace import
     And the main window creates the workspace "Team" in the picked folder
     When the app is restarted
     And the main window invokes "workspaces:list"
-    Then the returned value is [{"id":"workspace-abc1234567","name":"Team","color":"#0e8cc4","folder":"Team","defaultPath":false,"connections":[]}]
+    Then the returned value is [{"id":"workspace-abc1234567","name":"Team","color":"#0e8cc4","folder":"Team","defaultPath":false,"display":"…/elsewhere","connections":[]}]
 
   Scenario: A folder grant can only be used once
     Given the folder dialog will pick the folder "elsewhere"

@@ -17,7 +17,9 @@ import (
 // dialog:<id> with the absolute paths the user picked. A page must not be
 // handed a path, so the answer is a list of grants instead (one for a save
 // dialog or a folder, several for a multiple open dialog, none when the user
-// cancels): each is the single-use token and base name of files.Grant. What a
+// cancels): each is the single-use token and base name of files.Grant, and a
+// folder's grant adds a display text (home-relative or masked) for the page to
+// show in place of the path. What a
 // grant stands for is used by Go: GrantWrite writes the content of a save
 // grant, and GrantStat tells the size of an open-file grant without using it
 // up. The start folder cannot be chosen by the page; a save dialog only
@@ -103,7 +105,7 @@ func dialogEntries(svc dialogFiles) []Entry {
 		Channel: DialogCreate, Kind: KindSend, Windows: []string{WindowMain}, MaxPayload: dialogMaxPayload,
 		Timeout: dialogTimeout, Replies: []string{"dialog:*"},
 		Targets: []string{"files.Service.ChooseOpenFile", "files.Service.ChooseSaveFile", "files.Service.ChooseFolder"},
-		Note: "answers with grants ({token, name, kind}), not paths; none when cancelled. The start folder is not " +
+		Note: "answers with grants ({token, name, kind}, and for a folder a display text such as ~/Documents), not paths; none when cancelled. The start folder is not " +
 			"settable, and a folder dialog is for one folder even with multiSelections",
 	}
 	writeSpec := Spec{

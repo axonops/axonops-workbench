@@ -239,6 +239,8 @@ func run() error {
 		Updater:         updater.NewService(updater.New()),
 		Webviews:        &wailsWebviews{app: app},
 	}
+	// Only for the page to show the default workspaces folder.
+	deps.ExtraResourcesPath = dataBase(roots)
 	frames.set(deps.WebviewFrameSources)
 	reg, err := ipc.NewRegistry(deps)
 	if err != nil {

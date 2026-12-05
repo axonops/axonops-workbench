@@ -168,8 +168,8 @@ $(document).on('pre-initialize', async () => {
     newConfigFilePath = Path.join(appPath, 'config', 'app-config.cfg')
 
   try {
-    // If the old and new config files' paths' are not the same then skip this try-catch block
-    if (oldConfigFilePath != newConfigFilePath)
+    // If the old and new config files' paths' are not the same then skip this try-catch block; the Go build owns the config file, so there is no old file to merge
+    if (window.__goIPC === undefined && oldConfigFilePath != newConfigFilePath)
       throw 0
 
     /**

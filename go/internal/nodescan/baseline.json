@@ -80,7 +80,7 @@
   },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 10,
+    "go_ipc": 11,
     "require": 11
   },
   "renderer/js/intro.js": {

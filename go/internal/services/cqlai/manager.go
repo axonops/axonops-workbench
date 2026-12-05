@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"strings"
 	"sync"
@@ -466,7 +467,32 @@ func (m *Manager) resolveSSL(ctx context.Context, r SSLRequest) (SSLParams, erro
 	if (out.ClientCert == nil) != (out.ClientKey == nil) {
 		return SSLParams{}, ErrInvalidRequest
 	}
+	m.logf(ctx, "cqlai: TLS with CA "+pemSummary(out.CACert)+", client certificate "+pemSummary(out.ClientCert)+", client key "+pemSummary(out.ClientKey))
 	return out, nil
+}
+
+// pemSummary says what a PEM input holds by its block types only, so a TLS
+// failure can be told from missing or mislabelled material in the log.
+func pemSummary(b []byte) string {
+	if len(b) == 0 {
+		return "none"
+	}
+	var types []string
+	for rest := b; ; {
+		var blk *pem.Block
+		if blk, rest = pem.Decode(rest); blk == nil {
+			break
+		}
+		if len(types) == 8 {
+			types = append(types, "...")
+			break
+		}
+		types = append(types, blk.Type)
+	}
+	if len(types) == 0 {
+		return "not PEM"
+	}
+	return "[" + strings.Join(types, ", ") + "]"
 }
 
 // connectState is shared by Connect and the goroutine that opens the session,

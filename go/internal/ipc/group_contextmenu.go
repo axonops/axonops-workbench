@@ -85,6 +85,12 @@ var menuEvents = map[string][]string{
 	"workarea:close":              {"btnID"},
 }
 
+// menuRoles are the editing items a page may ask for, as electron-context-menu
+// offered in a text field. A role carries no event: the shell runs the
+// webview's own editing command, so the page learns nothing it could not read
+// itself and the clipboard never passes through it.
+var menuRoles = []string{"cut", "copy", "paste", "selectAll"}
+
 // menuBoolKeys are the payload keys that take true or false instead of text,
 // and menuCountKeys the ones that take a whole number.
 var (
@@ -113,6 +119,7 @@ type menuItemPayload struct {
 	Visible *bool             `json:"visible"`
 	Event   string            `json:"event"`
 	Payload map[string]any    `json:"payload"`
+	Role    string            `json:"role"`
 	Submenu []menuItemPayload `json:"submenu"`
 }
 
@@ -226,6 +233,12 @@ func buildItem(p menuItemPayload, depth int, total *int) (MenuItem, error) {
 	}
 	if !validLabel(p.Label) {
 		return MenuItem{}, ErrMenuInvalid
+	}
+	if p.Role != "" {
+		if !contains(menuRoles, p.Role) || p.Event != "" || p.Payload != nil || len(p.Submenu) > 0 {
+			return MenuItem{}, ErrMenuInvalid
+		}
+		return MenuItem{Label: p.Label, Role: p.Role, Disabled: p.Enabled != nil && !*p.Enabled}, nil
 	}
 	it := MenuItem{Label: p.Label, Disabled: p.Enabled != nil && !*p.Enabled}
 	switch {

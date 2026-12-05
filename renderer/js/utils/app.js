@@ -358,6 +358,95 @@ let showContextMenu = (items) => {
 }
 
 /**
+ * The reduced right-click menu of a text field: Cut, Copy, Paste and Select All, as the Electron build's context menu offered
+ * The Go build pops a native menu up whose items run the webview's own editing commands, so the clipboard never passes through the page
+ * Only fields the page does not give a menu of its own are handled (the code editor has one), and the password fields offer neither Cut nor Copy
+ * Anything else keeps the behavior it had
+ *
+ * @Parameters:
+ * {object} `target` the element the menu was asked on
+ *
+ * @Return: {array} the items, or `null` when the target is not a text field this applies to
+ */
+let editContextMenuItems = (target) => {
+  let field = target != null && typeof target.closest == 'function' ? target.closest('input, textarea, [contenteditable=""], [contenteditable="true"]') : null
+
+  if (field == null || field.closest('.monaco-editor') != null)
+    return null
+
+  let isInput = field.tagName == 'INPUT'
+
+  if (isInput && !['text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes((field.type || 'text').toLowerCase()))
+    return null
+
+  let isSecret = isInput && field.type == 'password',
+    editable = !field.readOnly && !field.disabled,
+    hasSelection = false
+
+  try {
+    hasSelection = isInput || field.tagName == 'TEXTAREA' ? field.selectionStart !== field.selectionEnd : `${window.getSelection()}`.length > 0
+  } catch (e) {
+    // Input types without a selection (number, email in some engines)
+    hasSelection = `${window.getSelection()}`.length > 0
+  }
+
+  let items = []
+
+  if (editable && hasSelection && !isSecret)
+    items.push({
+      label: 'Cut',
+      role: 'cut'
+    })
+
+  if (hasSelection && !isSecret)
+    items.push({
+      label: 'Copy',
+      role: 'copy'
+    })
+
+  if (editable)
+    items.push({
+      label: 'Paste',
+      role: 'paste'
+    })
+
+  items.push({
+    label: 'Select All',
+    role: 'selectAll'
+  })
+
+  return items
+}
+
+try {
+  document.addEventListener('contextmenu', (event) => {
+    // In Electron the main process shows the menu
+    if (window.__goIPC === undefined)
+      return
+
+    let items = editContextMenuItems(event.target)
+
+    if (items == null)
+      return
+
+    // The engine's own menu (and the framework's) is replaced by this one
+    event.preventDefault()
+    event.stopImmediatePropagation()
+
+    lastPointer = {
+      x: Math.max(0, Math.round(event.clientX)),
+      y: Math.max(0, Math.round(event.clientY))
+    }
+
+    IPCRenderer.send('show-context-menu', {
+      items,
+      x: lastPointer.x,
+      y: lastPointer.y
+    })
+  }, true)
+} catch (e) {}
+
+/**
  * The Go build keeps the credentials typed in the connect prompt here, in memory, keyed by the connection's ID
  * They are never put in the page's attributes, never logged and never saved unless the user confirms saving them
  * They go to the main process in the payload of the test or connect request, which uses them once

@@ -269,6 +269,38 @@
     await sleep(1500)
   }
 
+  // The reduced right-click menu of a text field. The call to show the menu is
+  // taken here and not forwarded, so no native menu is left open.
+  async function editMenuProbe() {
+    var sent = []
+    var realSend = window.IPCRenderer.send
+    window.IPCRenderer.send = function (channel, payload) {
+      if (channel === 'show-context-menu') { sent.push(payload); return }
+      return realSend.apply(this, arguments)
+    }
+    var host = document.createElement('div')
+    host.innerHTML = '<input id="pe-text" value="hello"><input id="pe-pass" type="password" value="secret"><textarea id="pe-ro" readonly>ro</textarea><div id="pe-plain">plain</div>'
+    document.body.appendChild(host)
+    function ask(id, select) {
+      var el = document.getElementById(id)
+      if (select && el.select) el.select()
+      var ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 31, clientY: 42 })
+      el.dispatchEvent(ev)
+      return { prevented: ev.defaultPrevented, last: sent[sent.length - 1] }
+    }
+    function roles(r) { return r.last ? r.last.items.map(function (i) { return i.role }).join(',') : '' }
+    var a = ask('pe-text', false), b = ask('pe-text', true), c = ask('pe-pass', true), d = ask('pe-ro', true)
+    var n = sent.length
+    var e = ask('pe-plain', false)
+    add('edit-menu.text-field', a.prevented && roles(a) === 'paste,selectAll' && a.last.x === 31 && a.last.y === 42, roles(a))
+    add('edit-menu.selection-adds-cut-copy', b.prevented && roles(b) === 'cut,copy,paste,selectAll', roles(b))
+    add('edit-menu.password-has-no-cut-copy', c.prevented && roles(c) === 'paste,selectAll', roles(c))
+    add('edit-menu.read-only-has-no-cut-paste', d.prevented && roles(d) === 'copy,selectAll', roles(d))
+    add('edit-menu.other-elements-untouched', !e.prevented && sent.length === n, 'prevented=' + e.prevented)
+    window.IPCRenderer.send = realSend
+    host.remove()
+  }
+
   // ---- main window ----
   async function mainProbe() {
     var diag = window.__ipcDiag
@@ -345,6 +377,7 @@
     ipc.send('cassandra-copyright-acknowledged')
     var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
     add('intro-only-channel-refused', refusedIntroOnly, '')
+    await editMenuProbe()
     await securityProbe()
     if (scenario === 'webview') await webviewProbe()
     await report()

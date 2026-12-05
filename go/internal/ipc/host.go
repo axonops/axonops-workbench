@@ -93,6 +93,9 @@ type MenuItem struct {
 	// separator, a submenu and a label that does nothing.
 	Event   string
 	Payload map[string]any
+	// Role is one of cut, copy, paste and selectAll: the shell runs the
+	// webview's editing command on a click and pushes nothing.
+	Role    string
 	Submenu []MenuItem
 }
 

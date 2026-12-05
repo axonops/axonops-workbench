@@ -65,6 +65,25 @@ Feature: Context menus built from data
       | {"items":[{"label":"x","submenu":[{"label":"y","submenu":[{"label":"z","submenu":[{"label":"u","submenu":[{"label":"v","submenu":[{"label":"w"}]}]}]}]}]}],"x":1,"y":2} |
       | {"items":[{"label":"x"}],"x":-1,"y":2}                                                      |
 
+  Scenario: A text field gets the reduced editing menu, run by the shell
+    When the main window sends "show-context-menu" with the payload {"items":[{"label":"Cut","role":"cut"},{"label":"Copy","role":"copy"},{"label":"Paste","role":"paste"},{"label":"Select All","role":"selectAll"}],"x":10,"y":20}
+    Then the host shows a menu in the "main" window at 10,20 with 4 items
+    And the menu has the editing items "cut,copy,paste,selectAll"
+    When the person picks the menu item "Paste"
+    Then nothing is pushed to the window
+
+  Scenario Outline: An editing item that is not on the short list, or that carries more, is refused
+    When the main window sends "show-context-menu" with the payload {"items":[{"label":"Edit",<item>}],"x":1,"y":2}
+    Then the call is refused as an invalid payload
+    And the host shows no menu
+
+    Examples:
+      | item                                                          |
+      | "role":"quit"                                                 |
+      | "role":"delete"                                               |
+      | "role":"copy","event":"workarea:close","payload":{"btnID":"b"} |
+      | "role":"copy","submenu":[{"label":"x"}]                       |
+
   Scenario: Only the main window may ask for a menu
     When the intro window sends "show-context-menu" with the payload {"items":[{"label":"x"}],"x":1,"y":2}
     Then the call is refused for this window

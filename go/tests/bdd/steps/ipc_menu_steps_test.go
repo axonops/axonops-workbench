@@ -119,6 +119,23 @@ func findItem(items []ipc.MenuItem, label string) (ipc.MenuItem, bool) {
 	return ipc.MenuItem{}, false
 }
 
+func (w *world) theMenuHasEditingItems(roles string) error {
+	h := w.ip.menuHost
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.menus) == 0 {
+		return errors.New("no menu is shown")
+	}
+	var got []string
+	for _, it := range h.menus[len(h.menus)-1].items {
+		got = append(got, it.Role)
+	}
+	if strings.Join(got, ",") != roles {
+		return fmt.Errorf("editing items %v, want %s", got, roles)
+	}
+	return nil
+}
+
 func (w *world) thePersonPicks(label string) error {
 	h := w.ip.menuHost
 	h.mu.Lock()
@@ -206,6 +223,7 @@ func registerIPCMenu(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the ipc layer with a context menu host$`, w.theIPCLayerWithAContextMenuHost)
 	sc.Step(`^the host shows a menu in the "([^"]*)" window at (\d+),(\d+) with (\d+) items?$`, w.theHostShowsAMenu)
 	sc.Step(`^the host shows no menu$`, w.theHostShowsNoMenu)
+	sc.Step(`^the menu has the editing items "([^"]*)"$`, w.theMenuHasEditingItems)
 	sc.Step(`^nothing is pushed to the window$`, w.nothingIsPushed)
 	sc.Step(`^the person picks the menu item "([^"]*)"$`, w.thePersonPicks)
 	sc.Step(`^the "([^"]*)" window is pushed "([^"]*)" with "([^"]*)" equal to (.+)$`, w.theWindowIsPushed)

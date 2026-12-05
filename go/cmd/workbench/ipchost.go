@@ -202,6 +202,16 @@ func (h *wailsHost) ShowContextMenu(window string, items []ipc.MenuItem, x, y in
 	return nil
 }
 
+// editRoles are the menu roles whose items run the webview's own editing
+// command (Wails 3.1: webview_window_linux_editing.go; the native responder
+// chain on macOS).
+var editRoles = map[string]application.Role{
+	"cut":       application.Cut,
+	"copy":      application.Copy,
+	"paste":     application.Paste,
+	"selectAll": application.SelectAll,
+}
+
 func fillMenu(m *application.Menu, items []ipc.MenuItem, onSelect func(ipc.MenuItem)) {
 	for _, it := range items {
 		switch {
@@ -210,6 +220,12 @@ func fillMenu(m *application.Menu, items []ipc.MenuItem, onSelect func(ipc.MenuI
 		case len(it.Submenu) > 0:
 			sub := m.AddSubmenu(it.Label)
 			fillMenu(sub, it.Submenu, onSelect)
+		case it.Role != "":
+			if r, ok := editRoles[it.Role]; ok {
+				items := application.NewMenu()
+				items.AddRole(r)
+				m.Append(items)
+			}
 		default:
 			it := it
 			mi := m.Add(it.Label)

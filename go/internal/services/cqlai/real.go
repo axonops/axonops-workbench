@@ -365,6 +365,153 @@ func (r *realSession) schemaOf(ctx context.Context, schema string) ([]SchemaColu
 	return out, nil
 }
 
+var _ ObjectReader = (*realSession)(nil)
+
+// rowsOf runs one fixed statement and calls each after every row scanned
+// into dest, stopping after max rows. A failure other than the end of ctx is
+// the caller's to ignore: the part of the tree it fills stays empty.
+func (r *realSession) rowsOf(ctx context.Context, stmt string, max int, dest []any, each func()) error {
+	iter := r.s.Query(stmt).PageSize(500).IterContext(ctx)
+	for n := 0; n < max && iter.Scan(dest...); n++ {
+		each()
+	}
+	if err := iter.Close(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return execError(err)
+	}
+	return nil
+}
+
+// SchemaObjects implements ObjectReader with one query per kind over
+// system_schema, each at most maxMetaObjects rows. A kind the server does not
+// have, or refuses, is left empty; only the end of ctx fails the read.
+func (r *realSession) SchemaObjects(ctx context.Context) (SchemaObjects, error) {
+	var out SchemaObjects
+	var ks, name string
+	var kind, base string
+
+	var views []ViewMeta
+	if err := r.rowsOf(ctx, "SELECT keyspace_name, view_name, base_table_name FROM system_schema.views", maxMetaObjects, []any{&ks, &name, &base}, func() {
+		views = append(views, ViewMeta{Keyspace: ks, Name: name, BaseTable: base})
+	}); err == nil {
+		out.Views = views
+	} else if ctx.Err() != nil {
+		return SchemaObjects{}, err
+	}
+
+	var indexes []IndexMeta
+	if err := r.rowsOf(ctx, "SELECT keyspace_name, table_name, index_name, kind FROM system_schema.indexes", maxMetaObjects, []any{&ks, &base, &name, &kind}, func() {
+		indexes = append(indexes, IndexMeta{Keyspace: ks, Table: base, Name: name, Kind: kind})
+	}); err == nil {
+		out.Indexes = indexes
+	} else if ctx.Err() != nil {
+		return SchemaObjects{}, err
+	}
+
+	var fieldNames, fieldTypes []string
+	var types []TypeMeta
+	if err := r.rowsOf(ctx, "SELECT keyspace_name, type_name, field_names, field_types FROM system_schema.types", maxMetaObjects, []any{&ks, &name, &fieldNames, &fieldTypes}, func() {
+		types = append(types, TypeMeta{Keyspace: ks, Name: name, FieldNames: fieldNames, FieldTypes: fieldTypes})
+		fieldNames, fieldTypes = nil, nil
+	}); err == nil {
+		out.Types = types
+	} else if ctx.Err() != nil {
+		return SchemaObjects{}, err
+	}
+
+	var argNames, argTypes []string
+	var ret, lang string
+	var onNull, det, mono bool
+	var funcs []FunctionMeta
+	each := func() {
+		funcs = append(funcs, FunctionMeta{
+			Keyspace: ks, Name: name, ArgumentNames: argNames, ArgumentTypes: argTypes,
+			ReturnType: ret, Language: lang, CalledOnNullInput: onNull, Deterministic: det, Monotonic: mono,
+		})
+		argNames, argTypes, det, mono = nil, nil, false, false
+	}
+	// deterministic and monotonic exist on newer servers only.
+	err := r.rowsOf(ctx, "SELECT keyspace_name, function_name, argument_names, argument_types, return_type, language, called_on_null_input, deterministic, monotonic FROM system_schema.functions",
+		maxMetaObjects, []any{&ks, &name, &argNames, &argTypes, &ret, &lang, &onNull, &det, &mono}, each)
+	if err != nil && ctx.Err() == nil {
+		funcs = nil
+		err = r.rowsOf(ctx, "SELECT keyspace_name, function_name, argument_names, argument_types, return_type, language, called_on_null_input FROM system_schema.functions",
+			maxMetaObjects, []any{&ks, &name, &argNames, &argTypes, &ret, &lang, &onNull}, each)
+	}
+	if err == nil {
+		out.Functions = funcs
+	} else if ctx.Err() != nil {
+		return SchemaObjects{}, err
+	}
+
+	var final, initc, state, stateType string
+	var aggs []AggregateMeta
+	eachAgg := func() {
+		aggs = append(aggs, AggregateMeta{
+			Keyspace: ks, Name: name, ArgumentTypes: argTypes, ReturnType: ret,
+			StateFunc: state, StateType: stateType, FinalFunc: final, InitialCond: initc, Deterministic: det,
+		})
+		argTypes, det = nil, false
+	}
+	err = r.rowsOf(ctx, "SELECT keyspace_name, aggregate_name, argument_types, return_type, state_func, state_type, final_func, initcond, deterministic FROM system_schema.aggregates",
+		maxMetaObjects, []any{&ks, &name, &argTypes, &ret, &state, &stateType, &final, &initc, &det}, eachAgg)
+	if err != nil && ctx.Err() == nil {
+		aggs = nil
+		err = r.rowsOf(ctx, "SELECT keyspace_name, aggregate_name, argument_types, return_type, state_func, state_type, final_func, initcond FROM system_schema.aggregates",
+			maxMetaObjects, []any{&ks, &name, &argTypes, &ret, &state, &stateType, &final, &initc}, eachAgg)
+	}
+	if err == nil {
+		out.Aggregates = aggs
+	} else if ctx.Err() != nil {
+		return SchemaObjects{}, err
+	}
+	return out, nil
+}
+
+// Roles implements ObjectReader. The password hashes in the same table are
+// not selected. A user who may not read system_auth, or a server with no such
+// table, has no roles to show.
+func (r *realSession) Roles(ctx context.Context) ([]RoleMeta, error) {
+	var role string
+	var super bool
+	var out []RoleMeta
+	err := r.rowsOf(ctx, "SELECT role, is_superuser FROM system_auth.roles", maxMetaRoles+1, []any{&role, &super}, func() {
+		out = append(out, RoleMeta{Name: role, Superuser: super})
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	return out, nil
+}
+
+// Topology implements ObjectReader: the data center and rack of this node and
+// of its peers, nothing that locates them. Cassandra 4.0 and later answer
+// from system.peers_v2, the earlier ones from system.peers.
+func (r *realSession) Topology(ctx context.Context) ([]NodeMeta, error) {
+	var dc, rack string
+	var out []NodeMeta
+	each := func() { out = append(out, NodeMeta{Datacenter: dc, Rack: rack}) }
+	if err := r.rowsOf(ctx, "SELECT data_center, rack FROM system.local", 1, []any{&dc, &rack}, each); err != nil {
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	err := r.rowsOf(ctx, "SELECT data_center, rack FROM system.peers_v2", maxMetaNodes, []any{&dc, &rack}, each)
+	if err != nil && ctx.Err() == nil {
+		err = r.rowsOf(ctx, "SELECT data_center, rack FROM system.peers", maxMetaNodes, []any{&dc, &rack}, each)
+	}
+	if err != nil && ctx.Err() != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (r *realSession) Objects(_ context.Context, keyspace string) (map[string][]string, error) {
 	return r.s.KeyspaceObjects(keyspace), nil
 }

@@ -43,6 +43,15 @@ type cqlCluster struct {
 	partitioner string
 	metaErr     error
 
+	// What the object reads answer: the views, indexes, types, functions and
+	// aggregates, the roles and the placement of the nodes; objectsErr and
+	// rolesErr fail the reads of the first and the second.
+	objs       cqlai.SchemaObjects
+	roles      []cqlai.RoleMeta
+	nodes      []cqlai.NodeMeta
+	objectsErr error
+	rolesErr   error
+
 	// ambient mimics cqlai reading credentials from the user's environment:
 	// the driver then refuses a connection without complete explicit ones.
 	ambient bool

@@ -319,3 +319,160 @@ func TestPtyCQLDesc_BadPayloads(t *testing.T) {
 		t.Fatal("a bad payload reached the service")
 	}
 }
+
+func objectsMetadata() cqlai.ClusterMetadata {
+	md := shopMetadata()
+	md.Nodes = []cqlai.NodeMeta{
+		{Datacenter: "dc2", Rack: "r1"}, {Datacenter: "dc1", Rack: "r2"}, {Datacenter: "dc1", Rack: "r1"}, {Datacenter: "dc1", Rack: "r1"},
+	}
+	md.Roles = []cqlai.RoleMeta{{Name: "cassandra", Superuser: true}, {Name: "reader"}}
+	ks := &md.Keyspaces[0]
+	ks.Tables = append(ks.Tables, cqlai.TableDetail{Keyspace: "shop", Name: "items"})
+	ks.Views = []cqlai.ViewMeta{{
+		Keyspace: "shop", Name: "orders_by_note", BaseTable: "orders",
+		Columns: []cqlai.ColumnInfo{
+			{Name: "note", Type: "text", Kind: "partition_key"},
+			{Name: "id", Type: "uuid", Kind: "clustering", ClusteringOrder: "desc"},
+			{Name: "tag", Type: "text", Kind: "regular"},
+		},
+		PartitionKeys: []string{"note"}, ClusteringKeys: []string{"id"},
+	}}
+	ks.Indexes = []cqlai.IndexMeta{
+		{Keyspace: "shop", Table: "orders", Name: "orders_note_idx", Kind: "COMPOSITES"},
+		{Keyspace: "shop", Table: "ghost", Name: "ghost_idx", Kind: "CUSTOM"},
+	}
+	ks.Types = []cqlai.TypeMeta{{Keyspace: "shop", Name: "address", FieldNames: []string{"street", "zip"}, FieldTypes: []string{"text", "int"}}}
+	ks.Functions = []cqlai.FunctionMeta{{
+		Keyspace: "shop", Name: "plus", ArgumentNames: []string{"a"}, ArgumentTypes: []string{"int"},
+		ReturnType: "int", Language: "java", CalledOnNullInput: true,
+	}}
+	ks.Aggregates = []cqlai.AggregateMeta{{
+		Keyspace: "shop", Name: "total", ArgumentTypes: []string{"int"}, ReturnType: "int",
+		StateFunc: "plus", StateType: "int", InitialCond: "0",
+	}}
+	return md
+}
+
+func TestPtyMetadata_ObjectsAreAnsweredInTheShapeTheTreeReads(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openMetaSession(t, r)
+	r.cql.meta = objectsMetadata()
+
+	replies := r.send(t, PtyMetadata, `{"id":"conn1","metadataSendID":"abc12"}`)
+	data := decodeMeta(t, replies[0])["result"].(map[string]any)["data"].(map[string]any)
+	ks := data["keyspaces"].([]any)[0].(map[string]any)
+	get := func(v any, path ...string) any {
+		for _, p := range path {
+			v = v.(map[string]any)[p]
+		}
+		return v
+	}
+
+	view := ks["views"].([]any)[0].(map[string]any)
+	if view["name"] != "orders_by_note" || view["base_table_name"] != "orders" {
+		t.Fatalf("view = %v", view)
+	}
+	for _, k := range []string{"partition_key", "clustering_key", "columns"} {
+		if _, ok := view[k].([]any); !ok {
+			t.Fatalf("view %s = %v", k, view[k])
+		}
+	}
+	if get(view["clustering_key"].([]any)[0], "is_reversed") != true || len(view["columns"].([]any)) != 1 {
+		t.Fatalf("view = %v", view)
+	}
+
+	orders := ks["tables"].([]any)[0].(map[string]any)
+	if n := len(orders["views"].([]any)); n != 1 {
+		t.Errorf("the base table lists %d views", n)
+	}
+	idx := orders["indexes"].([]any)
+	if len(idx) != 1 || get(idx[0], "name") != "orders_note_idx" || get(idx[0], "kind") != "COMPOSITES" {
+		t.Errorf("table indexes = %v", idx)
+	}
+	items := ks["tables"].([]any)[1].(map[string]any)
+	if len(items["views"].([]any))+len(items["indexes"].([]any)) != 0 {
+		t.Errorf("a table with none lists some: %v", items)
+	}
+	// The tree places a keyspace's index under its table; one whose table is
+	// not in the answer would stop the tree's loop, so it is left out.
+	kidx := ks["indexes"].([]any)
+	if len(kidx) != 1 || get(kidx[0], "name") != "orders_note_idx" {
+		t.Errorf("keyspace indexes = %v", kidx)
+	}
+
+	ut := ks["user_types"].([]any)[0].(map[string]any)
+	if ut["name"] != "address" || len(ut["field_names"].([]any)) != 2 || ut["field_types"].([]any)[1] != "int" {
+		t.Errorf("user type = %v", ut)
+	}
+	fn := ks["functions"].([]any)[0].(map[string]any)
+	if fn["language"] != "java" || fn["return_type"] != "int" || fn["called_on_null_input"] != true || len(fn["argument_names"].([]any)) != 1 {
+		t.Errorf("function = %v", fn)
+	}
+	for _, k := range []string{"deterministic", "monotonic"} {
+		if _, ok := fn[k].(bool); !ok {
+			t.Errorf("function %s = %v", k, fn[k])
+		}
+	}
+	ag := ks["aggregates"].([]any)[0].(map[string]any)
+	if ag["state_func"] != "plus" || ag["initial_condition"] != "0" || ag["state_type"] != "int" || ag["final_func"] != "" {
+		t.Errorf("aggregate = %v", ag)
+	}
+
+	roles := data["roles"].([]any)
+	if len(roles) != 2 || get(roles[0], "role") != "cassandra" || get(roles[0], "is_superuser") != true || get(roles[1], "is_superuser") != false {
+		t.Errorf("roles = %v", roles)
+	}
+}
+
+func TestPtyMetadata_NodesAreAnsweredWithLabelsAndNoAddress(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openMetaSession(t, r)
+	r.cql.meta = objectsMetadata()
+	replies := r.send(t, PtyMetadata, `{"id":"conn1","metadataSendID":"abc12"}`)
+	data := decodeMeta(t, replies[0])["result"].(map[string]any)["data"].(map[string]any)
+	hosts := data["hosts_info"].([]any)
+	if len(hosts) != 4 {
+		t.Fatalf("hosts = %v", hosts)
+	}
+	var got []string
+	for _, h := range hosts {
+		m := h.(map[string]any)
+		got = append(got, m["datacenter"].(string)+"/"+m["rack"].(string)+"/"+m["address"].(string))
+		if m["is_up"] != nil {
+			t.Errorf("is_up = %v, the status is not known", m["is_up"])
+		}
+		if m["broadcast_rpc_address"] != m["address"] {
+			t.Errorf("the page would add a line for %v", m)
+		}
+	}
+	want := "dc1/r1/Node 1,dc1/r1/Node 2,dc1/r2/Node 1,dc2/r1/Node 1"
+	if strings.Join(got, ",") != want {
+		t.Errorf("hosts = %v, want %s", got, want)
+	}
+}
+
+func TestPtyMetadata_ObjectsOfAClusterWithNoneAreEmptyLists(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openMetaSession(t, r)
+	r.cql.meta = shopMetadata()
+	replies := r.send(t, PtyMetadata, `{"id":"conn1","metadataSendID":"abc12"}`)
+	got := asJSON(t, replies[0].Payload)
+	for _, want := range []string{`"hosts_info":[]`, `"roles":[]`, `"views":[]`, `"indexes":[]`, `"user_types":[]`, `"functions":[]`, `"aggregates":[]`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("answer lacks %s: %s", want, got)
+		}
+	}
+}
+
+func TestPtyMetadata_NoCredentialOrAddressInTheAnswer(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openMetaSession(t, r)
+	r.cql.meta = objectsMetadata()
+	replies := r.send(t, PtyMetadata, `{"id":"conn1","metadataSendID":"abc12"}`)
+	got := asJSON(t, replies[0].Payload)
+	for _, leak := range []string{cqlHost, cqlPass} {
+		if strings.Contains(got, leak) {
+			t.Errorf("the answer holds %q", leak)
+		}
+	}
+}

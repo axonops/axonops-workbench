@@ -3,6 +3,8 @@ package cqlai
 import (
 	"context"
 	"sort"
+	"strings"
+	"unicode"
 )
 
 // Caps on one schema read. A cluster with more than this is cut off and the
@@ -12,6 +14,14 @@ const (
 	maxMetaKeyspaces = 500
 	maxMetaTables    = 5000
 	maxMetaColumns   = 100000
+	// Views, indexes, types, functions and aggregates over all keyspaces.
+	maxMetaObjects = 20000
+	maxMetaRoles   = 1000
+	maxMetaNodes   = 2000
+	// Parts of one object: the fields of a type, the arguments of a function.
+	maxMetaParts = 256
+	// A CQL type, an initial condition or a role name as the tree shows it.
+	maxMetaText = 1024
 )
 
 // KeyspaceMeta is a keyspace with its tables described.
@@ -20,17 +30,116 @@ type KeyspaceMeta struct {
 	Virtual     bool              `json:"virtual"`
 	Replication map[string]string `json:"replication,omitempty"`
 	Tables      []TableDetail     `json:"tables"`
+	Views       []ViewMeta        `json:"views"`
+	Indexes     []IndexMeta       `json:"indexes"`
+	Types       []TypeMeta        `json:"types"`
+	Functions   []FunctionMeta    `json:"functions"`
+	Aggregates  []AggregateMeta   `json:"aggregates"`
+}
+
+// ViewMeta is a materialized view with its columns and keys. Its columns come
+// from the same read as the tables'.
+type ViewMeta struct {
+	Keyspace       string       `json:"keyspace"`
+	Name           string       `json:"name"`
+	BaseTable      string       `json:"baseTable"`
+	Columns        []ColumnInfo `json:"columns"`
+	PartitionKeys  []string     `json:"partitionKeys"`
+	ClusteringKeys []string     `json:"clusteringKeys"`
+}
+
+// IndexMeta is a secondary index; Kind is the server's (COMPOSITES, CUSTOM,
+// KEYS).
+type IndexMeta struct {
+	Keyspace string `json:"keyspace"`
+	Table    string `json:"table"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+}
+
+// TypeMeta is a user defined type; FieldNames and FieldTypes have the same
+// length.
+type TypeMeta struct {
+	Keyspace   string   `json:"keyspace"`
+	Name       string   `json:"name"`
+	FieldNames []string `json:"fieldNames"`
+	FieldTypes []string `json:"fieldTypes"`
+}
+
+// FunctionMeta is a user defined function. Deterministic and Monotonic are
+// false on servers that do not report them.
+type FunctionMeta struct {
+	Keyspace          string   `json:"keyspace"`
+	Name              string   `json:"name"`
+	ArgumentNames     []string `json:"argumentNames"`
+	ArgumentTypes     []string `json:"argumentTypes"`
+	ReturnType        string   `json:"returnType"`
+	Language          string   `json:"language"`
+	CalledOnNullInput bool     `json:"calledOnNullInput"`
+	Deterministic     bool     `json:"deterministic"`
+	Monotonic         bool     `json:"monotonic"`
+}
+
+// AggregateMeta is a user defined aggregate.
+type AggregateMeta struct {
+	Keyspace      string   `json:"keyspace"`
+	Name          string   `json:"name"`
+	ArgumentTypes []string `json:"argumentTypes"`
+	ReturnType    string   `json:"returnType"`
+	StateFunc     string   `json:"stateFunc"`
+	StateType     string   `json:"stateType"`
+	FinalFunc     string   `json:"finalFunc"`
+	InitialCond   string   `json:"initialCondition"`
+	Deterministic bool     `json:"deterministic"`
+}
+
+// NodeMeta places one node of the cluster. It carries no address: the schema
+// tree shows how many nodes each rack holds, not where they are.
+type NodeMeta struct {
+	Datacenter string `json:"datacenter"`
+	Rack       string `json:"rack"`
+}
+
+// RoleMeta is a role of system_auth.roles. The password hash is never read.
+type RoleMeta struct {
+	Name      string `json:"name"`
+	Superuser bool   `json:"superuser"`
+}
+
+// SchemaObjects is what a ObjectReader read from the regular keyspaces. Each
+// element names its keyspace; views have no columns yet.
+type SchemaObjects struct {
+	Views      []ViewMeta
+	Indexes    []IndexMeta
+	Types      []TypeMeta
+	Functions  []FunctionMeta
+	Aggregates []AggregateMeta
+}
+
+// ObjectReader is a Session that can read what the schema tree shows beyond
+// tables: the views, indexes, types, functions and aggregates of the regular
+// keyspaces, the roles and the placement of the nodes. The statements are
+// fixed. A failed read (a server without the table, a user who may not read
+// system_auth) is not an error of the tree: that part is left empty, and only
+// the end of ctx is returned as an error.
+type ObjectReader interface {
+	SchemaObjects(ctx context.Context) (SchemaObjects, error)
+	Roles(ctx context.Context) ([]RoleMeta, error)
+	Topology(ctx context.Context) ([]NodeMeta, error)
 }
 
 // ClusterMetadata is what the work area's schema tree shows: the cluster's
-// name and partitioner and every keyspace with its tables, their columns and
-// keys. It names no node and carries no credential. Tables whose columns
+// name and partitioner, the placement of its nodes, its roles and every
+// keyspace with its tables, views, indexes, types, functions and aggregates.
+// It names no node address and carries no credential. Tables whose columns
 // could not be read are listed by name only. Truncated is set when a cap cut
 // the schema off.
 type ClusterMetadata struct {
 	ClusterName string         `json:"clusterName"`
 	Partitioner string         `json:"partitioner"`
 	Keyspaces   []KeyspaceMeta `json:"keyspaces"`
+	Nodes       []NodeMeta     `json:"nodes"`
+	Roles       []RoleMeta     `json:"roles"`
 	Truncated   bool           `json:"truncated"`
 }
 
@@ -64,6 +173,10 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 	if err := ctx.Err(); err != nil {
 		return ClusterMetadata{}, err
 	}
+	objs, err := m.readObjects(ctx, s, &out)
+	if err != nil {
+		return ClusterMetadata{}, err
+	}
 	tables, columns := 0, 0
 	for _, ks := range kss {
 		if !identifier(ks.Name) {
@@ -73,8 +186,16 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 			out.Truncated = true
 			break
 		}
-		km := KeyspaceMeta{Name: ks.Name, Virtual: ks.Virtual, Replication: ks.Replication, Tables: []TableDetail{}}
+		km := KeyspaceMeta{
+			Name: ks.Name, Virtual: ks.Virtual, Replication: ks.Replication, Tables: []TableDetail{},
+			Views: []ViewMeta{}, Indexes: []IndexMeta{}, Types: []TypeMeta{}, Functions: []FunctionMeta{}, Aggregates: []AggregateMeta{},
+		}
 		known, fromBulk := bulk.of(ks)
+		own := objs[ks.Name]
+		isView := map[string]bool{}
+		for _, v := range own.Views {
+			isView[v.Name] = true
+		}
 		var names []TableSummary
 		if fromBulk {
 			for _, t := range known {
@@ -89,7 +210,9 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 		}
 		names = capList(names, m.limits.MaxListItems)
 		for _, t := range names {
-			if !identifier(t.Name) {
+			// system_schema.columns holds the columns of views too, so a
+			// view that the bulk read found is not a table.
+			if !identifier(t.Name) || isView[t.Name] {
 				continue
 			}
 			if tables >= maxMetaTables {
@@ -118,9 +241,192 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 			columns += len(td.Columns)
 			km.Tables = append(km.Tables, td)
 		}
+		for _, v := range own.Views {
+			var td TableDetail
+			if fromBulk {
+				td = known[v.Name]
+			} else if d, derr := s.Table(ctx, ks.Name, v.Name); derr == nil {
+				td = d
+			} else if cerr := ctx.Err(); cerr != nil {
+				return ClusterMetadata{}, cerr
+			}
+			if columns+len(td.Columns) > maxMetaColumns {
+				out.Truncated = true
+				td = TableDetail{}
+			}
+			v.Columns = capList(nonNil(td.Columns), m.limits.MaxListItems)
+			v.PartitionKeys, v.ClusteringKeys = nonNil(td.PartitionKeys), nonNil(td.ClusteringKeys)
+			columns += len(v.Columns)
+			km.Views = append(km.Views, v)
+		}
+		km.Indexes, km.Types = nonNil(own.Indexes), nonNil(own.Types)
+		km.Functions, km.Aggregates = nonNil(own.Functions), nonNil(own.Aggregates)
 		out.Keyspaces = append(out.Keyspaces, km)
 	}
 	return out, nil
+}
+
+// keyspaceObjects is SchemaObjects of one keyspace.
+type keyspaceObjects = SchemaObjects
+
+// readObjects reads the nodes, the roles and the schema objects of a session
+// that can (see ObjectReader), checks and caps what came back, and fills in
+// the cluster's Nodes and Roles. A session that cannot, or a read that fails,
+// leaves them empty; only the end of ctx is an error.
+func (m *Manager) readObjects(ctx context.Context, s Session, out *ClusterMetadata) (map[string]keyspaceObjects, error) {
+	out.Nodes, out.Roles = []NodeMeta{}, []RoleMeta{}
+	r, ok := s.(ObjectReader)
+	if !ok {
+		return nil, nil
+	}
+	if nodes, err := r.Topology(ctx); err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+	} else {
+		for _, n := range nodes {
+			if len(out.Nodes) >= maxMetaNodes {
+				out.Truncated = true
+				break
+			}
+			out.Nodes = append(out.Nodes, NodeMeta{Datacenter: label(n.Datacenter), Rack: label(n.Rack)})
+		}
+	}
+	if roles, err := r.Roles(ctx); err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+	} else {
+		seen := map[string]bool{}
+		for _, ro := range roles {
+			name := label(ro.Name)
+			if name == "" || seen[name] {
+				continue
+			}
+			if len(out.Roles) >= maxMetaRoles {
+				out.Truncated = true
+				break
+			}
+			seen[name] = true
+			out.Roles = append(out.Roles, RoleMeta{Name: name, Superuser: ro.Superuser})
+		}
+		sort.Slice(out.Roles, func(i, j int) bool { return out.Roles[i].Name < out.Roles[j].Name })
+	}
+	raw, err := r.SchemaObjects(ctx)
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		return nil, nil
+	}
+	return m.groupObjects(raw, out), nil
+}
+
+// label cleans a name that came from the cluster for display: control and
+// format characters are dropped and the length is capped.
+func label(s string) string {
+	s = strings.Map(func(r rune) rune {
+		// Control and format characters (a bidi override reorders the text).
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
+	return truncate(strings.TrimSpace(s), maxMetaText)
+}
+
+// groupObjects keeps the objects with plain identifier names, in name order,
+// at most maxMetaObjects of them and MaxListItems of each kind in a keyspace.
+func (m *Manager) groupObjects(raw SchemaObjects, out *ClusterMetadata) map[string]keyspaceObjects {
+	by := map[string]keyspaceObjects{}
+	total := 0
+	room := func(n int) bool {
+		if n >= m.limits.MaxListItems || total >= maxMetaObjects {
+			out.Truncated = true
+			return false
+		}
+		total++
+		return true
+	}
+	parts := func(l []string) []string {
+		if len(l) > maxMetaParts {
+			out.Truncated = true
+			l = l[:maxMetaParts]
+		}
+		c := make([]string, len(l))
+		for i, v := range l {
+			c[i] = label(v)
+		}
+		return c
+	}
+	sort.SliceStable(raw.Views, func(i, j int) bool { return raw.Views[i].Name < raw.Views[j].Name })
+	sort.SliceStable(raw.Indexes, func(i, j int) bool { return raw.Indexes[i].Name < raw.Indexes[j].Name })
+	sort.SliceStable(raw.Types, func(i, j int) bool { return raw.Types[i].Name < raw.Types[j].Name })
+	sort.SliceStable(raw.Functions, func(i, j int) bool { return raw.Functions[i].Name < raw.Functions[j].Name })
+	sort.SliceStable(raw.Aggregates, func(i, j int) bool { return raw.Aggregates[i].Name < raw.Aggregates[j].Name })
+	for _, v := range raw.Views {
+		if !identifier(v.Keyspace) || !identifier(v.Name) {
+			continue
+		}
+		k := by[v.Keyspace]
+		if room(len(k.Views)) {
+			v.BaseTable = label(v.BaseTable)
+			k.Views = append(k.Views, ViewMeta{Keyspace: v.Keyspace, Name: v.Name, BaseTable: v.BaseTable})
+			by[v.Keyspace] = k
+		}
+	}
+	for _, x := range raw.Indexes {
+		if !identifier(x.Keyspace) || !identifier(x.Name) || !identifier(x.Table) {
+			continue
+		}
+		k := by[x.Keyspace]
+		if room(len(k.Indexes)) {
+			x.Kind = label(x.Kind)
+			k.Indexes = append(k.Indexes, x)
+			by[x.Keyspace] = k
+		}
+	}
+	for _, t := range raw.Types {
+		if !identifier(t.Keyspace) || !identifier(t.Name) {
+			continue
+		}
+		k := by[t.Keyspace]
+		if room(len(k.Types)) {
+			t.FieldNames, t.FieldTypes = parts(t.FieldNames), parts(t.FieldTypes)
+			// The tree pairs a field with its type by position.
+			for len(t.FieldTypes) < len(t.FieldNames) {
+				t.FieldTypes = append(t.FieldTypes, "")
+			}
+			k.Types = append(k.Types, t)
+			by[t.Keyspace] = k
+		}
+	}
+	for _, f := range raw.Functions {
+		if !identifier(f.Keyspace) || !identifier(f.Name) {
+			continue
+		}
+		k := by[f.Keyspace]
+		if room(len(k.Functions)) {
+			f.ArgumentNames, f.ArgumentTypes = parts(f.ArgumentNames), parts(f.ArgumentTypes)
+			f.ReturnType, f.Language = label(f.ReturnType), label(f.Language)
+			k.Functions = append(k.Functions, f)
+			by[f.Keyspace] = k
+		}
+	}
+	for _, a := range raw.Aggregates {
+		if !identifier(a.Keyspace) || !identifier(a.Name) {
+			continue
+		}
+		k := by[a.Keyspace]
+		if room(len(k.Aggregates)) {
+			a.ArgumentTypes = parts(a.ArgumentTypes)
+			a.ReturnType, a.StateType = label(a.ReturnType), label(a.StateType)
+			a.StateFunc, a.FinalFunc, a.InitialCond = label(a.StateFunc), label(a.FinalFunc), label(a.InitialCond)
+			k.Aggregates = append(k.Aggregates, a)
+			by[a.Keyspace] = k
+		}
+	}
+	return by
 }
 
 // SchemaReader is a Session that can read every table's columns of the

@@ -338,6 +338,10 @@
     add('tool-paths-path-refused', (await rejects(ipc.invoke('settings:tool-paths:add', { tool: 'docker', path: '/usr/bin' }), /invalid payload/)) === 'ok' && consumeCallError(/^settings:tool-paths:add: .*invalid payload/))
     var toolBox = document.querySelector('div.tool-paths')
     add('tool-paths-list-shown', !!toolBox && !toolBox.hidden && !!toolBox.querySelector('button.tool-paths-add'), 'box=' + !!toolBox)
+    // choosing the tool in Settings (the app clicks the saved tool's tile when the dialog opens) draws the list from the answer
+    $('div.management-tools.settings-dialog div.tool[tool="docker"]').click()
+    var listDrawn = await waitFor(function () { return !!document.querySelector('div.tool-paths-list div.empty') }, 20000)
+    add('tool-paths-list-drawn', listDrawn, 'an empty list is drawn with its hint')
     ipc.send('cassandra-copyright-acknowledged')
     var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
     add('intro-only-channel-refused', refusedIntroOnly, '')

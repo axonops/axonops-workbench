@@ -215,6 +215,37 @@ func TestGrant_ReadCap(t *testing.T) {
 	wantErr(t, err, ErrGrant) // used up even though the read failed
 }
 
+func TestGrant_TakeFolderReturnsTheResolvedFolderOnce(t *testing.T) {
+	e := newEnv(t, Limits{})
+	ctx := context.Background()
+	real := filepath.Join(e.out, "real")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(e.out, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := e.pickFolder(link)
+	dir, err := e.m.TakeFolder(ctx, g.Token)
+	if err != nil || dir != want {
+		t.Fatalf("TakeFolder = %q, %v; want %q", dir, err, want)
+	}
+	_, err = e.m.TakeFolder(ctx, g.Token)
+	wantErr(t, err, ErrGrant)
+	// A file grant is not a folder grant, and is used up by the attempt.
+	f := e.pickOpen(e.outside("a.txt", "a"))
+	_, err = e.m.TakeFolder(ctx, f.Token)
+	wantErr(t, err, ErrGrant)
+	if _, err := e.m.ReadGrant(ctx, f.Token); err == nil {
+		t.Fatal("the file grant survived a wrong-kind redeem")
+	}
+}
+
 func TestGrant_ReadGrantLimitUsesTheLowerCap(t *testing.T) {
 	e := newEnv(t, Limits{MaxFileBytes: 4})
 	ctx := context.Background()

@@ -19,6 +19,10 @@ func waitForExit(pid int, limit time.Duration) bool {
 	if err != nil {
 		return true
 	}
+	// A process handle cannot be waited on with a timeout through os, so the
+	// wait runs on its own goroutine. After a timeout it stays blocked on the
+	// old instance until that ends or this process does; the caller carries on
+	// to the single-instance check, which usually ends this process.
 	done := make(chan struct{})
 	go func() {
 		_, _ = p.Wait()

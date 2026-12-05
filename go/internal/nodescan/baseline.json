@@ -34,6 +34,7 @@
     "go_ipc": 1
   },
   "custom_modules/renderer/update.js": {
+    "go_ipc": 1,
     "require": 1
   },
   "custom_modules/renderer/workspaces.js": {
@@ -75,7 +76,7 @@
   },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 5,
+    "go_ipc": 6,
     "require": 11
   },
   "renderer/js/intro.js": {

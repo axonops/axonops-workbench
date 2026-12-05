@@ -93,7 +93,7 @@ func lifecycleGroup(d *Deps) []Entry {
 		}),
 		Handle(Spec{
 			Channel: "theme:is-dark", Kind: KindSend, Windows: []string{WindowMain},
-			Note:    "answers the request; the push on a live theme change is not wired yet",
+			Note:    "answers the request; PushTheme sends the same answer when the operating system theme changes",
 			Targets: []string{HostTarget + "theme"},
 			Replies: []string{"theme:is-dark"},
 		}, func(_ context.Context, _ Call, _ None) (Result, error) {
@@ -110,6 +110,18 @@ func lifecycleGroup(d *Deps) []Entry {
 			return Result{Value: ""}, nil
 		}),
 	}
+}
+
+// PushTheme tells the main window whether the operating system theme is dark.
+// The shell calls it when the system theme changes, as the Electron main
+// process did on nativeTheme's "updated" event. It is a push, not a channel a
+// page can call. A main window that does not exist yet is not an error: it
+// asks with theme:is-dark when its page loads.
+func PushTheme(h Host) {
+	if h == nil {
+		return
+	}
+	_ = h.Push(WindowMain, "theme:is-dark", h.IsDarkMode())
 }
 
 // orFalse is the value the Electron build reported for an unset environment

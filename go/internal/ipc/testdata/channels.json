@@ -1,6 +1,6 @@
 {
   "rendererVerbs": {
-    "invoke": 42,
+    "invoke": 43,
     "on": 92,
     "push": 37,
     "removeAllListeners": 33,
@@ -1040,7 +1040,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1966,
+          "line": 1979,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4196,6 +4196,20 @@
       ]
     },
     {
+      "name": "updater:check",
+      "sites": [
+        {
+          "file": "custom_modules/renderer/update.js",
+          "line": 38,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "updater:check",
+          "args": 1
+        }
+      ]
+    },
+    {
       "name": "view-content-id",
       "sites": [
         {
@@ -4287,7 +4301,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1952,
+          "line": 1965,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4296,7 +4310,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1956,
+          "line": 1969,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",

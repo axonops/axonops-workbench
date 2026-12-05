@@ -30,6 +30,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
+	"github.com/axonops/axonops-workbench/go/internal/services/updater"
 )
 
 // ipcState is the IPC part of a scenario.
@@ -406,6 +407,7 @@ func boundServiceTypes() map[string]reflect.Type {
 		"docker":    reflect.TypeFor[*docker.Service](),
 		"transform": reflect.TypeFor[*transform.Service](),
 		"machineid": reflect.TypeFor[*machineid.Service](),
+		"updater":   reflect.TypeFor[*updater.Service](),
 	}
 }
 

@@ -38,6 +38,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCWebview(sc, w)
 	registerSSHTunnelLabels(sc, w)
 	registerIPCSSHTunnel(sc, w)
+	registerIPCUpdater(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

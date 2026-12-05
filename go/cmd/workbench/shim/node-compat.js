@@ -236,10 +236,24 @@
     // lists), so it is reported as unavailable.
     keytar: (function () {
       var listing = unavailable('keytar')
+      // The keychain service answers a failed OS keychain (on Linux, no Secret
+      // Service running) with the fixed text "keychain: unavailable". The
+      // renderer swallows most keytar errors, so say it once in a while here.
+      // Nothing is kept anywhere else: the secret is not saved.
+      var lastNotice = 0
+      function noticeOnUnavailable(err) {
+        try {
+          if (/keychain: unavailable/.test(String(err && err.message || err)) && Date.now() - lastNotice > 30000) {
+            lastNotice = Date.now()
+            showToast(I18next.capitalize(I18next.t('keychain')), I18next.capitalizeFirstLetter(I18next.t('the system keychain is not available, so the secrets could not be saved. Start a keyring service such as GNOME Keyring or KWallet and try again')) + '.', 'failure')
+          }
+        } catch (e) {}
+        throw err
+      }
       return {
-        findPassword: function (service) { return window.IPCRenderer.invoke('keytar:find', { service: service, account: '' }) },
-        setPassword: function (service, account, password) { return window.IPCRenderer.invoke('keytar:set', { service: service, account: account, password: password }) },
-        deletePassword: function (service, account) { return window.IPCRenderer.invoke('keytar:delete', { service: service, account: account }) },
+        findPassword: function (service) { return window.IPCRenderer.invoke('keytar:find', { service: service, account: '' }).catch(noticeOnUnavailable) },
+        setPassword: function (service, account, password) { return window.IPCRenderer.invoke('keytar:set', { service: service, account: account, password: password }).catch(noticeOnUnavailable) },
+        deletePassword: function (service, account) { return window.IPCRenderer.invoke('keytar:delete', { service: service, account: account }).catch(noticeOnUnavailable) },
         findCredentials: listing.findCredentials,
         getPassword: listing.getPassword
       }

@@ -15,6 +15,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
+	"github.com/axonops/axonops-workbench/go/internal/services/updater"
 )
 
 // Window names used by the application shell.
@@ -132,6 +133,8 @@ type Deps struct {
 	Docker       *docker.Service
 	Transform    *transform.Service
 	MachineID    *machineid.Service
+	// Updater answers updater:check; without it the channel fails.
+	Updater *updater.Service
 
 	// Launcher starts the system handler for a link or a preview file; the
 	// operating system's own is used when it is nil.

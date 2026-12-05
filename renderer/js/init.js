@@ -1781,6 +1781,19 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
         return
 
       Modules.Update.checkForUpdates((result) => {
+        // The Go build reports a failed check; otherwise it would read as having the latest version
+        try {
+          if (window.__goIPC === undefined || !manualCheck || !result.error)
+            throw 0
+
+          showToast(I18next.capitalize(I18next.t('check for updates')), I18next.capitalizeFirstLetter(I18next.t('failed to check for updates')) + '.', 'failure')
+
+          $('button#checkNowForUpdates').removeClass('checking disabled')
+          $(`div[check-result]`).removeClass('show')
+
+          return
+        } catch (e) {}
+
         try {
           ignoreTheUpdate = !result.updateAvailable || (result.dismissed && !manualCheck),
             checkResult = result.updateAvailable ? `there's a new update!` : `you've the latest version`

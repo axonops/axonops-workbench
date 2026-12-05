@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/axonops/axonops-workbench/go/internal/ipc"
 )
@@ -42,6 +43,17 @@ func watchForgedPushes(app *application.App, report func(sender string)) {
 		if report != nil {
 			report(e.Sender)
 		}
+	})
+}
+
+// watchTheme pushes the operating system's light or dark setting to the main
+// window whenever it changes (Wails reports it on Linux through the desktop
+// portal, on macOS and Windows through the system notifications). Where the
+// platform cannot report a change, the page keeps the value it asked for at
+// start.
+func watchTheme(app *application.App, h *wailsHost) {
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, func(*application.ApplicationEvent) {
+		ipc.PushTheme(h)
 	})
 }
 

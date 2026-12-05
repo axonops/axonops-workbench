@@ -23,6 +23,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
+	"github.com/axonops/axonops-workbench/go/internal/services/updater"
 )
 
 // devRootEnv points at the source tree for development runs; it is only read
@@ -211,6 +212,7 @@ func run() error {
 	// The IPCRenderer compatibility layer: the one bound service, in front of
 	// the services above and made last because it needs all of them.
 	host := &wailsHost{app: app}
+	watchTheme(app, host)
 	deps := &ipc.Deps{
 		Host:            host,
 		MinimiseOnClose: runtime.GOOS == "darwin",
@@ -228,6 +230,7 @@ func run() error {
 		Docker:          dockerSvc,
 		Transform:       transformSvc,
 		MachineID:       machineid.NewService(),
+		Updater:         updater.NewService(updater.New()),
 		Webviews:        &wailsWebviews{app: app},
 	}
 	frames.set(deps.WebviewFrameSources)

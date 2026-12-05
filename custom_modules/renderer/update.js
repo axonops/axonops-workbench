@@ -32,6 +32,34 @@ let checkForUpdates = (callback) => {
         currentVersion: AppInfo.version
       }
 
+    // The Go build's page may connect to its own origin only, so the main process asks the release service and
+    // answers whether a newer version exists, its version and the release page. The page sends its own version only
+    if (window.__goIPC !== undefined) {
+      IPCRenderer.invoke('updater:check', {
+          version: `${targetInfo.currentVersion}`
+        })
+        .then((answer) => {
+          let version = `${answer.version}`
+
+          result.updateAvailable = answer.available === true
+          result.dismissed = result.updateAvailable && version == `${Store.get('dismissUpdate')}`
+          result.releaseInfo = {
+            name: version,
+            tag_name: version,
+            html_url: answer.url,
+            body: '',
+            assets: []
+          }
+        })
+        .catch((error) => {
+          result.updateAvailable = false
+          result.dismissed = false
+          result.error = `${error}`
+        }).finally(() => callback(result))
+
+      return
+    }
+
     Axios.get(`https://api.github.com/repos/${targetInfo.owner}/${targetInfo.repo}/releases/latest`)
       .then((response) => {
         try {

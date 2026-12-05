@@ -70,6 +70,7 @@ type world struct {
 
 	// ipc
 	ip  ipcState
+	upd updaterState
 	cu  customState
 	sf  stagedState
 	win windowWorld

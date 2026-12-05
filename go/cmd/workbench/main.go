@@ -167,14 +167,11 @@ func run() error {
 	cqlSvc := cqlai.NewService(cqlMgr)
 	transformSvc := transform.NewService(transformMgr)
 
-	// The terminator is made with the IPC deps below; until then a quit is
-	// let through.
-	var term *ipc.Terminator
+	// The terminator is made with the IPC deps below, before Run.
+	var quit quitGate
 	app := application.New(application.Options{
-		Name: "AxonOps Workbench",
-		ShouldQuit: func() bool {
-			return term == nil || term.ShouldQuit()
-		},
+		Name:       "AxonOps Workbench",
+		ShouldQuit: quit.shouldQuit,
 		// One instance per user. A second launch exits inside New, before
 		// the local clusters are touched: otherwise it would take down
 		// clusters the first instance is using. The ID is the one of the
@@ -250,7 +247,8 @@ func run() error {
 	}
 	ipcSvc := ipc.NewService(reg, ipc.WithWindowResolver(callingWindow))
 	bindServices(app, ipcSvc)
-	term = deps.Terminator()
+	term := deps.Terminator()
+	quit.set(term)
 	newWindows(app, term)
 	installProbe(app)
 	if err := app.Run(); err != nil {

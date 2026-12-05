@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"log"
 
+	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
@@ -41,12 +41,21 @@ type transformAPI interface {
 
 func init() { RegisterGroup("transform", transformGroup) }
 
+// blobLogger is the part of logging.Service the blob channel writes to.
+type blobLogger interface {
+	Add(ctx context.Context, e logging.Entry) error
+}
+
 func transformGroup(d *Deps) []Entry {
 	// A nil service pointer in an interface is not a nil interface.
-	if d.Transform == nil {
-		return transformEntries(nil)
+	var lg blobLogger
+	if d.Logging != nil {
+		lg = d.Logging
 	}
-	return transformEntries(d.Transform)
+	if d.Transform == nil {
+		return transformEntries(nil, lg)
+	}
+	return transformEntries(d.Transform, lg)
 }
 
 type detectPayload struct {
@@ -75,7 +84,7 @@ type blobAnswer struct {
 	TooLarge      bool   `json:"tooLarge,omitempty"`
 }
 
-func transformEntries(svc transformAPI) []Entry {
+func transformEntries(svc transformAPI, lg blobLogger) []Entry {
 	return []Entry{
 		Handle(Spec{
 			Channel: DetectDifferentiation, Kind: KindSend, Windows: []string{WindowMain}, MaxPayload: detectMaxPayload,
@@ -125,7 +134,9 @@ func transformEntries(svc transformAPI) []Entry {
 			default:
 				// The page gets the empty answer Electron gave. The error is
 				// one of the service's own, with no path in it.
-				log.Printf("blob:read-convert: %v", err)
+				if lg != nil {
+					_ = lg.Add(ctx, logging.Entry{Type: "error", Log: "Could not read a file for a blob. Details: " + err.Error()})
+				}
 			}
 			return blobResult(ans), nil
 		}),

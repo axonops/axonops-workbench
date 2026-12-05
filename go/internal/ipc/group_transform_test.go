@@ -4,12 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
@@ -43,7 +42,7 @@ const grantTok = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
 
 func TestTransform_DetectDifferentiationAnswersOnTheRequestChannel(t *testing.T) {
 	f := &fakeTransform{diffs: []transform.Difference{{Number: 1, Content: "b", Type: "CHANGE"}}}
-	svc := serviceOf(t, WindowMain, transformEntries(f))
+	svc := serviceOf(t, WindowMain, transformEntries(f, nil))
 	rep, err := sendT(t, svc, DetectDifferentiation, `{"requestID":"req1","oldText":"a\nb","newText":"a\nc"}`)
 	if err != nil || len(rep) != 1 || rep[0].Channel != "detect-differentiation:result:req1" {
 		t.Fatalf("%v %v", rep, err)
@@ -63,7 +62,7 @@ func TestTransform_DetectDifferentiationFailureStillAnswersAnEmptyResult(t *test
 		"io":        {diffErr: errors.New("/home/u/secret")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc := serviceOf(t, WindowMain, transformEntries(f))
+			svc := serviceOf(t, WindowMain, transformEntries(f, nil))
 			rep, err := sendT(t, svc, DetectDifferentiation, `{"requestID":"req1","oldText":"a","newText":"b"}`)
 			if err != nil {
 				t.Fatal(err)
@@ -74,7 +73,7 @@ func TestTransform_DetectDifferentiationFailureStillAnswersAnEmptyResult(t *test
 		})
 	}
 	// No service at all answers the same.
-	svc := serviceOf(t, WindowMain, transformEntries(nil))
+	svc := serviceOf(t, WindowMain, transformEntries(nil, nil))
 	rep, err := sendT(t, svc, DetectDifferentiation, `{"requestID":"r","oldText":"","newText":""}`)
 	if err != nil || asJSON(t, rep[0].Payload) != `{"result":[],"requestID":"r"}` {
 		t.Fatalf("%v %v", rep, err)
@@ -82,7 +81,7 @@ func TestTransform_DetectDifferentiationFailureStillAnswersAnEmptyResult(t *test
 }
 
 func TestTransform_DetectDifferentiationRefusesABadRequestID(t *testing.T) {
-	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{}))
+	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{}, nil))
 	for _, id := range []string{"", "a:b", "a b", "../x", strings.Repeat("a", 65)} {
 		body := `{"requestID":` + quote(id) + `,"oldText":"","newText":""}`
 		if _, err := sendT(t, svc, DetectDifferentiation, body); !errors.Is(err, ErrBadPayload) {
@@ -97,7 +96,7 @@ func TestTransform_DetectDifferentiationRefusesABadRequestID(t *testing.T) {
 }
 
 func TestTransform_ChannelsAreForTheMainWindowOnly(t *testing.T) {
-	svc := serviceOf(t, WindowIntro, transformEntries(&fakeTransform{}))
+	svc := serviceOf(t, WindowIntro, transformEntries(&fakeTransform{}, nil))
 	for _, ch := range []string{DetectDifferentiation, BlobReadConvert} {
 		if _, err := sendT(t, svc, ch, `{"requestID":"r"}`); !errors.Is(err, ErrForbiddenWindow) {
 			t.Errorf("%s: %v", ch, err)
@@ -107,7 +106,7 @@ func TestTransform_ChannelsAreForTheMainWindowOnly(t *testing.T) {
 
 func TestTransform_BlobReadConvertAnswersHexAndUsesTheGrant(t *testing.T) {
 	f := &fakeTransform{hex: "0xdeadbeef"}
-	svc := serviceOf(t, WindowMain, transformEntries(f))
+	svc := serviceOf(t, WindowMain, transformEntries(f, nil))
 	rep, err := sendT(t, svc, BlobReadConvert, `{"requestID":"req2","grant":"`+grantTok+`"}`)
 	if err != nil || rep[0].Channel != "blob:read-convert:result:req2" {
 		t.Fatalf("%v %v", rep, err)
@@ -125,7 +124,7 @@ func TestTransform_BlobReadConvertFailuresAnswerAnEmptyText(t *testing.T) {
 		"not found": transform.ErrNotFound, "bad grant": transform.ErrGrant, "io": transform.ErrIO, "other": errors.New("/etc/passwd"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: err}))
+			svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: err}, nil))
 			rep, serr := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`)
 			if serr != nil {
 				t.Fatal(serr)
@@ -141,7 +140,7 @@ func TestTransform_BlobReadConvertSizeLimits(t *testing.T) {
 	// The page's limit goes to the service, which enforces it before reading;
 	// its answer is the flag the page shows a toast for.
 	f := &fakeTransform{hexErr: transform.ErrTooLarge}
-	svc := serviceOf(t, WindowMain, transformEntries(f))
+	svc := serviceOf(t, WindowMain, transformEntries(f, nil))
 	rep, _ := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`","maxBytes":3}`)
 	if got := asJSON(t, rep[0].Payload); got != `{"itemHEXString":"","requestID":"r","tooLarge":true}` {
 		t.Fatalf("%s", got)
@@ -155,7 +154,7 @@ func TestTransform_BlobReadConvertSizeLimits(t *testing.T) {
 		t.Fatalf("limits passed on: %v", f.limits)
 	}
 	// The service's own cap is reported the same way.
-	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}))
+	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}, nil))
 	rep, _ = sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`)
 	if got := asJSON(t, rep[0].Payload); got != `{"itemHEXString":"","requestID":"r","tooLarge":true}` {
 		t.Fatalf("%s", got)
@@ -163,25 +162,30 @@ func TestTransform_BlobReadConvertSizeLimits(t *testing.T) {
 }
 
 func TestTransform_BlobReadConvertLogsANonSizeFailure(t *testing.T) {
-	var buf strings.Builder
-	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrIO}))
+	lg := &fakeLogger{}
+	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrIO}, lg))
 	if _, err := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`); err != nil {
 		t.Fatal(err)
 	}
-	if got := buf.String(); !strings.Contains(got, transform.ErrIO.Error()) || strings.Contains(got, grantTok) {
-		t.Fatalf("log %q", got)
+	if len(lg.entries) != 1 || lg.entries[0].Type != "error" || !strings.Contains(lg.entries[0].Log, transform.ErrIO.Error()) || strings.Contains(lg.entries[0].Log, grantTok) {
+		t.Fatalf("log %+v", lg.entries)
 	}
-	buf.Reset()
-	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}))
-	if _, err := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`); err != nil || buf.Len() != 0 {
-		t.Fatalf("a size refusal was logged: %q, %v", buf.String(), err)
+	lg.entries = nil
+	svc = serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: transform.ErrTooLarge}, lg))
+	if _, err := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`); err != nil || len(lg.entries) != 0 {
+		t.Fatalf("a size refusal was logged: %+v, %v", lg.entries, err)
 	}
 }
 
+type fakeLogger struct{ entries []logging.Entry }
+
+func (f *fakeLogger) Add(_ context.Context, e logging.Entry) error {
+	f.entries = append(f.entries, e)
+	return nil
+}
+
 func TestTransform_BlobReadConvertRefusesBadPayloads(t *testing.T) {
-	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hex: "0x"}))
+	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hex: "0x"}, nil))
 	for name, body := range map[string]string{
 		"a path instead of a grant": `{"requestID":"r","itemPath":"/etc/passwd"}`,
 		"a path as the grant":       `{"requestID":"r","grant":"/etc/passwd"}`,
@@ -199,7 +203,7 @@ func TestTransform_BlobReadConvertRefusesBadPayloads(t *testing.T) {
 }
 
 func TestTransform_BlobReadConvertDoesNotEchoTheGrantOrPath(t *testing.T) {
-	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: errors.New("open /home/u/key: denied")}))
+	svc := serviceOf(t, WindowMain, transformEntries(&fakeTransform{hexErr: errors.New("open /home/u/key: denied")}, nil))
 	rep, _ := sendT(t, svc, BlobReadConvert, `{"requestID":"r","grant":"`+grantTok+`"}`)
 	if s := asJSON(t, rep[0].Payload); strings.Contains(s, grantTok) || strings.Contains(s, "/home") {
 		t.Fatalf("%s", s)

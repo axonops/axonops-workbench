@@ -2207,6 +2207,16 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                           // Get the cluster's metadata
                           Modules.Connections.getMetadata(connectionID, async (metadata) => {
+                            // No schema came back: an answer for a work area that has been closed is dropped, otherwise the tree stops loading and says why
+                            if (metadata == null) {
+                              if (!$.contains(document.documentElement, workareaElement[0]))
+                                return
+
+                              workareaElement.find(`div.metadata-content[data-id="${metadataContentID}"]`).parent().removeClass('loading')
+
+                              return showToast(I18next.capitalize(I18next.t('metadata')), I18next.capitalizeFirstLetter('the schema of the connection could not be read, use the refresh button of the work area to try again') + '.', 'failure')
+                            }
+
                             try {
                               // Update latest metadata
                               latestMetadata = metadata
@@ -8312,48 +8322,51 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                     // Handle all SSH related input fields/file selectors
                     try {
+                      // A connection without a tunnel has no `ssh`; its fields are then cleared
+                      let ssh = currentConnection.ssh || {}
+
                       // If there's a saved destination address, and it is not `127.0.0.1` then show it to the user
                       inputs.push({
                         section: 'none',
                         key: 'ssh-dest-addr',
-                        val: (currentConnection.ssh.dstAddr != undefined) ? currentConnection.ssh.dstAddr : ''
+                        val: (ssh.dstAddr != undefined) ? ssh.dstAddr : ''
                       })
 
                       // If we have a private key then show it to the user; the Go build shows that one is kept, as the page holds only its ciphertext
-                      stagedFileInput('ssh-privatekey').removeData('stagedRef').removeData('stagedName').data('saved', window.__goIPC !== undefined && currentConnection.ssh.privatekey != undefined)
+                      stagedFileInput('ssh-privatekey').removeData('stagedRef').removeData('stagedName').data('saved', window.__goIPC !== undefined && ssh.privatekey != undefined)
 
                       inputs.push({
                         section: 'none',
                         key: 'ssh-privatekey',
-                        val: window.__goIPC !== undefined ? (currentConnection.ssh.privatekey != undefined ? I18next.capitalize(I18next.t('saved')) : '') : ((currentConnection.ssh.privatekey != undefined) ? currentConnection.ssh.privatekey : '')
+                        val: window.__goIPC !== undefined ? (ssh.privatekey != undefined ? I18next.capitalize(I18next.t('saved')) : '') : ((ssh.privatekey != undefined) ? ssh.privatekey : '')
                       })
 
                       // If we have a passphrase then show it to the user
                       inputs.push({
                         section: 'none',
                         key: 'ssh-passphrase',
-                        val: (currentConnection.ssh.passphrase != undefined) ? currentConnection.ssh.passphrase : ''
+                        val: (ssh.passphrase != undefined) ? ssh.passphrase : ''
                       })
 
                       // If there's a saved destination port, and it is not the same as the connection port then show it as well
                       inputs.push({
                         section: 'none',
                         key: 'ssh-dest-port',
-                        val: (currentConnection.ssh.dstPort != undefined) ? currentConnection.ssh.dstPort : ''
+                        val: (ssh.dstPort != undefined) ? ssh.dstPort : ''
                       })
 
                       // Do the same process to the SSH host
                       inputs.push({
                         section: 'none',
                         key: 'ssh-host',
-                        val: (currentConnection.ssh.host != undefined) ? currentConnection.ssh.host : ''
+                        val: (ssh.host != undefined) ? ssh.host : ''
                       })
 
                       // And the SSH port as well
                       inputs.push({
                         section: 'none',
                         key: 'ssh-port',
-                        val: (currentConnection.ssh.port != undefined) ? currentConnection.ssh.port : ''
+                        val: (ssh.port != undefined) ? ssh.port : ''
                       })
                     } catch (e) {
                       try {
@@ -8422,8 +8435,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                       sshUsername = '',
                       sshPassword = ''
 
-                    // If there are saved secrets for the connection
-                    if (currentConnection.info.secrets != undefined) {
+                    // If there are saved secrets for the connection; the Go build never decrypts them in the page, it keeps them unless new ones are typed
+                    if (currentConnection.info.secrets != undefined && window.__goIPC === undefined) {
                       try {
                         // Get the private key; to decrypt secrets and show them in the dialog
                         getRSAKey('private', (key) => {
@@ -8562,6 +8575,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         section: 'none',
                         key: 'ssh-passphrase',
                       })
+
+                      // The Go build marks a kept SSH key on its input, which must stay
+                      if (window.__goIPC !== undefined)
+                        inputs = inputs.filter((input) => input.key != 'ssh-privatekey')
 
                       // Loop through the input fields and empty them
                       inputs.forEach((input) => {

@@ -1473,16 +1473,19 @@
                 } catch (e) {}
 
                 try {
+                  // `secrets` is null when the update kept no credential
+                  let kept = secrets || {}
+
                   // Update secrets data for the connection - Apache Cassandra's authentication and SSH credentials -
                   connectionUI.attr({
-                    'data-username': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.username : null) : null,
-                    'data-password': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.password : null) : null,
-                    'data-vault-token': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.vaultToken : null) : null,
-                    'data-ssh-username': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshUsername : null) : null,
-                    'data-ssh-password': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshPassword : null) : null,
-                    'data-ssh-passphrase': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshPassphrase : null) : null,
-                    'data-credentials-auth': secrets.auth != undefined || (!saveAuthCredentials && (secrets != null && secrets.username != null && secrets.password != null)) ? 'true' : null,
-                    'data-credentials-ssh': secrets.ssh != undefined || !saveSSHCredentials && (secrets != null && secrets.sshUsername != null && secrets.sshPassword != null) ? 'true' : null,
+                    'data-username': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.username : null) : null,
+                    'data-password': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.password : null) : null,
+                    'data-vault-token': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.vaultToken : null) : null,
+                    'data-ssh-username': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshUsername : null) : null,
+                    'data-ssh-password': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshPassword : null) : null,
+                    'data-ssh-passphrase': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshPassphrase : null) : null,
+                    'data-credentials-auth': kept.auth != undefined || (!saveAuthCredentials && (secrets != null && secrets.username != null && secrets.password != null)) ? 'true' : null,
+                    'data-credentials-ssh': kept.ssh != undefined || !saveSSHCredentials && (secrets != null && secrets.sshUsername != null && secrets.sshPassword != null) ? 'true' : null,
                   })
                 } catch (e) {
                   try {

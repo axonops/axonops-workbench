@@ -282,6 +282,38 @@ func (m *Manager) ReadGrant(ctx context.Context, token string) ([]byte, error) {
 	return readCapped(ctx, r, g.name, m.limits.MaxFileBytes)
 }
 
+// GrantInfo is what the webview may learn about a picked file without
+// reading it.
+type GrantInfo struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// StatGrant returns the name and size of the regular file an open-file token
+// stands for. The token is not used up.
+func (m *Manager) StatGrant(ctx context.Context, token string) (GrantInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return GrantInfo{}, err
+	}
+	g, err := m.grants.peek(token, grantOpenFile)
+	if err != nil {
+		return GrantInfo{}, err
+	}
+	r, err := os.OpenRoot(g.dir)
+	if err != nil {
+		return GrantInfo{}, mapFS(err)
+	}
+	defer r.Close()
+	fi, err := r.Lstat(g.name)
+	if err != nil {
+		return GrantInfo{}, mapFS(err)
+	}
+	if !fi.Mode().IsRegular() {
+		return GrantInfo{}, ErrNotRegular
+	}
+	return GrantInfo{Name: g.name, Size: fi.Size()}, nil
+}
+
 // WriteGrant writes the file a save-dialog token stands for, atomically. A
 // new file is 0600. The token is used up.
 //

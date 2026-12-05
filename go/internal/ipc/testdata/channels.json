@@ -362,7 +362,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 780,
+          "line": 781,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4232,7 +4232,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 794,
+          "line": 795,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4241,7 +4241,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 796,
+          "line": 797,
           "side": "renderer",
           "window": "main",
           "verb": "on",

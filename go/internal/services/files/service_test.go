@@ -24,7 +24,7 @@ func TestService_BoundSurface(t *testing.T) {
 		"AdoptFolder", "AppendText", "ChooseFolder", "ChooseOpenFile", "ChooseSaveFile", "Copy", "Exists",
 		"ExportFile", "ExportTree", "ImportFile", "ImportTree", "List", "Mkdir", "ReadBytes",
 		"ReadGrantBytes", "ReadGrantText", "ReadText", "Remove", "RemoveTree", "Rename", "Roots",
-		"Stat", "WriteBytes", "WriteGrantBytes", "WriteGrantText", "WriteText",
+		"Stat", "StatGrant", "WriteBytes", "WriteGrantBytes", "WriteGrantText", "WriteText",
 	}
 	if got := exportedMethods(&Service{}); !slices.Equal(got, want) {
 		t.Fatalf("methods bound to the webview = %v, want %v", got, want)

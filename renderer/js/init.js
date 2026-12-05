@@ -1024,8 +1024,8 @@ $(document).on('initialize', () => {
                     try { let tm = mdbObjectsIndex.get(input[0]); if (tm) tooltipLookup = tm['Tooltip'] } catch (_e) {}
                     let tooltipObject = tooltipLookup ? [{ object: tooltipLookup }] : []
 
-                    // If the path to the file is invalid or inaccessible then don't adopt it
-                    if (!pathIsAccessible(optionValue)) {
+                    // If the path to the file is invalid or inaccessible then don't adopt it; the Go build cannot check a saved path, so only an empty one is treated as unset
+                    if (window.__goIPC !== undefined ? `${optionValue}`.length <= 0 : !pathIsAccessible(optionValue)) {
                       // Clear the input's value
                       input.val('')
 

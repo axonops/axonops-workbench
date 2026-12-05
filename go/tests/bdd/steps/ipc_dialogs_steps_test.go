@@ -99,6 +99,18 @@ func (w *world) iWriteTheFirstGrant(encoding, text string) error {
 	return w.ipcCall("main", "invokes", ipc.GrantWrite, string(raw), false)
 }
 
+func (w *world) iStatTheFirstGrant() error {
+	if len(w.fl.grants) == 0 {
+		return errors.New("the scenario holds no grant")
+	}
+	return w.iStatToken(w.fl.grants[0].Token)
+}
+
+func (w *world) iStatToken(token string) error {
+	raw, _ := json.Marshal(map[string]string{"token": token})
+	return w.ipcCall("main", "invokes", ipc.GrantStat, string(raw), false)
+}
+
 func (w *world) theOutsideFileHolds(name, text string) error {
 	b, err := os.ReadFile(filepath.Join(w.fl.outside, name))
 	if err != nil {
@@ -135,6 +147,8 @@ func registerIPCDialogs(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the dialog shown was (an open|a save|a folder) dialog$`, w.theDialogShownWasA)
 	sc.Step(`^the dialog shown was a save dialog suggesting "([^"]*)" with the filters "([^"]*)"$`, w.theSaveDialogSuggested)
 	sc.Step(`^the main window invokes "grant:write" with the token of the first grant and the (text|base64) "(.*)"$`, w.iWriteTheFirstGrant)
+	sc.Step(`^the main window invokes "grant:stat" with the token of the first grant$`, w.iStatTheFirstGrant)
+	sc.Step(`^the main window invokes "grant:stat" with the token "([^"]*)"$`, w.iStatToken)
 	sc.Step(`^the outside file "([^"]*)" holds "([^"]*)"$`, w.theOutsideFileHolds)
 	sc.Step(`^the outside file "([^"]*)" holds the bytes ((?:\d+, )*\d+)$`, w.theOutsideFileHoldsBytes)
 }

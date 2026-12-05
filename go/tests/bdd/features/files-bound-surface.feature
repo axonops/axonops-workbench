@@ -8,7 +8,7 @@ Feature: Bound surface of the files service
   I want the set of methods the web view can call to be fixed and reviewed
   So that a new method cannot silently widen what a compromised web view can do
 
-  Scenario: The web view can call exactly these 26 methods
+  Scenario: The web view can call exactly these 27 methods
     Then the web view can call exactly these methods:
       | AdoptFolder     |
       | AppendText      |
@@ -32,6 +32,7 @@ Feature: Bound surface of the files service
       | Rename          |
       | Roots           |
       | Stat            |
+      | StatGrant       |
       | WriteBytes      |
       | WriteGrantBytes |
       | WriteGrantText  |

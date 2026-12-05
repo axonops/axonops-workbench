@@ -19,11 +19,13 @@ import (
 // dialog or a folder, several for a multiple open dialog, none when the user
 // cancels): each is the single-use token and base name of files.Grant. What a
 // grant stands for is used by Go: GrantWrite writes the content of a save
-// grant. The start folder cannot be chosen by the page; a save dialog only
+// grant, and GrantStat tells the size of an open-file grant without using it
+// up. The start folder cannot be chosen by the page; a save dialog only
 // takes the base name of defaultPath as the suggested file name.
 const (
 	DialogCreate = "dialog:create"
 	GrantWrite   = "grant:write"
+	GrantStat    = "grant:stat"
 )
 
 const (
@@ -51,6 +53,7 @@ type dialogFiles interface {
 	ChooseFolder(ctx context.Context, opts files.ChooseOptions) ([]files.Grant, error)
 	WriteGrantText(ctx context.Context, token, text string) error
 	WriteGrantBytes(ctx context.Context, token string, data []byte) error
+	StatGrant(ctx context.Context, token string) (files.GrantInfo, error)
 }
 
 type dialogFilter struct {
@@ -68,6 +71,10 @@ type dialogRequest struct {
 	Properties  []string       `json:"properties"`
 	DefaultPath string         `json:"defaultPath"`
 	Filters     []dialogFilter `json:"filters"`
+}
+
+type grantStatRequest struct {
+	Token string `json:"token"`
 }
 
 type grantWriteRequest struct {
@@ -104,7 +111,19 @@ func dialogEntries(svc dialogFiles) []Entry {
 		Timeout: grantWriteTimeout, Targets: []string{"files.Service.WriteGrantText", "files.Service.WriteGrantBytes"},
 		Note: "writes the content to the file a save-dialog grant stands for; the grant is used up",
 	}
+	statSpec := Spec{
+		Channel: GrantStat, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: stageMaxCall,
+		Targets: []string{"files.Service.StatGrant"},
+		Note:    "the base name and size in bytes of the file an open-file grant stands for; the grant is kept",
+	}
 	return []Entry{
+		Handle(statSpec, func(ctx context.Context, _ Call, p grantStatRequest) (Result, error) {
+			if len(p.Token) == 0 || len(p.Token) > 128 {
+				return Result{}, ErrBadPayload
+			}
+			info, err := svc.StatGrant(ctx, p.Token)
+			return Result{Value: info}, err
+		}),
 		Handle(createSpec, func(ctx context.Context, _ Call, p dialogRequest) (Result, error) {
 			opts, kind, err := p.options()
 			if err != nil {

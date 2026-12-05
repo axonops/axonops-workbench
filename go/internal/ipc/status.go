@@ -213,7 +213,7 @@ func ListedChannels() []string {
 func isInternal(channel string) bool {
 	return channel == WindowLoaded || channel == KeytarFind || channel == KeytarSet || channel == KeytarDelete ||
 		channel == ConfigGetAll || channel == ConfigSetMany || channel == MachineID || isWorkspaceChannel(channel) ||
-		isDockerChannel(channel) || channel == GrantWrite || channel == FilesStage || channel == FilesUnstage ||
+		isDockerChannel(channel) || channel == GrantWrite || channel == GrantStat || channel == FilesStage || channel == FilesUnstage ||
 		channel == SnippetsList || channel == SnippetsCreate || channel == SnippetsUpdate || channel == SnippetsDelete ||
 		channel == SnapshotsList || channel == SnapshotsRead || channel == SnapshotsWrite || channel == SnapshotsDelete ||
 		channel == ShellOpen || channel == ShellOpenFolder || channel == UpdaterCheck || channel == CreditsList || channel == CreditsLicenses || channel == AppInfo

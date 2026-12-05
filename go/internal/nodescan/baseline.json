@@ -53,7 +53,7 @@
     "webview": 4
   },
   "renderer/js/events/common/settings.js": {
-    "go_ipc": 4
+    "go_ipc": 5
   },
   "renderer/js/events/connections/events-connection-dialogs.js": {
     "fs_sync": 4,
@@ -80,7 +80,7 @@
   },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 9,
+    "go_ipc": 10,
     "require": 11
   },
   "renderer/js/intro.js": {

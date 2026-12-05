@@ -706,7 +706,8 @@
     let isInvalidPathFound = false
 
     for (let path of paths) {
-      let isPathValid = pathIsAbsolute(path) && pathIsAccessible(path)
+      // The Go build cannot look at a typed path from the page
+      let isPathValid = pathIsAbsolute(path) && (window.__goIPC !== undefined || pathIsAccessible(path))
 
       if (isPathValid)
         continue

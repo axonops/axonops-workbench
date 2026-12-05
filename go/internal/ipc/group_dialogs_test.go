@@ -43,6 +43,11 @@ func (f *fakeDialogFiles) WriteGrantBytes(_ context.Context, token string, data 
 	return f.err
 }
 
+func (f *fakeDialogFiles) StatGrant(_ context.Context, token string) (files.GrantInfo, error) {
+	f.token = token
+	return files.GrantInfo{Name: "a.cql", Size: 42}, f.err
+}
+
 func dialogRig(t *testing.T, window string) (*Service, *fakeDialogFiles) {
 	t.Helper()
 	f := &fakeDialogFiles{grants: []files.Grant{{Token: strings.Repeat("a", 64), Name: "key.pem", Kind: "openFile"}}}
@@ -178,6 +183,39 @@ func TestGrantWrite_TextBase64AndErrors(t *testing.T) {
 	f.err = files.ErrGrant
 	if _, err := svc.Invoke(ctx, GrantWrite, json.RawMessage(`{"token":"t","text":"x"}`)); !errors.Is(err, files.ErrGrant) {
 		t.Fatalf("grant error = %v", err)
+	}
+}
+
+func TestGrantStat_AnswersNameAndSizeOnly(t *testing.T) {
+	svc, f := dialogRig(t, WindowMain)
+	tok := strings.Repeat("b", 64)
+	v, err := svc.Invoke(context.Background(), GrantStat, json.RawMessage(`{"token":"`+tok+`"}`))
+	if err != nil || f.token != tok {
+		t.Fatalf("%v, %v, token %q", v, err, f.token)
+	}
+	if b, _ := json.Marshal(v); string(b) != `{"name":"a.cql","size":42}` {
+		t.Fatalf("answer = %s", b)
+	}
+}
+
+func TestGrantStat_RefusalsAndFixedFailures(t *testing.T) {
+	ctx := context.Background()
+	svc, f := dialogRig(t, WindowMain)
+	for _, p := range []string{`{}`, `{"token":""}`, `{"token":"` + strings.Repeat("a", 129) + `"}`, `{"token":"t","path":"/etc/passwd"}`, `"t"`} {
+		f.token = ""
+		if _, err := svc.Invoke(ctx, GrantStat, json.RawMessage(p)); err == nil || f.token != "" {
+			t.Errorf("%.40s: err %v, reached the service %q", p, err, f.token)
+		}
+	}
+	f.err = files.ErrGrant
+	if _, err := svc.Invoke(ctx, GrantStat, json.RawMessage(`{"token":"t"}`)); !errors.Is(err, files.ErrGrant) {
+		t.Fatalf("grant error = %v", err)
+	}
+	for _, w := range []string{WindowIntro, "", "external-x"} {
+		other, f := dialogRig(t, w)
+		if _, err := other.Invoke(ctx, GrantStat, json.RawMessage(`{"token":"t"}`)); !errors.Is(err, ErrForbiddenWindow) || f.token != "" {
+			t.Errorf("window %q: %v", w, err)
+		}
 	}
 }
 

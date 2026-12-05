@@ -811,8 +811,8 @@ func (w *world) theWebViewCanCallExactly(t *godog.Table) error {
 	if !slices.Equal(got, want) {
 		return fmt.Errorf("bound methods are %v, want %v", got, want)
 	}
-	if len(got) != 26 {
-		return fmt.Errorf("%d bound methods, want 26", len(got))
+	if len(got) != 27 {
+		return fmt.Errorf("%d bound methods, want 27", len(got))
 	}
 	return nil
 }

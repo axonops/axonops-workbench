@@ -134,6 +134,13 @@ func (s *Service) ReadGrantBytes(ctx context.Context, token string) ([]byte, err
 	return b, public(err)
 }
 
+// StatGrant returns the name and size of the file an open-file grant stands
+// for. The grant is kept.
+func (s *Service) StatGrant(ctx context.Context, token string) (GrantInfo, error) {
+	i, err := s.m.StatGrant(ctx, token)
+	return i, public(err)
+}
+
 // WriteGrantText writes the file a save-file grant stands for. The grant is
 // used up.
 func (s *Service) WriteGrantText(ctx context.Context, token, text string) error {

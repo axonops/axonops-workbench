@@ -116,8 +116,33 @@ Feature: Native dialogs behind the IPC layer
       | verb    | channel       | payload                                                                 |
       | sends   | dialog:create | {"id":"d1","title":"x"}                                                 |
       | invokes | grant:write   | {"token":"0000000000000000000000000000000000000000000000000000000000000000","text":"x"} |
+      | invokes | grant:stat    | {"token":"0000000000000000000000000000000000000000000000000000000000000000"} |
 
   Scenario: A dialog request that is too large is refused
     When the main window sends "dialog:create" with a payload of 9000 bytes
     Then the call is refused as too large
     And no dialog was shown
+
+  Scenario: The size of a picked file is read without using its grant up
+    Given the user will pick the outside file "key.pem"
+    And the main window sends "dialog:create" with the payload {"id":"d9","title":"Select","properties":["openFile"]}
+    And the caller receives 1 grant on "dialog:d9" named "key.pem"
+    When the main window invokes "grant:stat" with the token of the first grant
+    Then the returned value is {"name":"key.pem","size":7}
+    When the main window invokes "grant:stat" with the token of the first grant
+    Then the returned value is {"name":"key.pem","size":7}
+
+  Scenario: A token the layer did not give is refused
+    When the main window invokes "grant:stat" with the token "0000000000000000000000000000000000000000000000000000000000000000"
+    Then the call is refused
+
+  Scenario: A save grant cannot be used to learn about a file
+    Given the user will pick the outside file "export.csv"
+    And the main window sends "dialog:create" with the payload {"id":"d10","title":"Save","type":"showSaveDialog"}
+    And the caller receives 1 grant on "dialog:d10" named "export.csv"
+    When the main window invokes "grant:stat" with the token of the first grant
+    Then the call is refused
+
+  Scenario: A payload with anything but a token is refused
+    When the main window invokes "grant:stat" with the payload {"token":"x","path":"/etc/passwd"}
+    Then the call is refused as an invalid payload

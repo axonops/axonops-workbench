@@ -99,6 +99,22 @@ func (t *grantTable) take(token string, want grantKind) (grant, error) {
 	return g, nil
 }
 
+// peek returns what a token stands for without using it up. An unknown or
+// expired token, or one of another kind, fails as in take.
+func (t *grantTable) peek(token string, want grantKind) (grant, error) {
+	if len(token) != 2*tokenBytes {
+		return grant{}, ErrGrant
+	}
+	t.mu.Lock()
+	g, ok := t.m[token]
+	now := t.now()
+	t.mu.Unlock()
+	if !ok || g.kind != want || !now.Before(g.expires) {
+		return grant{}, ErrGrant
+	}
+	return g, nil
+}
+
 // outstanding returns the number of live grants, for tests.
 func (t *grantTable) outstanding() int {
 	t.mu.Lock()

@@ -219,6 +219,7 @@ func run() error {
 		Assets: application.AssetOptions{Handler: assetHandler, Middleware: application.ChainMiddleware(func(next http.Handler) http.Handler { return refuseExternal(next, external) }, guardRuntime)},
 	})
 	second.set(app)
+	setApplicationMenu(app, runtime.GOOS)
 	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
 		return err
 	}

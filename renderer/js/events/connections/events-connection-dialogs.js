@@ -2290,7 +2290,10 @@
               }).then((staged) => {
                 releaseStagedFile(input)
 
-                input.data('stagedRef', staged.ref).data('stagedName', `${grant.name}`)
+                // The reference counts only while the input shows this text, see `stagedFileRefs`
+                let shown = `${grant.display || grant.name}`
+
+                input.data('stagedRef', staged.ref).data('stagedName', shown)
 
                 try {
                   let tooltipObject = getElementMDBObject(input, 'Tooltip')
@@ -2299,7 +2302,7 @@
                   tooltipObject.setContent(`${grant.name}`)
                 } catch (e) {}
 
-                input.val(`${grant.display || grant.name}`).trigger('input')
+                input.val(shown).trigger('input')
                 input.parent().attr('file-name', `${grant.name}`)
               }, () => {
                 releaseStagedFile(input)

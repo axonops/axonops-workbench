@@ -138,6 +138,7 @@ Feature: Window control behind the IPC layer
       | payload                                                                |
       | {"id":"x","message":"m","buttons":[]}                                  |
       | {"id":"a:b","message":"m","buttons":["OK"]}                            |
+      | {"id":"create","message":"m","buttons":["OK"]}                         |
       | {"id":"x","message":"m","type":"showOpenDialog","buttons":["OK"]}      |
       | {"id":"x","message":"m","buttons":["a","b","c","d","e"]}               |
       | {"id":"x","message":"m","buttons":["OK"],"defaultId":0}                |

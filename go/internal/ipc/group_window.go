@@ -37,6 +37,8 @@ const (
 	boxMaxButtons = 4
 	boxMaxLabel   = 64
 	boxHold       = 10 * time.Minute
+
+	boxReplyPrefix = "box:"
 )
 
 // ErrBox is returned when a message box cannot be shown, or one is open.
@@ -123,6 +125,9 @@ func (p boxPayload) validate() (MessageBox, error) {
 	switch {
 	case !boxIDRe.MatchString(p.ID), !boxKinds[box.Kind]:
 		return box, ErrBadPayload
+	case boxReplyPrefix+p.ID == BoxCreate:
+		// The answer would go to a channel the page itself sends on.
+		return box, ErrBadPayload
 	case !boxText(p.Message, boxMaxMessage, false), !boxText(p.Title, boxMaxTitle, true):
 		return box, ErrBadPayload
 	case len(p.Buttons) == 0 || len(p.Buttons) > boxMaxButtons:
@@ -183,7 +188,7 @@ func (d *Deps) showBox(window string, p boxPayload) error {
 	err = d.Host.ShowMessageBox(window, box, func(button int) {
 		answered.Do(func() {
 			release()
-			_ = d.Host.Push(window, "box:"+p.ID, boxAnswer{Response: button})
+			_ = d.Host.Push(window, boxReplyPrefix+p.ID, boxAnswer{Response: button})
 		})
 	})
 	if err != nil {

@@ -410,6 +410,36 @@ func TestWindowChannels_BoxRefusesWhatItDoesNotKnow(t *testing.T) {
 	}
 }
 
+func TestWindowChannels_BoxIDCannotNameAChannelThePageSendsOn(t *testing.T) {
+	h := &fakeHost{}
+	d, _ := windowDeps(h)
+	svc := serviceOf(t, WindowIntro, windowGroup(d))
+	reg, err := NewRegistry(&Deps{Host: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, sp := range reg.Specs() {
+		id, ok := strings.CutPrefix(sp.Channel, "box:")
+		if !ok {
+			continue
+		}
+		n++
+		t.Run(sp.Channel, func(t *testing.T) {
+			body := `{"id":"` + id + `","message":"m","buttons":["x"]}`
+			if _, err := svc.Send(context.Background(), BoxCreate, []byte(body)); !errors.Is(err, ErrBadPayload) {
+				t.Fatalf("err %v", err)
+			}
+		})
+	}
+	if n == 0 {
+		t.Fatal("no box: channel found")
+	}
+	if len(h.boxes) != 0 {
+		t.Fatal("a box was shown")
+	}
+}
+
 func TestWindowChannels_BoxAllowsLineBreaksInTheMessageAndAnyKnownType(t *testing.T) {
 	for _, kind := range []string{"", "none", "info", "warning", "error", "question"} {
 		h := &fakeHost{}

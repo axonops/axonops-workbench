@@ -27,7 +27,7 @@ Feature: Picked key and certificate files behind the IPC layer
     And the answer does not contain "KEY-BODY-MARK-5521"
     And the answer does not hold the picked folder
 
-  Scenario: A staged SSH key is kept encrypted with the connection and never reaches a file or an answer
+  Scenario: A staged SSH key is kept encrypted in the connection's folder and never reaches a file or an answer
     Given a picked file "id_test" holding an SSH key marked "KEY-BODY-MARK-5521"
     And the main window picks the file "id_test"
     And the main window stages the picked file as "sshKey"
@@ -39,7 +39,7 @@ Feature: Picked key and certificate files behind the IPC layer
     And the answer does not contain "KEY-BODY-MARK-5521"
     And the answer does not contain "BEGIN"
     And no file in the workbench folder contains "KEY-BODY-MARK-5521"
-    And the keychain entry of the connection "connection-cccc333333" holds only ciphertexts
+    And the keychain holds nothing for the connection "connection-cccc333333"
 
   Scenario: A reference is used up by the save that took it
     Given a picked file "id_test" holding an SSH key marked "KEY-BODY-MARK-5521"

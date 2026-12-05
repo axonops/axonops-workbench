@@ -382,6 +382,10 @@ func (s *importStore) place(ctx context.Context, st *stagedImport, p commitImpor
 			continue
 		}
 		if keep[strings.ToLower(f)] {
+			// Its files' ciphertexts were made with another machine's key.
+			if err := s.fs.RemoveTree(ctx, workspacesRoot, st.stage+"/"+f+"/"+connSecretsFile); err != nil && !errors.Is(err, files.ErrNotFound) {
+				return 0, ErrWorkspaceStore
+			}
 			kept = append(kept, e)
 			continue
 		}

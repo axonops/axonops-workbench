@@ -58,6 +58,7 @@ const (
 	connInfoFile       = "info.json"
 	connCQLSHRCFile    = "config/cqlsh.rc"
 	connSSHFile        = "config/ssh-tunnel.json"
+	connSecretsFile    = "secrets.json"
 	maxConnections     = 500
 	maxCQLSHRC         = 64 << 10
 	maxConnectionFile  = 128 << 10
@@ -81,6 +82,11 @@ var secretNames = map[string]bool{
 	"sshUsername": true, "sshPassword": true, "sshPassphrase": true, "sshPrivatekey": true,
 	"tlsCA": true, "tlsCert": true, "tlsKey": true,
 }
+
+// fileSecrets are kept as ciphertexts in the connection's folder, not in the
+// keychain: macOS holds at most about 4 KB in one keychain item, less than a
+// certificate chain and key once encrypted.
+var fileSecrets = map[string]bool{"tlsCA": true, "tlsCert": true, "tlsKey": true, "sshPrivatekey": true}
 
 // authSecrets and sshSecrets are dropped when the user chooses to be asked
 // for that credential next time.
@@ -139,11 +145,11 @@ func connectionEntries(f workspaceFiles, kc keychainAPI, enc secretEncrypter, st
 		encr   = "crypto.Service.Encrypt"
 	)
 	saveSpec := spec(ConnectionsSave, maxConnPayload, read, exists, mkdir, write, rmTree, encr, kset, kdel)
-	updateSpec := spec(ConnectionsUpdate, maxConnPayload, read, exists, rename, write, encr, kget, kset, kdel)
+	updateSpec := spec(ConnectionsUpdate, maxConnPayload, read, exists, rename, write, rmTree, encr, kget, kset, kdel)
 	saveSpec.Timeout, updateSpec.Timeout = time.Minute, time.Minute
 
 	return []Entry{
-		Handle(spec(ConnectionsList, 4<<10, read, write, kget, kset, encr),
+		Handle(spec(ConnectionsList, 4<<10, read, write, rmTree, kget, kset, kdel, encr),
 			func(ctx context.Context, _ Call, p listConnections) (Result, error) {
 				v, err := st.list(ctx, p)
 				return Result{Value: v}, err
@@ -615,45 +621,84 @@ func (s *connectionStore) encryptAll(ctx context.Context, plain map[string]strin
 	return out, nil
 }
 
-// storedSecrets returns what the keychain holds for a connection. ok is false
-// when the entry is there but cannot be read as a set of credentials: it is
-// then not touched.
-func (s *connectionStore) storedSecrets(ctx context.Context, id string) (m map[string]string, ok bool) {
-	raw, err := s.kc.Get(ctx, keychain.SlotClusterSecrets, id)
-	if errors.Is(err, keychain.ErrNotFound) {
-		return map[string]string{}, true
-	}
-	if err != nil {
-		return map[string]string{}, false
-	}
-	var all map[string]json.RawMessage
-	if json.Unmarshal([]byte(raw), &all) != nil {
-		return map[string]string{}, false
-	}
+// storedSecrets returns the credentials kept for a connection: those in the
+// keychain and those in the secrets file of its folder. ok is false when
+// either is there but cannot be read as a set of credentials: nothing is then
+// touched.
+func (s *connectionStore) storedSecrets(ctx context.Context, base wsLoc, id string) (m map[string]string, ok bool) {
 	m = map[string]string{}
-	for k, v := range all {
-		if s, isStr := rawString(v); isStr && s != "" && secretNameRe.MatchString(k) {
-			m[k] = s
+	raw, err := s.kc.Get(ctx, keychain.SlotClusterSecrets, id)
+	switch {
+	case errors.Is(err, keychain.ErrNotFound):
+	case err != nil:
+		return map[string]string{}, false
+	default:
+		if !secretsInto(m, raw, nil) {
+			return map[string]string{}, false
+		}
+	}
+	txt, err := s.fs.ReadText(ctx, base.root, base.join(connSecretsFile))
+	switch {
+	case errors.Is(err, files.ErrNotFound):
+	case err != nil || len(txt) > maxConnectionFile:
+		return map[string]string{}, false
+	default:
+		// The file holds ciphertexts of the file kinds only. A copy of the same
+		// name in the keychain, from before they moved out of it, is replaced.
+		if !secretsInto(m, txt, func(k, v string) bool { return fileSecrets[k] && crypto.LooksEncrypted(v) }) {
+			return map[string]string{}, false
 		}
 	}
 	return m, true
 }
 
-func (s *connectionStore) putSecrets(ctx context.Context, id string, m map[string]string) error {
-	if len(m) == 0 {
+// secretsInto adds the credentials of a JSON object to m; keep, when given,
+// says which ones count.
+func secretsInto(m map[string]string, raw string, keep func(k, v string) bool) bool {
+	var all map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &all) != nil {
+		return false
+	}
+	for k, v := range all {
+		if s, isStr := rawString(v); isStr && s != "" && secretNameRe.MatchString(k) && (keep == nil || keep(k, s)) {
+			m[k] = s
+		}
+	}
+	return true
+}
+
+// putSecrets keeps a connection's credentials: the file kinds in its folder,
+// the others in the keychain. An empty side is removed.
+func (s *connectionStore) putSecrets(ctx context.Context, base wsLoc, id string, m map[string]string) error {
+	inFile, inKeychain := map[string]string{}, map[string]string{}
+	for k, v := range m {
+		if fileSecrets[k] {
+			inFile[k] = v
+		} else {
+			inKeychain[k] = v
+		}
+	}
+	if len(inKeychain) == 0 {
 		if err := s.kc.Delete(ctx, keychain.SlotClusterSecrets, id); err != nil && !errors.Is(err, keychain.ErrNotFound) {
 			return ErrConnectionSecrets
 		}
-		return nil
-	}
-	b, err := json.Marshal(m)
-	if err != nil {
-		return ErrConnectionSecrets
-	}
-	if err := s.kc.Set(ctx, keychain.SlotClusterSecrets, id, string(b)); err != nil {
-		if errors.Is(err, keychain.ErrTooLarge) {
-			return badConn("secret")
+	} else {
+		b, err := json.Marshal(inKeychain)
+		if err != nil {
+			return ErrConnectionSecrets
 		}
+		if err := s.kc.Set(ctx, keychain.SlotClusterSecrets, id, string(b)); err != nil {
+			if errors.Is(err, keychain.ErrTooLarge) {
+				return badConn("secret")
+			}
+			return ErrConnectionSecrets
+		}
+	}
+	if len(inFile) > 0 {
+		if err := s.writeJSON(ctx, base, connSecretsFile, inFile); err != nil {
+			return ErrConnectionSecrets
+		}
+	} else if err := s.fs.RemoveTree(ctx, base.root, base.join(connSecretsFile)); err != nil && !errors.Is(err, files.ErrNotFound) {
 		return ErrConnectionSecrets
 	}
 	return nil
@@ -664,8 +709,8 @@ func (s *connectionStore) putSecrets(ctx context.Context, id string, m map[strin
 // encrypted and stored. persisted is false when that could not be done; the
 // caller then leaves the files as they are. A value that could not be
 // encrypted is not in the answer.
-func (s *connectionStore) reconcile(ctx context.Context, id string, stray map[string]string) (view map[string]string, persisted bool) {
-	stored, ok := s.storedSecrets(ctx, id)
+func (s *connectionStore) reconcile(ctx context.Context, base wsLoc, id string, stray map[string]string) (view map[string]string, persisted bool) {
+	stored, ok := s.storedSecrets(ctx, base, id)
 	view = map[string]string{}
 	for k, v := range stored {
 		if crypto.LooksEncrypted(v) {
@@ -705,7 +750,7 @@ func (s *connectionStore) reconcile(ctx context.Context, id string, stray map[st
 		changed = true
 	}
 	if changed {
-		if err := s.putSecrets(ctx, id, merged); err != nil {
+		if err := s.putSecrets(ctx, base, id, merged); err != nil {
 			return view, false
 		}
 	}
@@ -807,7 +852,7 @@ func (s *connectionStore) view(ctx context.Context, loc wsLoc, e entry) (v conne
 		}
 	}
 
-	secrets, persisted := s.reconcile(ctx, id, stray)
+	secrets, persisted := s.reconcile(ctx, base, id, stray)
 	if persisted {
 		if infoDirty && s.writeJSON(ctx, base, connInfoFile, info) != nil {
 			persisted = false
@@ -983,7 +1028,7 @@ func (s *connectionStore) save(ctx context.Context, window string, p saveConnect
 		return savedConnection{}, err
 	}
 	if len(secrets) > 0 {
-		if err := s.putSecrets(ctx, c.Info.ID, secrets); err != nil {
+		if err := s.putSecrets(ctx, base, c.Info.ID, secrets); err != nil {
 			s.undoFolder(ctx, base)
 			return savedConnection{}, err
 		}
@@ -993,7 +1038,7 @@ func (s *connectionStore) save(ctx context.Context, window string, p saveConnect
 	e.setStr("folder", folder)
 	if err := s.saveEntries(ctx, loc, append(list, e)); err != nil {
 		s.undoFolder(ctx, base)
-		_ = s.putSecrets(context.WithoutCancel(ctx), c.Info.ID, nil)
+		_ = s.putSecrets(context.WithoutCancel(ctx), base, c.Info.ID, nil)
 		return savedConnection{}, err
 	}
 	s.stage.dropRefs(window, c.Files)
@@ -1107,7 +1152,7 @@ func (s *connectionStore) update(ctx context.Context, window string, p updateCon
 	if err != nil {
 		return savedConnection{}, err
 	}
-	merged, persisted := s.reconcile(ctx, c.Info.ID, nil)
+	merged, persisted := s.reconcile(ctx, loc.sub(old), c.Info.ID, nil)
 	if !persisted {
 		return savedConnection{}, ErrConnectionSecrets
 	}
@@ -1151,7 +1196,7 @@ func (s *connectionStore) update(ctx context.Context, window string, p updateCon
 		undoRename()
 		return savedConnection{}, err
 	}
-	if err := s.putSecrets(ctx, c.Info.ID, merged); err != nil {
+	if err := s.putSecrets(ctx, base, c.Info.ID, merged); err != nil {
 		undoRename()
 		return savedConnection{}, err
 	}
@@ -1203,7 +1248,7 @@ func (s *connectionStore) remove(ctx context.Context, p deleteConnection) (bool,
 		return false, err
 	}
 	if connectionIDRe.MatchString(id) {
-		_ = s.putSecrets(ctx, id, nil)
+		_ = s.putSecrets(ctx, loc.sub(folder), id, nil)
 	}
 	return true, nil
 }

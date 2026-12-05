@@ -1776,7 +1776,7 @@
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
-          "line": 2316,
+          "line": 2319,
           "side": "renderer",
           "window": "main",
           "verb": "on",

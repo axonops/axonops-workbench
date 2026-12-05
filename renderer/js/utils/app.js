@@ -1784,14 +1784,6 @@ let buildTableFieldsTreeview = (keys = [], columns = [], udts = [], keyspaceUDTs
   return groupStructure
 }
 
-/**
- * https://nodejs.org/api/net.html#netisipinput
- * Returns `6` if input is an IPv6 address
- * Returns `4` if input is an IPv4 address in dot-decimal notation with no leading zeroes
- * Otherwise, returns 0
- */
-const isIP = require('net').isIP
-
 const isUUID = require('uuid').validate
 
 let addDoubleQuotes = (text) => {

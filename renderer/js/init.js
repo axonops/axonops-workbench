@@ -103,7 +103,7 @@ $(document).on('pre-initialize', async () => {
    * Utility files
    * They have global functions that are used throughout the app
    */
-  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'app'])
+  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'app'])
     $.ajax({ async: false, url: Path.join(__dirname, '..', 'js', 'utils', `${file}.js`), dataType: 'script' })
 
   /**
@@ -1539,16 +1539,31 @@ $(document).on('initialize', () => {
    *
    * Get the app's path
    */
-  IPCRenderer.invoke('app-path:get').then((appPath) => {
+  // The Go build has no file system or SQLite here; its service answers the same rows
+  let loadCredits = window.__goIPC !== undefined ?
+    Promise.all([IPCRenderer.invoke('credits:list'), IPCRenderer.invoke('credits:licenses')]).then(([credits, licenses]) => ({
+      credits,
+      licenses
+    })) :
+    IPCRenderer.invoke('app-path:get').then((appPath) => {
+      // Connect with the associated database
+      let database = new SQLite3(Path.join(appPath, 'data', 'credits.db'))
+
+      return {
+        // Get all records inside the `credits` table
+        credits: database.prepare('SELECT * FROM credits ORDER BY license ASC, name ASC').all(),
+        // Get all records inside the `licenses` table
+        licenses: database.prepare('SELECT * FROM licenses').all()
+      }
+    })
+
+  loadCredits.then(({
+    credits,
+    licenses
+  }) => {
     try {
       // Point at the credits' container in the modal
-      let creditsContainer = $('div.modal#appAbout').find('div.modal-section[section="credits"]'),
-        // Connect with the associated database
-        database = new SQLite3(Path.join(appPath, 'data', 'credits.db')),
-        // Get all records inside the `credits` table
-        credits = database.prepare('SELECT * FROM credits ORDER BY license ASC, name ASC').all(),
-        // Get all records inside the `licenses` table
-        licenses = database.prepare('SELECT * FROM licenses').all()
+      let creditsContainer = $('div.modal#appAbout').find('div.modal-section[section="credits"]')
 
       // Add general license's content to specified `pre` elements
       $('div.modal#appAbout').find('pre[license]').each(function() {
@@ -1607,7 +1622,7 @@ $(document).on('initialize', () => {
         }))
       }
     } catch (e) {}
-  })
+  }).catch(() => {})
 
   // Enable the click event and opening of external links
   $('span.link.general').add($('div.modal#appAbout').find('span.link')).click(function() {
@@ -1730,17 +1745,27 @@ $(document).on('initialize', () => {
 
 // Send the `loaded` event to the main thread, and show the `About` dialog/modal
 $(document).on('initialize', () => {
-  $('div#moreAbout').children('div[data-version]:not([data-version="binaries"])').each(function() {
-    try {
-      let version = process.versions[$(this).attr('data-version')]
+  // The Go build reports its own runtime and framework, not Electron's
+  let loadVersions = window.__goIPC !== undefined ?
+    IPCRenderer.invoke('app:info').then((info) => ({
+      go: info.go,
+      wails: info.wails
+    })) :
+    Promise.resolve(process.versions)
 
-      if (version == undefined) {
-        $(this).hide()
-        throw 0
-      }
+  loadVersions.catch(() => ({})).then((versions) => {
+    $('div#moreAbout').children('div[data-version]:not([data-version="binaries"])').each(function() {
+      try {
+        let version = versions[$(this).attr('data-version')]
 
-      $(this).children('span').text(version)
-    } catch (e) {}
+        if (version == undefined || version == '') {
+          $(this).hide()
+          throw 0
+        }
+
+        $(this).children('span').text(version)
+      } catch (e) {}
+    })
   })
 
   Modules.Config.getConfig((config) => {

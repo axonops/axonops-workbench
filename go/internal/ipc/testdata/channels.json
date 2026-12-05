@@ -1,6 +1,6 @@
 {
   "rendererVerbs": {
-    "invoke": 43,
+    "invoke": 47,
     "on": 92,
     "push": 37,
     "removeAllListeners": 33,
@@ -120,7 +120,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1542,
+          "line": 1548,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -149,6 +149,29 @@
           "verb": "on",
           "channel": "app-terminating",
           "args": 1
+        }
+      ]
+    },
+    {
+      "name": "app:info",
+      "sites": [
+        {
+          "file": "renderer/js/events/common/navigation.js",
+          "line": 1762,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "app:info",
+          "args": 0
+        },
+        {
+          "file": "renderer/js/init.js",
+          "line": 1750,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "app:info",
+          "args": 0
         }
       ]
     },
@@ -681,7 +704,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1759,
+          "line": 1784,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1040,7 +1063,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1979,
+          "line": 2004,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1558,6 +1581,34 @@
           "verb": "on",
           "channel": "create-udt",
           "args": 1
+        }
+      ]
+    },
+    {
+      "name": "credits:licenses",
+      "sites": [
+        {
+          "file": "renderer/js/init.js",
+          "line": 1544,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "credits:licenses",
+          "args": 0
+        }
+      ]
+    },
+    {
+      "name": "credits:list",
+      "sites": [
+        {
+          "file": "renderer/js/init.js",
+          "line": 1544,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "credits:list",
+          "args": 0
         }
       ]
     },
@@ -2261,7 +2312,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1706,
+          "line": 1721,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2893,7 +2944,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1717,
+          "line": 1732,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2908,7 +2959,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1719,
+          "line": 1734,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2918,7 +2969,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1723,
+          "line": 1738,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -4301,7 +4352,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1965,
+          "line": 1990,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4310,7 +4361,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1969,
+          "line": 1994,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",

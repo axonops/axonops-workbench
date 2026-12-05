@@ -58,7 +58,7 @@ func Scan(root string) ([]Site, error) {
 				return err
 			}
 			if e.IsDir() {
-				if e.Name() == "external" || e.Name() == "node_modules" {
+				if e.Name() == "external" || e.Name() == "node_modules" || e.Name() == "dist" {
 					return filepath.SkipDir
 				}
 				return nil

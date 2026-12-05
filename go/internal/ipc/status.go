@@ -216,7 +216,7 @@ func isInternal(channel string) bool {
 		isDockerChannel(channel) || channel == GrantWrite || channel == FilesStage || channel == FilesUnstage ||
 		channel == SnippetsList || channel == SnippetsCreate || channel == SnippetsUpdate || channel == SnippetsDelete ||
 		channel == SnapshotsList || channel == SnapshotsRead || channel == SnapshotsWrite || channel == SnapshotsDelete ||
-		channel == ShellOpen || channel == UpdaterCheck
+		channel == ShellOpen || channel == UpdaterCheck || channel == CreditsList || channel == CreditsLicenses || channel == AppInfo
 }
 
 func isWorkspaceChannel(channel string) bool {

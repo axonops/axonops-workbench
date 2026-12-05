@@ -1754,12 +1754,12 @@
     $('button#snippetRevertChanges').click(() => snippetsContainer.children('div.snippet.active').find('div.content').trigger('click'))
 
     $('button#clearSnippetFields').click(function() {
-      Modules.Config.getConfig((config) => {
+      Modules.Config.getConfig(async (config) => {
         let authorName = config.get('features', 'cqlSnippetsAuthorName')
 
         try {
           if (authorName == undefined || minifyText(authorName).length <= 0)
-            authorName = OS.userInfo().username
+            authorName = window.__goIPC !== undefined ? (await IPCRenderer.invoke('app:info')).user : OS.userInfo().username
         } catch (e) {
           authorName = ''
         }

@@ -85,7 +85,7 @@ const pages = {
       'renderer/js/init.js',
       'renderer/js/libs.js',
       'renderer/js/globs.js',
-      ...['core', 'treeview', 'extensions', 'crypto', 'app'].map((f) => `renderer/js/utils/${f}.js`),
+      ...['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'app'].map((f) => `renderer/js/utils/${f}.js`),
       ...filesIn('renderer/js/events', { recursive: true })
     ],
     vendor: vendorScripts,

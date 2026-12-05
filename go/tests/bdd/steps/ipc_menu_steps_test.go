@@ -213,4 +213,5 @@ func registerIPCMenu(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the returned text is 32 lower-case hex characters$`, w.theReturnedTextIsHex32)
 	sc.Step(`^the returned text does not contain "([^"]*)"$`, w.theReturnedTextDoesNotContain)
 	sc.Step(`^a second call to "([^"]*)" returns the same text$`, w.aSecondCallReturnsTheSame)
+	sc.Step(`^the returned app info describes this build$`, w.theReturnedAppInfoDescribesThisBuild)
 }

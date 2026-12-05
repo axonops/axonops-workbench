@@ -49,6 +49,7 @@
     "require": 15
   },
   "renderer/js/events/common/navigation.js": {
+    "go_ipc": 1,
     "webview": 4
   },
   "renderer/js/events/common/settings.js": {
@@ -76,7 +77,7 @@
   },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 6,
+    "go_ipc": 8,
     "require": 11
   },
   "renderer/js/intro.js": {
@@ -89,7 +90,7 @@
   "renderer/js/utils/app.js": {
     "fs_sync": 3,
     "go_ipc": 4,
-    "require": 2,
+    "require": 1,
     "webview": 1
   },
   "renderer/js/utils/crypto.js": {

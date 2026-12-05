@@ -98,16 +98,22 @@ func TestConnectError_MapsToSentinels(t *testing.T) {
 
 func TestConnectError_TLSCauses(t *testing.T) {
 	tests := map[string]string{
-		"failed to create TLS configuration: failed to read CA certificate: open /x/ca.pem: no such file":         "the CA certificate could not be read",
-		"failed to create TLS configuration: failed to load client certificate: tls: failed to find any PEM data": "the client certificate or key could not be loaded",
-		"tls: failed to verify certificate: x509: certificate signed by unknown authority":                        "the server certificate is not trusted; add the cluster's CA certificate to the connection",
-		"tls: failed to verify certificate: x509: certificate is valid for a.example.com, not 10.0.0.1":           "the server certificate does not match the host name",
-		"x509: cannot validate certificate for 10.0.0.1 because it doesn't contain any IP SANs":                   "the server certificate does not match the host name",
-		"certificate CN \"a\" doesn't match expected hostname \"b\"":                                              "the server certificate does not match the host name",
-		"tls: failed to verify certificate: x509: certificate has expired or is not yet valid":                    "the server certificate has expired or is not yet valid",
-		"tls: first record does not look like a TLS handshake":                                                    "the node did not answer with TLS",
-		"remote error: tls: certificate required":                                                                 "the node refused the client certificate",
-		"tls: handshake failure": "the TLS handshake failed",
+		"failed to create TLS configuration: failed to read CA certificate: open /x/ca.pem: no such file":           "the CA certificate could not be read",
+		"failed to create TLS configuration: failed to load client certificate: tls: failed to find any PEM data":   "the client certificate or key could not be loaded",
+		"tls: failed to verify certificate: x509: certificate signed by unknown authority":                          "the server certificate is not trusted; add the cluster's CA certificate to the connection",
+		"tls: failed to verify certificate: x509: certificate is valid for a.example.com, not 10.0.0.1":             "the server certificate does not match the host name",
+		"x509: cannot validate certificate for 10.0.0.1 because it doesn't contain any IP SANs":                     "the server certificate does not match the host name",
+		"certificate CN \"a\" doesn't match expected hostname \"b\"":                                                "the server certificate does not match the host name",
+		"tls: failed to verify certificate: x509: certificate has expired or is not yet valid":                      "the server certificate has expired or is not yet valid",
+		"tls: first record does not look like a TLS handshake":                                                      "the node did not answer with TLS",
+		"remote error: tls: certificate required":                                                                   "the node refused the client certificate",
+		"tls: failed to verify certificate: x509: “node1” certificate is not trusted":                               "the server certificate is not trusted; add the cluster's CA certificate to the connection",
+		"tls: failed to verify certificate: x509: certificate relies on legacy Common Name field, use SANs instead": "the server certificate names the host only in its common name; allow legacy common names or use a certificate with SANs",
+		"tls: failed to verify certificate: x509: “node1” certificate is not standards compliant":                   "the server certificate is not accepted by the system (macOS requires SANs and a validity under 825 days)",
+		"tls: server selected unsupported protocol version 302":                                                     "the node offers only a TLS version older than 1.2",
+		"remote error: tls: protocol version not supported":                                                         "the node offers only a TLS version older than 1.2",
+		"remote error: tls: handshake failure":                                                                      "the node ended the handshake; it may need a client certificate or other TLS settings",
+		"tls: handshake failure":                                                                                    "the TLS handshake failed",
 	}
 	for in, want := range tests {
 		got := connectError(errors.New(in))

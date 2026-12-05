@@ -206,17 +206,25 @@ func tlsCause(t string) string {
 		return "the client certificate or key could not be loaded"
 	case strings.Contains(t, "ca certificate"):
 		return "the CA certificate could not be read"
-	case strings.Contains(t, "unknown authority"):
+	case strings.Contains(t, "unknown authority"), strings.Contains(t, "certificate is not trusted"):
 		return "the server certificate is not trusted; add the cluster's CA certificate to the connection"
+	case strings.Contains(t, "legacy common name"):
+		return "the server certificate names the host only in its common name; allow legacy common names or use a certificate with SANs"
 	case strings.Contains(t, "certificate is valid for"), strings.Contains(t, "not valid for any names"),
 		strings.Contains(t, "doesn't contain any ip sans"), strings.Contains(t, "certificate cn "):
 		return "the server certificate does not match the host name"
+	case strings.Contains(t, "not standards compliant"):
+		return "the server certificate is not accepted by the system (macOS requires SANs and a validity under 825 days)"
+	case strings.Contains(t, "unsupported protocol version"), strings.Contains(t, "protocol version not supported"):
+		return "the node offers only a TLS version older than 1.2"
 	case strings.Contains(t, "expired"), strings.Contains(t, "not yet valid"):
 		return "the server certificate has expired or is not yet valid"
 	case strings.Contains(t, "first record does not look like a tls handshake"):
 		return "the node did not answer with TLS"
 	case strings.Contains(t, "certificate required"), strings.Contains(t, "bad certificate"):
 		return "the node refused the client certificate"
+	case strings.Contains(t, "remote error: tls: handshake failure"):
+		return "the node ended the handshake; it may need a client certificate or other TLS settings"
 	}
 	return "the TLS handshake failed"
 }

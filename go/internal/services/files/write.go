@@ -10,7 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"time"
 )
 
@@ -100,8 +100,8 @@ func (m *Manager) writeAtomic(ctx context.Context, r *os.Root, rel string, src i
 }
 
 // SweepStaleTemp removes temp files that interrupted atomic writes left in
-// the top folder of each writable root, when they are over an hour old. It
-// returns how many were removed.
+// each writable root, down to sweepDepth folder levels, when they are over an
+// hour old. It returns how many were removed.
 func (m *Manager) SweepStaleTemp(ctx context.Context) (int, error) {
 	m.mu.RLock()
 	specs := make([]RootSpec, 0, len(m.roots))
@@ -130,28 +130,58 @@ func (m *Manager) SweepStaleTemp(ctx context.Context) (int, error) {
 	return removed, nil
 }
 
+// sweepDepth is how many folder levels below a root are searched: a
+// workspace holds connection folders that hold a config folder, and the
+// connection files are written atomically there.
+const sweepDepth = 4
+
+var tmpNameRe = regexp.MustCompile(`^\.[0-9a-f]{16}` + regexp.QuoteMeta(tmpSuffix) + `$`)
+
 func (m *Manager) sweepDir(ctx context.Context, r *os.Root) (int, error) {
-	d, err := r.Open(".")
+	seen := 0
+	return m.sweepTree(ctx, r, ".", 0, &seen)
+}
+
+// sweepTree removes the stale temp files of one folder and of the folders
+// below it, down to sweepDepth. Links are not followed, and seen, shared by
+// the whole walk, caps what one root costs even when the user chose a big
+// folder for it.
+func (m *Manager) sweepTree(ctx context.Context, r *os.Root, rel string, depth int, seen *int) (int, error) {
+	d, err := r.Open(rel)
 	if err != nil {
-		return 0, mapFS(err)
+		if depth == 0 {
+			return 0, mapFS(err)
+		}
+		return 0, nil
 	}
 	defer d.Close()
-	removed, seen := 0, 0
+	removed := 0
 	for {
 		entries, err := d.ReadDir(256)
 		for _, e := range entries {
-			if seen++; seen > m.limits.MaxEntries {
+			if *seen++; *seen > m.limits.MaxEntries {
 				return removed, nil
 			}
 			name := e.Name()
-			if !strings.HasPrefix(name, ".") || !strings.HasSuffix(name, tmpSuffix) || !e.Type().IsRegular() {
+			p := filepath.Join(rel, name)
+			if e.IsDir() {
+				if depth+1 < sweepDepth {
+					n, serr := m.sweepTree(ctx, r, p, depth+1, seen)
+					removed += n
+					if serr != nil {
+						return removed, serr
+					}
+				}
+				continue
+			}
+			if !tmpNameRe.MatchString(name) || !e.Type().IsRegular() {
 				continue
 			}
 			fi, err := e.Info()
 			if err != nil || m.now().Sub(fi.ModTime()) < staleTmpAge {
 				continue
 			}
-			if r.Remove(name) == nil {
+			if r.Remove(p) == nil {
 				removed++
 			}
 		}

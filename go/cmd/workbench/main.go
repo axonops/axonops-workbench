@@ -92,9 +92,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if _, err := fileMgr.SweepStaleTemp(context.Background()); err != nil {
-		_ = logMgr.AddLog(context.Background(), "error", "Error sweeping temporary files. Details: "+err.Error())
-	}
 
 	// SSH tunnels: readyTimeout and forwardTimeout come from the config, a
 	// private key file is only read through a dialog grant, and host keys are
@@ -255,6 +252,11 @@ func run() error {
 	reg, err := ipc.NewRegistry(deps)
 	if err != nil {
 		return err
+	}
+	// Swept after the registry: the workspace folders the user chose are
+	// roots only once it restored them.
+	if _, err := fileMgr.SweepStaleTemp(context.Background()); err != nil {
+		_ = logMgr.AddLog(context.Background(), "error", "Error sweeping temporary files. Details: "+err.Error())
 	}
 	ipcSvc := ipc.NewService(reg, ipc.WithWindowResolver(callingWindow))
 	bindServices(app, ipcSvc)

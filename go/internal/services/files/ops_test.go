@@ -560,6 +560,40 @@ func TestSweepStaleTemp(t *testing.T) {
 	}
 }
 
+func TestSweepStaleTemp_ReachesConnectionFilesButNotFurtherOrThroughLinks(t *testing.T) {
+	e := newEnv(t, Limits{})
+	past := time.Now().Add(-2 * time.Hour)
+	temp := func(rel string) string {
+		p := e.put(rel, "x")
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	deep := temp("Team/Prod/config/.0011223344556677" + tmpSuffix)
+	tooDeep := temp("a/b/c/d/.0011223344556677" + tmpSuffix)
+	notOurs := temp("Team/.notahexname" + tmpSuffix)
+	plain := temp("Team/Prod/config/.0011223344556677.json")
+	outside := e.outside(".0011223344556677"+tmpSuffix, "x")
+	if err := os.Chtimes(outside, past, past); err != nil {
+		t.Fatal(err)
+	}
+	e.symlink(e.out, "Team/link")
+	e.clock.t = time.Now()
+	n, err := e.m.SweepStaleTemp(context.Background())
+	if err != nil || n != 1 {
+		t.Fatalf("swept %d, %v", n, err)
+	}
+	if _, err := os.Lstat(deep); !os.IsNotExist(err) {
+		t.Fatal("stale temp file of a connection kept")
+	}
+	for _, p := range []string{tooDeep, notOurs, plain, outside} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Fatalf("%s removed", p)
+		}
+	}
+}
+
 func TestBigWriteReadRoundTrip(t *testing.T) {
 	e := newEnv(t, Limits{})
 	data := bytes.Repeat([]byte{0, 1, 2, 255}, 1<<18)

@@ -1074,7 +1074,8 @@
                * The one that has a saved metadata will be fetched and loaded in the tree view
                */
               for (let treeConnectionInfo of data.treeConnectionsInfo) {
-                connectionLatestMetadata = pathIsAccessible(Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'internal_data', `metadata_${treeConnectionInfo.connectionID}.blob`)),
+                // The Go build keeps the metadata blob in its own folder and answers an empty text when there is none
+                connectionLatestMetadata = window.__goIPC !== undefined || pathIsAccessible(Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'internal_data', `metadata_${treeConnectionInfo.connectionID}.blob`)),
                   nodeElement = objectsTreeView.find(`a.jstree-anchor[id="${treeConnectionInfo.nodeID}_anchor"]`)
 
                 if (!connectionLatestMetadata || nodeElement.length <= 0)

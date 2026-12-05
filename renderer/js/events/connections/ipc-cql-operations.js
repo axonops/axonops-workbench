@@ -1203,6 +1203,10 @@ let updateActionStatusForInsertRow,
       })
 
       IPCRenderer.on('copy-table', (_, data) => {
+        // The Go build has no COPY command, and its file dialog answers a grant, not a path
+        if (window.__goIPC !== undefined)
+          return showToast(I18next.capitalize(I18next.t('copy to/from')), I18next.capitalizeFirstLetter(I18next.t('the COPY command is not available in this build')) + '.', 'failure')
+
         let rightClickActionsMetadataModal = getElementMDBObject($('#rightClickActionsMetadata'), 'Modal')
 
         $('button#executeActionStatement').attr({

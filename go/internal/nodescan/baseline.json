@@ -49,7 +49,7 @@
     "require": 15
   },
   "renderer/js/events/common/navigation.js": {
-    "go_ipc": 1,
+    "go_ipc": 2,
     "webview": 4
   },
   "renderer/js/events/common/settings.js": {
@@ -65,7 +65,7 @@
     "webview": 6
   },
   "renderer/js/events/connections/ipc-cql-operations.js": {
-    "go_ipc": 2
+    "go_ipc": 3
   },
   "renderer/js/events/connections/ipc-misc.js": {
     "go_ipc": 2,

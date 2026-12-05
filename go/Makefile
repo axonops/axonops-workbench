@@ -65,7 +65,7 @@ help: ## List the targets
 bundle: ## Bundle the renderer pages (esbuild) into cmd/workbench/bundles
 	$(NODE) $(REPO)/tools/bundle/build.mjs
 
-build: ## Build bin/workbench (tags: gtk3 dev on Linux, dev elsewhere)
+build: bundle ## Bundle the renderer, then build bin/workbench (tags: gtk3 dev on Linux, dev elsewhere)
 	@mkdir -p bin
 	$(GO) build -tags '$(TAGS)' -o $(BIN) ./cmd/workbench
 
@@ -90,8 +90,8 @@ run-clean: build ## Build, then launch with a throwaway data root (KEEP=1 to kee
 	XDG_CONFIG_HOME="$$d/xdg/config" XDG_DATA_HOME="$$d/xdg/data" XDG_CACHE_HOME="$$d/xdg/cache" \
 	./$(BIN) $(ARGS)
 
-# Needs the cqlai module graph: run 'go mod download' first, with network.
-build-cqlai: ## Build bin/workbench-cqlai with the real CQL driver (needs network once)
+# Needs the cqlai module graph in the module cache (go mod download, with network, once).
+build-cqlai: bundle ## Bundle the renderer, then build bin/workbench-cqlai with the real CQL driver
 	@mkdir -p bin
 	$(GO) build -tags '$(TAGS) $(CQLAI_TAG)' -o $(BIN_CQLAI) ./cmd/workbench
 

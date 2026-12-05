@@ -13,9 +13,10 @@ not been run.
 | dev/probe tag guard (compile time, Makefile, script, tests) | Verified |
 | `.github/workflows/go-ci.yml` | Parsed as YAML only; never run on GitHub |
 | Windows and macOS cross-compile (`go build`/`go vet`) | Verified from Linux (windows with cgo off, darwin with `-tags purego` and cgo off). The native macOS/cgo build and any run are not verified |
-| Linux deb/rpm (nfpm), AppImage | Not written: `nfpm` is not installed here, so a config could not be validated |
-| macOS `.app`, signing, notarisation | Not written |
-| Windows NSIS/MSI, WebView2 bootstrapper | Not written |
+| Linux deb, rpm, tar.gz (nfpm 2.43.1) | Built on linux/arm64; deb listed with `dpkg-deb -I/-c`, rpm headers and file list read; binary run from the extracted deb under Xvfb. x86_64 not built here |
+| macOS `.app`, zip, dmg, pkg, signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
+| Windows NSIS installer | Built with makensis 3.11 from a cross-built exe (no warnings). Not run on Windows; signing not run |
+| `.github/workflows/go-release.yml` | actionlint clean; never run on GitHub |
 
 ## Release build
 
@@ -89,69 +90,92 @@ v7.1.0, setup-node v7.2.0, upload-artifact v7.0.2). Tool versions for `go instal
 (govulncheck v1.10.0, staticcheck 2026.2.2, gosec v2.30.0) are pinned by version, not
 by hash. The existing Electron workflows still use tags (`@v4`, `@v6`) and are untouched.
 
-## Linux (TODO)
+## Packaging
 
-- Packages: deb and rpm with nfpm (as in #1109), possibly AppImage. Not written; nfpm
-  config must be validated with `nfpm package` before it is committed.
-- Measured on the built binary (Debian 13 host): direct dependencies are
-  `libwebkit2gtk-4.1.so.0`, `libjavascriptcoregtk-4.1.so.0`, `libgtk-3.so.0`,
-  `libsoup-3.0.so.0`, `libgdk-3`, `libgdk_pixbuf-2.0`, `libglib-2.0`, `libgio-2.0`,
-  `libgobject-2.0`, `libX11`, `libc`. Highest glibc symbol used: GLIBC_2.34, as built here
-  (a build on an older image may need less; the baseline is whatever image CI builds on).
-  Package names: Debian/Ubuntu `libwebkit2gtk-4.1-0` and `libgtk-3-0`; the Electron deb's
-  list (`libnss3`, `libcups2`, `libgbm1` ...) is Chromium's and no longer applies.
-  `libsecret-1-0` (keychain through the Secret Service) is still needed at run time.
-- **RHEL/CentOS 9 is unresolved (#1105).** `webkit2gtk4.1` availability there is unverified
-  and may block rpm support for those releases. Until the `dnf` check is done, the rpm target
-  is limited to Fedora and distributions known to carry `webkit2gtk4.1`; document the change
-  against the "existing distro support" criterion of #1109.
-- GTK4/webkitgtk-6.0 is the Wails default; this build uses `-tags gtk3`. Revisit when
-  those packages are the baseline.
-- The Electron `.desktop` entry (name, keywords, icon `axonops-workbench`, category
-  Development) and `--no-sandbox` do not carry over; the icon is
-  `renderer/assets/images/axonops-icon-256x256.png`.
-- Ship `config/app-config.cfg` as the seed config (Electron shipped `config` and `data`
-  as extra resources); the packaged app currently takes `data/credits.db` next to the
-  executable only.
+Run `make -C go release` first, then the target for the platform you built on. All take
+`RELDIR` (default `dist/workbench-<os>-<arch>`), `PKGDIR` (default `dist/packages`) and
+`VERSION` (default: `package.json`, the workflow uses the tag).
 
-## macOS (TODO, nothing signed here)
+| Target | Output in `dist/packages` | Needs |
+|--------|---------------------------|-------|
+| `make -C go package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
+| `make -C go package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) | `makensis`; a release built with `GOOS=windows` (cgo off works from Linux) |
+| `make -C go package-macos` | `AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}`, `.sha256sum` each | macOS; unsigned unless the variables below are set |
 
-- Layout: `AxonOps Workbench.app/Contents/{MacOS/workbench, Resources/data/credits.db,
-  Resources/*.icns, Info.plist}`. The credits path (`creditsPath`) expects `data/`
-  next to the executable; the bundle layout needs that path decided.
-- Sign with the hardened runtime and the existing entitlements
-  (`resources/entitlements.mac.plist`, team ID in `package.json`), notarise, staple,
-  then build the pkg/dmg. Placeholders (names only; values come from the CI secret
-  store, never from files): `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_PASSWORD`,
-  `APPLE_TEAM_ID`.
+Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
+symlink (the binary resolves its real path, so the data is found), `.desktop` file, hicolor
+icons (16, 64, 128, 256, 512), licence and NOTICE under `/usr/share/doc/axonops-workbench`.
+macOS layout: `AxonOps Workbench.app/Contents/{MacOS/workbench, Resources/data/credits.db,
+Resources/axonops-icon-512x512.icns, Info.plist}`, bundle id `com.axonops.workbench.cassandra`;
+`creditsPath` reads `Contents/Resources/data` inside a bundle so no data file sits in `MacOS`.
 
-  ```
-  codesign --force --options runtime --timestamp --entitlements resources/entitlements.mac.plist \
-    --sign "$APPLE_SIGNING_IDENTITY" "AxonOps Workbench.app"
-  xcrun notarytool submit app.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" --wait
-  xcrun stapler staple "AxonOps Workbench.app"
-  ```
-  Not run; the commands are the standard ones, not tested against this binary.
-- Whether the Electron provisioning profile and Keychain access groups still apply to a
-  Wails binary is open (#1105 lists the Keychain and codesigning checks as manual).
-- arm64 and x64: the compile matrix has both; universal binary (`lipo`) is a choice to make.
+### Release workflow (`.github/workflows/go-release.yml`)
 
-## Windows (TODO)
+Manual (`workflow_dispatch`: `tag`, `publish`) on purpose: `release.yml` still runs on `v*` tags
+and would publish to the same release. Cut over by removing that trigger. Jobs: `build`
+(linux amd64 and arm64, macOS arm64 and amd64, windows amd64; `make release REQUIRE_CQLAI=1`,
+package, sign, upload artifact) and `publish` (only with `publish: true`; the only job with
+`contents: write`; combined `SHA256SUMS`, per-file `.sha256sum` kept for the brew job,
+`gh release upload --clobber` to an existing release). Actions are SHA-pinned; secrets are
+passed through `env:` only; signing steps run only when the secrets exist.
 
-- Binary: `-H windowsgui`, no cgo (verified to build from Linux). Needs the WebView2 runtime:
-  use Microsoft's Evergreen bootstrapper in the installer (download at install time) or the
-  fixed-version runtime; neither is written.
-- Installers: NSIS (as in #1109; reuse `resources/uninstaller.nsh` and the icon
-  `axonops-icon-256x256.ico`) and MSI (Electron produced both). Sign with the code-signing
-  certificate from the secret store (placeholders `WINDOWS_CERT`, `WINDOWS_CERT_PASSWORD`).
-- arm64: the Electron matrix in `release.yml` builds Windows x64 only; the Go build can add arm64 (cgo off), decide before adding.
-- The Windows WebView2 probe result is in #1105; the app itself has not been run on Windows.
+Secret names (as in `release.yml`):
 
-## Release workflow (TODO)
+| Purpose | Secrets |
+|---------|---------|
+| macOS app certificate | `CSC_LINK` (base64 p12), `CSC_KEY_PASSWORD` |
+| macOS installer certificate (pkg) | `CSC_INSTALLER_LINK`, `CSC_INSTALLER_KEY_PASSWORD` |
+| Notarisation | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` |
+| Windows (Azure Key Vault, AzureSignTool) | `AZURE_CREDENTIALS`, `AZURE_TENANT_ID`, `AZURE_KEY_VAULT_URI`, `AZURE_KEYVAULT_CERT_NAME` |
 
-A release workflow is not included: it needs secrets (signing, notarisation) and the
-decisions above. It should call `make release` with `REQUIRE_CQLAI=1 REQUIRE_SQLITE=1`,
-sign `SHA256SUMS`, and attach provenance (for example GitHub artifact attestations;
-needs `id-token: write` and `attestations: write` on that job only). The SBOM is
-`go-modules.txt` for now; a CycloneDX document (`cyclonedx-gomod`) is a follow-up.
+The signing identity names (`Developer ID Application/Installer: AXONOPS Limited (UJ776LUP23)`)
+are set in the workflow; the Installer one is copied from `release.yml`, the Application one
+is inferred from it and must be checked.
+
+## Distro support and documented changes
+
+| Target | Package | Depends on | Status |
+|--------|---------|------------|--------|
+| Debian 12/13, Ubuntu 22.04+ | deb | `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libsoup-3.0-0`, `libsecret-1-0`, `libx11-6`, `libc6 >= 2.34` | deb built and its binary ran on Debian 13 (arm64); other releases not tried |
+| Fedora | rpm | `webkit2gtk4.1`, `gtk3`, `libsoup3`, `libsecret`, `libX11` | package metadata read; not installed |
+| RHEL/CentOS/Rocky 9 | rpm | as above | Open (#1105): `webkit2gtk4.1` availability unchecked, so support may be lost |
+| Any glibc >= 2.34 with webkit2gtk-4.1 | tar.gz | libraries as above | not run |
+
+Direct libraries of the gtk3 build (`objdump -p`): `libwebkit2gtk-4.1`, `libjavascriptcoregtk-4.1`,
+`libgtk-3`, `libsoup-3.0`, `libgdk-3`, `libgdk_pixbuf-2.0`, `libglib/gio/gobject-2.0`, `libX11`, `libc`
+(highest symbol GLIBC_2.34 as built here). `libsecret` is loaded at run time for the keychain.
+GTK4/webkitgtk-6.0 is the Wails default; revisit when those are the baseline.
+
+Changes against the Electron release (issue acceptance criterion "document the changes"):
+
+- No AppImage: electron-builder did not produce one (`linux` target was `tar.gz deb rpm`).
+- The Windows MSI is dropped; only the NSIS installer is built.
+- The runtime dependency list changes from Chromium's (`libnss3`, `libcups2`, `libgbm1`, ...) to
+  webkit2gtk-4.1 and GTK3. Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
+  22.04) are no longer supported. The CI runner image sets the glibc floor (now ubuntu-24.04).
+- `--no-sandbox` is gone; the `.desktop` entry keeps name, keywords, icon and the Development category.
+- macOS keeps zip, dmg and pkg; the macOS x64 build runs on a native Intel runner, not Rosetta.
+- Windows arm64 is not built (Electron did not either); the scripts accept it.
+
+## Not verified here
+
+- Anything on macOS: app launch, codesign, notarisation, stapling, the keychain access group
+  with the embedded provisioning profile, the keychain import script.
+- Windows: running the installer, WebView2 install (downloaded at install time from Microsoft,
+  not hash-checked), signing. The exe has no icon, version resource or manifest: add a `.syso`
+  (`go-winres` or `wails3 generate syso`) before release; not done because the tool could not be
+  fetched to test it.
+- Linux x86_64 packages, installing the rpm, the AppImage question for a future release.
+- `go-release.yml` on GitHub; `make` and `nsis` installation on `windows-latest` (installed with choco).
+- Reproducibility of the packages (the tar.gz is normalised; deb/rpm timestamps are not checked).
+
+## Left for #1109 and the epic
+
+- Run the workflow on a test tag with the secrets set and fix what breaks; check the signing identities.
+- Decide the cut-over from `release.yml` (tag trigger, brew cask, SBOM job) and the MSI.
+- Windows exe resources; Windows arm64 if wanted.
+- Artifact attestations (`id-token: write` and `attestations: write` on the publish job only) and a
+  CycloneDX SBOM; `go-modules.txt` stays the SBOM until then.
+- `config/app-config.cfg` seed file is not shipped; `modernc.org/sqlite` is not in `go.mod`
+  (no About credits in a release until it is).
+- Binary size (79 MB) is above the 20-40 MB goal.

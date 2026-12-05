@@ -61,13 +61,20 @@ export function jsonfileModule() {
 
 // open: a link or a preview file name goes to the shell:open channel, which
 // opens only those and checks them again; any other target is refused.
+// Callers do not wait on the result, so a refusal is logged, not left as an
+// unhandled rejection.
 export function openModule() {
   return function open(target) {
+    let request = null
     if (typeof target === 'string') {
-      if (/^https?:\/\//i.test(target)) return window.IPCRenderer.invoke('shell:open', { url: target })
-      if (/^preview_item_[0-9a-f]{16}\.[a-z0-9]{2,5}$/.test(target)) return window.IPCRenderer.invoke('shell:open', { preview: target })
+      if (/^https?:\/\//i.test(target)) request = { url: target }
+      else if (/^preview_item_[0-9a-f]{16}\.[a-z0-9]{2,5}$/.test(target)) request = { preview: target }
     }
-    return Promise.reject(new Error('this target is not opened'))
+    if (request === null) {
+      console.warn('Open: this target is not opened')
+      return Promise.resolve()
+    }
+    return window.IPCRenderer.invoke('shell:open', request).catch((error) => console.warn('Open:', (error && error.message) || error))
   }
 }
 

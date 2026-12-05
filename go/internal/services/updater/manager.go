@@ -1,7 +1,8 @@
 // Package updater asks GitHub whether the project has a newer release. The
 // Electron renderer did this from the page with Axios; the Go build's policy
 // lets a page connect to the app's own origin only, so the request is made
-// here, to one fixed address, and the page gets three values back.
+// here, to one fixed address, and the page gets the version, the release link,
+// plain-text notes and the asset links back.
 //
 // Manager does the work for Go code. The address is a constant: the only way
 // to change it is the Go-only WithEndpoint option, which tests use to point

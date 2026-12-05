@@ -69,6 +69,7 @@ func run() error {
 	}
 	store := config.NewStore(cfgPath, logMgr)
 	seedConfig(context.Background(), store)
+	upgradeConfig(context.Background(), store)
 	if _, err := store.SweepStaleTemp(); err != nil {
 		_ = logMgr.AddLog(context.Background(), "error", "Error in process configuration. Details: "+err.Error())
 	}

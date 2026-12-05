@@ -13,6 +13,9 @@
 #   fresh    notice not acknowledged: the probe ticks the box in the intro
 #   firstrun no config file at all: the app writes it (mode 600, logging off),
 #            then as fresh
+#   upgrade  a config file of an earlier release (fewer keys, a comment, user
+#            values): the app adds the missing keys with their defaults and
+#            keeps the rest, mode 600
 #   webview  a loopback page stands in for the AxonOps dashboard: it is put in a
 #            sandboxed frame and opened in a web window, and what it can reach is checked
 # env: PROBE_BIN (a prebuilt binary), PROBE_NODE_MODULES (an installed
@@ -73,6 +76,10 @@ run_scenario() {
     logging) sed -i 's/^loggingEnabled=.*/loggingEnabled=true/' "$dir/root/config/app-config.cfg" ;;
     fresh) sed -i 's/^cassandraCopyrightAcknowledged=.*/cassandraCopyrightAcknowledged=false/' "$dir/root/config/app-config.cfg" ;;
     firstrun) rm -f "$dir/root/config/app-config.cfg"; probe=fresh ;;
+    upgrade)
+      printf '%s\n' '# kept by the user' '[security]' 'loggingEnabled=false' 'cassandraCopyrightAcknowledged=true' '' '[ui]' 'theme=dark' 'language=en' >"$dir/root/config/app-config.cfg"
+      chmod 644 "$dir/root/config/app-config.cfg"
+      probe=normal ;;
   esac
 
   export HOME="$dir/home" XDG_CONFIG_HOME="$dir/home/.config" XDG_DATA_HOME="$dir/home/.local/share" XDG_CACHE_HOME="$dir/home/.cache"
@@ -107,6 +114,16 @@ run_scenario() {
     fi
   fi
 
+  if [ "$name" = upgrade ]; then
+    local cfg="$dir/root/config/app-config.cfg"
+    if [ "$(stat -c %a "$cfg" 2>/dev/null)" != 600 ] || [ "$(head -n 1 "$cfg")" != "# kept by the user" ] ||
+       ! grep -q '^theme=dark' "$cfg" || ! grep -q '^previewBlob=true' "$cfg" || ! grep -q '^checkForUpdates=true' "$cfg" ||
+       ! grep -q '^\[containersManagementToolsPaths\]' "$cfg" || [ "$(grep -c '^\[ui\]' "$cfg")" != 1 ]; then
+      echo "FAIL upgrade: the config was not completed with its comment, values and mode 600 kept" >&2
+      status=1
+    fi
+  fi
+
   echo "== scenario: $name"
   if [ -s "$dir/results.json" ]; then
     python3 -I - "$dir/results.json" <<'PY'
@@ -125,7 +142,7 @@ PY
 }
 
 overall=0
-for s in ${SCENARIOS:-normal logging fresh firstrun webview}; do
+for s in ${SCENARIOS:-normal logging fresh firstrun upgrade webview}; do
   run_scenario "$s" || overall=1
 done
 exit "$overall"

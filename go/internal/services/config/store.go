@@ -120,11 +120,17 @@ func ReadFile(path string) (*File, error) {
 // written through, not replaced. The mode of an existing file is kept; a new
 // file gets 0600. The directory must already exist.
 func WriteFile(path string, f *File) error {
+	return writeText(path, f.String(), 0)
+}
+
+// writeText is WriteFile for text already rendered. A fixed mode other than 0
+// is given to the file even when one exists.
+func writeText(path, text string, fixed os.FileMode) error {
 	target, mode := path, os.FileMode(defaultFileMod)
 	switch resolved, err := filepath.EvalSymlinks(path); {
 	case err == nil:
 		target = resolved
-		if st, serr := os.Stat(resolved); serr == nil {
+		if st, serr := os.Stat(resolved); serr == nil && fixed == 0 {
 			mode = st.Mode().Perm()
 		}
 	case !errors.Is(err, fs.ErrNotExist):
@@ -141,7 +147,7 @@ func WriteFile(path string, f *File) error {
 		return fmt.Errorf("write config: %w", bare(err))
 	}
 	defer os.Remove(tmp.Name()) // no-op after a successful rename
-	if _, err := tmp.WriteString(f.String()); err != nil {
+	if _, err := tmp.WriteString(text); err != nil {
 		tmp.Close()
 		return fmt.Errorf("write config: %w", bare(err))
 	}

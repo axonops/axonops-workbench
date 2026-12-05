@@ -22,3 +22,15 @@ type configSeeder interface {
 func seedConfig(ctx context.Context, s configSeeder) {
 	_, _ = s.Seed(ctx, defaultConfig)
 }
+
+type configUpgrader interface {
+	Upgrade(ctx context.Context, defaults []byte) (int, error)
+}
+
+// upgradeConfig adds the settings a newer release introduced to a config file
+// an earlier one made, with their defaults and without touching any value the
+// user has. It runs after seedConfig on every start and writes only when a key
+// is missing. Failing to is not fatal: the store has logged it.
+func upgradeConfig(ctx context.Context, s configUpgrader) {
+	_, _ = s.Upgrade(ctx, defaultConfig)
+}

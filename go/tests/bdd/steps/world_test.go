@@ -43,6 +43,7 @@ type world struct {
 	snapshot  []byte // bytes of cfgPath when it was written by a Given step
 	hasSnap   bool
 	seeded    bool
+	upgraded  int
 	loaded    *config.File
 	value     string
 	found     bool

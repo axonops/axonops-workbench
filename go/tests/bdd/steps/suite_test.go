@@ -14,6 +14,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.After(w.after)
 	registerShared(sc, w)
 	registerConfig(sc, w)
+	registerConfigUpgrade(sc, w)
 	registerLogging(sc, w)
 	registerCrypto(sc, w)
 	registerKeychain(sc, w)

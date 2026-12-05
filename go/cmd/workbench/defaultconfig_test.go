@@ -94,3 +94,69 @@ func TestSeedConfig_CreatesOnceAndKeepsAcknowledgement(t *testing.T) {
 		t.Fatalf("acknowledged = %q after the second start", v)
 	}
 }
+
+func TestUpgradeConfig_AddsKeysANewerReleaseIntroducedAndKeepsTheUsersValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config", "app-config.cfg")
+	if err := ensureConfigDir(path); err != nil {
+		t.Fatal(err)
+	}
+	// A file of an earlier release: an older set of keys, some values changed.
+	old := "[security]\nloggingEnabled=true\ncassandraCopyrightAcknowledged=true\n\n[ui]\ntheme=dark\nlanguage=fr\n"
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st := config.NewStore(path, nil)
+	seedConfig(context.Background(), st)
+	upgradeConfig(context.Background(), st)
+
+	f, err := config.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := config.Parse(string(defaultConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sec := range def.Sections() {
+		items, _ := def.Items(sec)
+		for _, it := range items {
+			if _, ok := f.Raw(sec, it.Key); !ok {
+				t.Errorf("[%s] %s was not added", sec, it.Key)
+			}
+		}
+	}
+	for k, want := range map[[2]string]string{
+		{"security", "loggingEnabled"}:                 "true",
+		{"security", "cassandraCopyrightAcknowledged"}: "true",
+		{"ui", "theme"}:                                "dark",
+		{"ui", "language"}:                             "fr",
+		{"updates", "checkForUpdates"}:                 "true",
+	} {
+		if v, _ := f.Raw(k[0], k[1]); v != want {
+			t.Errorf("%v = %q, want %q", k, v, want)
+		}
+	}
+
+	// A second start changes nothing.
+	before, _ := os.ReadFile(path)
+	upgradeConfig(context.Background(), st)
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) {
+		t.Error("the second start rewrote the file")
+	}
+}
+
+func TestUpgradeConfig_AFileItCannotReadIsLeftAsItIs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config", "app-config.cfg")
+	if err := ensureConfigDir(path); err != nil {
+		t.Fatal(err)
+	}
+	broken := "[ui]\ntheme=dark\nthis line has no separator\n"
+	if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upgradeConfig(context.Background(), config.NewStore(path, nil))
+	if b, _ := os.ReadFile(path); string(b) != broken {
+		t.Errorf("file = %q", b)
+	}
+}

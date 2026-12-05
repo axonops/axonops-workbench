@@ -36,6 +36,7 @@ type cqlCluster struct {
 	columns   map[string][]cqlai.ColumnInfo
 	blockMeta bool
 	useErr    error
+	uses      []string
 	// clusterName and partitioner answer the read of system.local that the
 	// schema tree starts with; metaErr fails every metadata read.
 	clusterName string
@@ -322,12 +323,13 @@ func (s *cqlSession) Info(ctx context.Context) (cqlai.Info, error) {
 	return cqlai.Info{Version: s.version, Datacenter: "dc1", Datacenters: []string{"dc1", "dc2"}}, nil
 }
 
-func (s *cqlSession) Use(ctx context.Context, _ string) error {
+func (s *cqlSession) Use(ctx context.Context, keyspace string) error {
 	if err := s.meta(ctx); err != nil {
 		return err
 	}
 	s.c.mu.Lock()
 	defer s.c.mu.Unlock()
+	s.c.uses = append(s.c.uses, keyspace)
 	return s.c.useErr
 }
 

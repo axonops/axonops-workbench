@@ -16,8 +16,8 @@ import (
 // the statements of the session that follow, and answer in the words of
 // cqlsh. The commands that need cqlsh itself (COPY, CAPTURE, SHOW, LOGIN,
 // CLEAR, EXPAND, SOURCE, HELP) are answered with a fixed text instead of
-// reaching the server as a syntax error. DESCRIBE is not here: it goes to the
-// cluster as before.
+// reaching the server as a syntax error. DESCRIBE and USE need the schema and
+// are in group_cql_describe.go.
 
 const (
 	defaultConsistency = "LOCAL_ONE"

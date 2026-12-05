@@ -218,7 +218,8 @@ func TestPtyCommand_CQLWithShellWordsInsideIsStillCQL(t *testing.T) {
 		"-- TRACING ON\nSELECT 1",
 		"/* CONSISTENCY ALL */ SELECT 1",
 		"INSERT INTO t (a) VALUES ('PAGING OFF')",
-		"DESCRIBE KEYSPACES",
+		"SELECT * FROM t; -- DESCRIBE KEYSPACES",
+		"SELECT 'DESC TABLE x' FROM t;",
 	} {
 		before := len(r.cql.execs)
 		commandOn(t, r, stmt)

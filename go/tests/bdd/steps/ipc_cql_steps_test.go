@@ -192,6 +192,50 @@ func (w *world) clusterRanNoStatement() error {
 	return nil
 }
 
+func (w *world) clusterSwitchedKeyspace(ks string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.uses) == 0 || c.uses[len(c.uses)-1] != ks {
+		return fmt.Errorf("the keyspace switches were %v, want the last to be %q", c.uses, ks)
+	}
+	return nil
+}
+
+func (w *world) clusterSwitchedNoKeyspace() error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.uses) != 0 {
+		return fmt.Errorf("the keyspace was switched to %v", c.uses)
+	}
+	return nil
+}
+
+func (w *world) clusterRanOnlyStatement(stmt string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, r := range c.requests {
+		if r.Statement != stmt {
+			return fmt.Errorf("the cluster ran %q", r.Statement)
+		}
+	}
+	return nil
+}
+
+func (w *world) clusterRanTheStatement(stmt string) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, r := range c.requests {
+		if r.Statement == stmt {
+			return nil
+		}
+	}
+	return fmt.Errorf("the cluster did not run %q", stmt)
+}
+
 func (w *world) clusterDidNotTraceTheLastStatement() error {
 	c := w.cqc()
 	c.mu.Lock()
@@ -369,6 +413,10 @@ func registerIPCCQL(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the reply on "([^"]*)" has no "([^"]*)"$`, w.replyHasNo)
 	sc.Step(`^reply (\d+) on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.nthReplyHas)
 	sc.Step(`^the cluster ran no statement$`, w.clusterRanNoStatement)
+	sc.Step(`^the cluster switched the session to the keyspace "([^"]*)"$`, w.clusterSwitchedKeyspace)
+	sc.Step(`^the cluster switched no keyspace$`, w.clusterSwitchedNoKeyspace)
+	sc.Step(`^the cluster ran only the statement "([^"]*)"$`, w.clusterRanOnlyStatement)
+	sc.Step(`^the cluster ran the statement "([^"]*)"$`, w.clusterRanTheStatement)
 	sc.Step(`^the cluster did not trace the last statement$`, w.clusterDidNotTraceTheLastStatement)
 	sc.Step(`^the cluster ran the last statement with a page of (\d+) rows$`, w.clusterRanLastWithPageSize)
 	sc.Step(`^the reply on "([^"]*)" is empty$`, w.replyIsEmpty)

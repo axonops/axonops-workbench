@@ -32,6 +32,13 @@ type fakeCQL struct {
 	execErr    error
 	nextRes    cqlai.ExecuteResult
 
+	keyspaces []cqlai.KeyspaceInfo
+	tables    map[string][]cqlai.TableSummary
+	objects   map[string]map[string][]string
+	listErr   error
+	uses      []string
+	useErr    error
+
 	meta    cqlai.ClusterMetadata
 	metaErr error
 	ddl     string
@@ -140,6 +147,31 @@ func (f *fakeCQL) DDL(_ context.Context, id, kind, keyspace, name string) (strin
 	defer f.mu.Unlock()
 	f.ddls = append(f.ddls, [4]string{id, kind, keyspace, name})
 	return f.ddl, f.ddlErr
+}
+
+func (f *fakeCQL) Keyspaces(_ context.Context, _ string) ([]cqlai.KeyspaceInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.keyspaces, f.listErr
+}
+
+func (f *fakeCQL) Tables(_ context.Context, _, keyspace string) ([]cqlai.TableSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tables[keyspace], f.listErr
+}
+
+func (f *fakeCQL) Objects(_ context.Context, _, keyspace string) (map[string][]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.objects[keyspace], f.listErr
+}
+
+func (f *fakeCQL) UseKeyspace(_ context.Context, _, keyspace string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.uses = append(f.uses, keyspace)
+	return f.useErr
 }
 
 type fakeTunnels struct {

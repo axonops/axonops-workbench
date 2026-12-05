@@ -75,6 +75,10 @@ type cqlAPI interface {
 	TestConnection(ctx context.Context, req cqlai.ConnectRequest) (cqlai.TestResult, error)
 	Metadata(ctx context.Context, id string) (cqlai.ClusterMetadata, error)
 	DDL(ctx context.Context, id, kind, keyspace, name string) (string, error)
+	Keyspaces(ctx context.Context, id string) ([]cqlai.KeyspaceInfo, error)
+	Tables(ctx context.Context, id, keyspace string) ([]cqlai.TableSummary, error)
+	Objects(ctx context.Context, id, keyspace string) (map[string][]string, error)
+	UseKeyspace(ctx context.Context, id, keyspace string) error
 	Trace(ctx context.Context, id string) (cqlai.Trace, error)
 }
 
@@ -157,6 +161,7 @@ type cqlSession struct {
 	consistency string // empty is the session's own level
 	serial      string
 	pagingOff   bool
+	keyspace    string // what USE set; empty until one ran
 }
 
 type cqlTest struct {
@@ -959,6 +964,9 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 	}
 	if stmt == "" {
 		return reply(failedOutput(stmt, cqlai.ErrInvalidRequest))
+	}
+	if sc, ok := parseSchema(stmt); ok {
+		return h.schemaCommand(ctx, c, p, stmt, sc)
 	}
 	if sh, ok := parseShell(stmt); ok {
 		msg := shellText(sh.name)

@@ -26,6 +26,7 @@ type fakeSession struct {
 	table     func(ctx context.Context, ks, t string) (TableDetail, error)
 	ddl       func(ctx context.Context, kind, ks, name string) (string, error)
 	trace     func(ctx context.Context) (Trace, error)
+	qtrace    func(ctx context.Context, id string) (QueryTrace, error)
 	info      func(ctx context.Context) (Info, error)
 	use       func(ctx context.Context, ks string) error
 
@@ -101,6 +102,14 @@ func (f *fakeSession) Trace(ctx context.Context) (Trace, error) {
 		return f.trace(ctx)
 	}
 	return Trace{}, ErrNoTrace
+}
+
+func (f *fakeSession) QueryTrace(ctx context.Context, id string) (QueryTrace, error) {
+	defer f.enter()()
+	if f.qtrace != nil {
+		return f.qtrace(ctx, id)
+	}
+	return QueryTrace{}, ErrNoTrace
 }
 
 func (f *fakeSession) Info(ctx context.Context) (Info, error) {

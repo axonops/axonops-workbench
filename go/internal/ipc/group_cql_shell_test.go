@@ -135,55 +135,100 @@ func TestPtyCommand_ConsistencyAndPagingApplyToLaterStatements(t *testing.T) {
 	}
 }
 
-func TestPtyCommand_TracingTracesFollowingStatementsAndAppendsTheTrace(t *testing.T) {
+const testTraceSession = "8f1a6b40-0000-11ef-8000-0242ac110002"
+
+func TestPtyCommand_TracingTracesFollowingStatementsAndNamesTheTraceSession(t *testing.T) {
 	r := newCQLRig(t, storedSource())
 	openSession(t, r)
-	r.cql.traceRes = cqlai.Trace{Headers: []string{"Event", "Activity"}, Rows: [][]string{{"1a2b3c4d", "Parsing"}, {"short"}}}
-	r.cql.execRes = cqlai.ExecuteResult{Columns: []cqlai.Column{{Name: "a", Type: "int"}}, Rows: [][]any{{1}}}
+	r.cql.execRes = cqlai.ExecuteResult{Columns: []cqlai.Column{{Name: "a", Type: "int"}}, Rows: [][]any{{1}}, TraceID: testTraceSession}
 	commandOn(t, r, "TRACING ON")
 	replies := commandOn(t, r, "SELECT a FROM t")
-	if len(replies) != 2 || replies[1].Channel != "pty:data:conn1" {
+	if len(replies) != 1 || replies[0].Channel != "pty:data:conn1" {
 		t.Fatalf("replies %+v", replies)
 	}
 	if !r.cql.execs[0].Trace {
 		t.Fatal("the statement was not traced")
 	}
-	want := `{"output":{"success":true,"identifier":"TRACE","allCompleted":true,"data":{"rows":[{"Event":"1a2b3c4d","Activity":"Parsing"}]}},"blockID":"b"}`
-	if got := asJSON(t, replies[1].Payload); got != want {
-		t.Fatalf("\n got %s\nwant %s", got, want)
+	got := asJSON(t, replies[0].Payload)
+	if !strings.Contains(got, `"traceSessionId":"`+testTraceSession+`"`) || strings.Contains(got, "TRACE") {
+		t.Fatalf("output %s", got)
+	}
+	if r.cql.traceN != 0 {
+		t.Fatalf("the trace was read with the statement: %d reads", r.cql.traceN)
 	}
 	commandOn(t, r, "TRACING OFF")
-	if replies = commandOn(t, r, "SELECT a FROM t"); len(replies) != 1 || r.cql.execs[1].Trace {
+	r.cql.execRes.TraceID = ""
+	replies = commandOn(t, r, "SELECT a FROM t")
+	if len(replies) != 1 || r.cql.execs[1].Trace || strings.Contains(asJSON(t, replies[0].Payload), "traceSessionId") {
 		t.Fatalf("tracing is off: %d replies, %+v", len(replies), r.cql.execs[1])
 	}
 }
 
-func TestPtyCommand_TraceThatIsNotThereAnswersAFixedText(t *testing.T) {
+func queryTracing(t *testing.T, r *cqlRig, payload string) (any, bool) {
+	t.Helper()
+	replies := r.send(t, PtyQueryTracing, payload)
+	if len(replies) != 1 || replies[0].Channel != "connection:query-tracing:req1" {
+		t.Fatalf("replies %+v", replies)
+	}
+	return replies[0].Payload, replies[0].Payload != nil
+}
+
+func TestPtyQueryTracing_AnswersTheEventsInThePanelShape(t *testing.T) {
 	r := newCQLRig(t, storedSource())
 	openSession(t, r)
-	r.cql.traceErr = errors2("db-secret.internal")
-	commandOn(t, r, "TRACING ON")
-	replies := commandOn(t, r, "SELECT 1")
-	got := asJSON(t, replies[1].Payload)
-	if !strings.Contains(got, "No trace was recorded for this statement.") || strings.Contains(got, "secret") {
-		t.Fatalf("trace failure: %s", got)
+	r.cql.traceRes = cqlai.QueryTrace{
+		Session: cqlai.TraceSession{SessionID: testTraceSession, Coordinator: "10.0.0.1", Duration: 900},
+		Events:  []cqlai.TraceEvent{{Activity: "Parsing", EventID: "e1", Source: "10.0.0.1", SourceElapsed: 41, SessionID: testTraceSession}},
 	}
-	// A not-yet-written trace is read again, a bounded number of times.
-	r2 := newCQLRig(t, storedSource())
-	openSession(t, r2)
-	r2.cql.traceErr = cqlai.ErrNoTrace
-	commandOn(t, r2, "TRACING ON")
-	commandOn(t, r2, "SELECT 1")
-	if r2.cql.traceN != traceAttempts {
-		t.Fatalf("trace reads = %d", r2.cql.traceN)
+	p, ok := queryTracing(t, r, `{"id":"req1","connectionID":"conn1","sessionID":"`+strings.ToUpper(testTraceSession)+`"}`)
+	if !ok {
+		t.Fatal("empty answer")
 	}
-	// A statement the server refused has no trace to read.
-	r3 := newCQLRig(t, storedSource())
-	openSession(t, r3)
-	r3.cql.execRes = cqlai.ExecuteResult{Error: &cqlai.StatementError{Code: 8192, Message: "bad"}}
-	commandOn(t, r3, "TRACING ON")
-	if replies = commandOn(t, r3, "SELEC"); len(replies) != 1 || r3.cql.traceN != 0 {
-		t.Fatalf("refused statement: %d replies, %d reads", len(replies), r3.cql.traceN)
+	got := asJSON(t, p)
+	for _, want := range []string{`"result":{"success":true,"data":{"session":{"sessionId":"` + testTraceSession + `"`, `"events":[{"activity":"Parsing"`, `"source_elapsed":41`, `"event_id":"e1"`, `"connectionID":"conn1"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %s in %s", want, got)
+		}
+	}
+	if len(r.cql.traceIDs) != 1 || r.cql.traceIDs[0] != testTraceSession {
+		t.Fatalf("asked for %v", r.cql.traceIDs)
+	}
+}
+
+func TestPtyQueryTracing_AnythingElseIsTheEmptyAnswer(t *testing.T) {
+	good := `{"id":"req1","connectionID":"conn1","sessionID":"` + testTraceSession + `"}`
+	// No events, an error that names a host, and a trace not written are all empty.
+	for name, set := range map[string]func(*fakeCQL){
+		"no events":  func(f *fakeCQL) { f.traceRes = cqlai.QueryTrace{Events: []cqlai.TraceEvent{}} },
+		"driver":     func(f *fakeCQL) { f.traceErr = errors2("db-secret.internal") },
+		"not yet":    func(f *fakeCQL) { f.traceErr = cqlai.ErrNoTrace },
+		"unknown ID": func(f *fakeCQL) { f.traceErr = cqlai.ErrNotFound },
+	} {
+		r := newCQLRig(t, storedSource())
+		openSession(t, r)
+		set(r.cql)
+		p, ok := queryTracing(t, r, good)
+		if ok || strings.Contains(asJSON(t, p), "secret") {
+			t.Fatalf("%s: answered %v", name, p)
+		}
+		if name == "not yet" && r.cql.traceN != traceAttempts {
+			t.Fatalf("trace reads = %d", r.cql.traceN)
+		}
+	}
+	// A session ID that is not a UUID never reaches the cluster.
+	r := newCQLRig(t, storedSource())
+	openSession(t, r)
+	for _, bad := range []string{"ab", "x y", "' OR 1=1", testTraceSession + "0", ""} {
+		if _, ok := queryTracing(t, r, `{"id":"req1","connectionID":"conn1","sessionID":`+jsonString(bad)+`}`); ok {
+			t.Fatalf("%q was answered", bad)
+		}
+	}
+	// No session of this connection is open.
+	if _, ok := queryTracing(t, r, `{"id":"req1","connectionID":"nothing","sessionID":"`+testTraceSession+`"}`); ok {
+		t.Fatal("unknown connection was answered")
+	}
+	if r.cql.traceN != 0 {
+		t.Fatalf("the cluster was asked %d times", r.cql.traceN)
 	}
 }
 

@@ -18,6 +18,7 @@ Feature: Bound surface of the cqlai service
       | Metadata       |
       | NextPage       |
       | Objects        |
+      | QueryTrace     |
       | Status         |
       | Table          |
       | Tables         |

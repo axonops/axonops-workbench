@@ -62,6 +62,9 @@ type Page struct {
 	PageState []byte
 	Warnings  []string
 	Keyspace  string
+	// TraceID is the Cassandra trace session of the statement, a UUID, when
+	// the request asked for a trace and the driver can tell which it is.
+	TraceID string
 }
 
 // KeyspaceInfo describes a keyspace.
@@ -109,6 +112,37 @@ type Trace struct {
 	Rows    [][]string `json:"rows"`
 }
 
+// QueryTrace is one trace session of the cluster: what system_traces holds for
+// a traced statement. Nothing in it names the client or carries the
+// statement's parameters.
+type QueryTrace struct {
+	Session TraceSession `json:"session"`
+	Events  []TraceEvent `json:"events"`
+}
+
+// TraceSession is the summary of a trace session. Duration is in microseconds.
+type TraceSession struct {
+	SessionID   string `json:"sessionId"`
+	Command     string `json:"command,omitempty"`
+	Coordinator string `json:"coordinator"`
+	Duration    int64  `json:"duration"`
+	StartedAt   string `json:"startedAt"`
+	Request     string `json:"request,omitempty"`
+}
+
+// TraceEvent is one step of a trace session, in the keys the trace panel
+// reads. SourceElapsed is in microseconds.
+type TraceEvent struct {
+	Activity      string `json:"activity"`
+	EventID       string `json:"event_id"`
+	Timestamp     string `json:"timestamp"`
+	Source        string `json:"source"`
+	SourceElapsed int64  `json:"source_elapsed"`
+	SourcePort    int    `json:"source_port,omitempty"`
+	Thread        string `json:"thread,omitempty"`
+	SessionID     string `json:"session_id"`
+}
+
 // Session is one open cqlai session. The Manager never calls two methods at
 // once on a Session and closes it exactly once.
 type Session interface {
@@ -135,6 +169,10 @@ type Session interface {
 	// Trace is the trace of the last statement run with Trace set. It returns
 	// ErrNoTrace when there is none.
 	Trace(ctx context.Context) (Trace, error)
+	// QueryTrace reads one trace session by its ID, a UUID the Manager has
+	// checked. It returns ErrNoTrace when the cluster has none by that ID,
+	// or none written yet.
+	QueryTrace(ctx context.Context, traceID string) (QueryTrace, error)
 	// Version is the Cassandra release version.
 	Version() string
 	// Close ends the session.

@@ -1116,3 +1116,81 @@ func TestTestConnection(t *testing.T) {
 		t.Fatalf("invalid: %v", err)
 	}
 }
+
+const testTraceID = "8f1a6b40-0000-11ef-8000-0242ac110002"
+
+func TestQueryTrace_ReadsBoundedEventsOfAValidID(t *testing.T) {
+	d := &fakeDriver{}
+	m := newTestManager(t, d)
+	id, fs := connect(t, m, d)
+	var asked []string
+	fs.qtrace = func(_ context.Context, traceID string) (QueryTrace, error) {
+		asked = append(asked, traceID)
+		t := QueryTrace{Session: TraceSession{SessionID: "other", Coordinator: strings.Repeat("c", 5000)}}
+		for i := 0; i < maxTraceEvents+50; i++ {
+			t.Events = append(t.Events, TraceEvent{Activity: strings.Repeat("a", 9000), SessionID: "other"})
+		}
+		return t, nil
+	}
+	got, err := m.QueryTrace(context.Background(), id, strings.ToUpper(testTraceID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != testTraceID {
+		t.Fatalf("driver asked for %v", asked)
+	}
+	if len(got.Events) != maxTraceEvents || len(got.Events[0].Activity) != maxTraceText ||
+		got.Session.SessionID != testTraceID || got.Events[0].SessionID != testTraceID || len(got.Session.Coordinator) != maxNameBytes {
+		t.Fatalf("result not bounded: %d events, %d activity bytes, session %q", len(got.Events), len(got.Events[0].Activity), got.Session.SessionID)
+	}
+}
+
+func TestQueryTrace_RefusesWhatIsNotAUUID(t *testing.T) {
+	d := &fakeDriver{}
+	m := newTestManager(t, d)
+	id, fs := connect(t, m, d)
+	fs.qtrace = func(context.Context, string) (QueryTrace, error) {
+		t.Fatal("the driver must not be asked")
+		return QueryTrace{}, nil
+	}
+	for _, bad := range []string{"", "ab", testTraceID + "x", "' OR 1=1 --", "8f1a6b40000011ef800002420ac110002", "8f1a6b40-0000-11ef-8000-0242ac11000g", testTraceID + "\n"} {
+		if _, err := m.QueryTrace(context.Background(), id, bad); !errors.Is(err, ErrInvalidRequest) {
+			t.Fatalf("%q: err = %v", bad, err)
+		}
+	}
+	if _, err := m.QueryTrace(context.Background(), "nope", testTraceID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown session: %v", err)
+	}
+}
+
+func TestQueryTrace_NoTraceAndDriverFailure(t *testing.T) {
+	d := &fakeDriver{}
+	m := newTestManager(t, d)
+	id, fs := connect(t, m, d)
+	if _, err := m.QueryTrace(context.Background(), id, testTraceID); !errors.Is(err, ErrNoTrace) {
+		t.Fatalf("no trace: %v", err)
+	}
+	fs.qtrace = func(context.Context, string) (QueryTrace, error) { return QueryTrace{}, ErrExecute }
+	if _, err := m.QueryTrace(context.Background(), id, testTraceID); !errors.Is(err, ErrExecute) {
+		t.Fatalf("failure: %v", err)
+	}
+}
+
+func TestExecute_CarriesTheTraceSessionOfAValidID(t *testing.T) {
+	d := &fakeDriver{}
+	m := newTestManager(t, d)
+	id, fs := connect(t, m, d)
+	traceID := strings.ToUpper(testTraceID)
+	fs.query = func(context.Context, PageRequest) (Page, error) {
+		return Page{Columns: []Column{{"id", "int"}}, Rows: [][]any{{1}}, TraceID: traceID}, nil
+	}
+	res, err := m.Execute(context.Background(), id, ExecuteRequest{Statement: "SELECT id FROM t", Trace: true})
+	if err != nil || res.TraceID != testTraceID {
+		t.Fatalf("trace id = %q, %v", res.TraceID, err)
+	}
+	traceID = "not a uuid"
+	res, err = m.Execute(context.Background(), id, ExecuteRequest{Statement: "SELECT id FROM t", Trace: true})
+	if err != nil || res.TraceID != "" {
+		t.Fatalf("trace id = %q, %v", res.TraceID, err)
+	}
+}

@@ -1,10 +1,9 @@
-# Running a file of CQL statements (SOURCE) and reading a query trace are not
-# possible with what cqlai makes public: its statement splitter and file runner
-# are internal, and a trace can only be read for the last traced statement,
-# without Cassandra's trace session ID. The page is still answered on every
-# channel it waits on, with a fixed text and never with the file's path, so no
-# work area is left busy. The stop button of a file run stops the statement the
-# session is running.
+# Running a file of CQL statements (SOURCE) is not possible with what cqlai
+# makes public: its statement splitter and file runner are internal. The page
+# is still answered on every channel it waits on, with a fixed text and never
+# with the file's path, so no work area is left busy. The stop button of a file
+# run stops the statement the session is running. The trace button of a traced
+# statement reads its trace session from the cluster.
 #
 # Isolation: each scenario works in its own temporary workbench folder, with
 # its own fake cluster, removed in the After hook. Scenarios are parallel-safe.
@@ -42,10 +41,48 @@ Feature: File runs, their stop button and query traces behind the pty channels
     Then the reply on "pty:stop-source-execution:connection-nothing" has "output.success" equal to true
     And the reply on "pty:stop-source-execution:connection-nothing" has "output.cancelled" equal to false
 
-  Scenario: A query trace is refused with no result
-    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"e5a0b6d0-0000-11ef-8000-000000000001"}
+  Scenario: The trace button of a traced statement gets the events of its trace session
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8F1A6B40-0000-11EF-8000-0242AC110002"}
+    Then the reply on "connection:query-tracing:req9" has "result.success" equal to true
+    And the reply on "connection:query-tracing:req9" has "connectionID" equal to "connection-aaaa111111"
+    And the reply on "connection:query-tracing:req9" has "result.data.session.sessionId" equal to "8f1a6b40-0000-11ef-8000-0242ac110002"
+    And the reply on "connection:query-tracing:req9" has 3 entries at "result.data.events"
+    And the reply on "connection:query-tracing:req9" has "result.data.events.0.activity" equal to "Parsing statement"
+    And the reply on "connection:query-tracing:req9" has "result.data.events.2.source_elapsed" equal to 310
+    And the reply on "connection:query-tracing:req9" has "result.data.events.0.source" equal to "10.0.0.1"
+    And the reply on "connection:query-tracing:req9" has "result.data.events.0.session_id" equal to "8f1a6b40-0000-11ef-8000-0242ac110002"
+    And the reply on "connection:query-tracing:req9" has no "result.data.session.client"
+
+  Scenario: A trace with more events than a reply may carry is cut
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110003"}
+    Then the reply on "connection:query-tracing:req9" has 1000 entries at "result.data.events"
+
+  Scenario Outline: A trace that cannot be given is the empty answer
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"<session>"}
     Then the reply on "connection:query-tracing:req9" is empty
-    And the cluster saw no statement mentioning "system_traces"
+    And the reply on "connection:query-tracing:req9" does not contain "secret"
+
+    Examples:
+      | session                              |
+      | 8f1a6b40-0000-11ef-8000-0242ac110009 |
+      | 8f1a6b40-0000-11ef-8000-0242ac110004 |
+
+  Scenario Outline: A session ID that is not a UUID never reaches the cluster
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"<session>"}
+    Then the reply on "connection:query-tracing:req9" is empty
+    And the cluster was asked for no trace session
+
+    Examples:
+      | session                               |
+      | ab                                    |
+      | x y                                   |
+      | 8f1a6b40-0000-11ef-8000-0242ac1100020 |
+      | ' OR 1=1                              |
+
+  Scenario: A connection that is not open has no trace
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-nothing","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110002"}
+    Then the reply on "connection:query-tracing:req9" is empty
+    And the cluster was asked for no trace session
 
   Scenario Outline: A request that is not an ID of the right shape is refused
     When the main window sends "<channel>" with the payload <payload>
@@ -55,9 +92,8 @@ Feature: File runs, their stop button and query traces behind the pty channels
       | channel                   | payload                                                              |
       | pty:stop-source-execution | "a:b"                                                                |
       | pty:stop-source-execution | {"id":"connection-aaaa111111"}                                       |
-      | pty:query-tracing         | {"id":"r","connectionID":"connection-aaaa111111","sessionID":"x y"}  |
       | pty:query-tracing         | {"id":"r:1","connectionID":"connection-aaaa111111","sessionID":"ab"} |
-      | pty:query-tracing         | {"id":"r","connectionID":"connection-aaaa111111"}                    |
+      | pty:query-tracing         | {"id":"r","connectionID":"c:1","sessionID":"ab"}                     |
 
   Scenario Outline: The intro window cannot use them
     When the intro window sends "<channel>" with the payload <payload>

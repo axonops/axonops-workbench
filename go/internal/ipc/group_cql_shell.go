@@ -4,8 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 )
 
 // The cqlsh shell commands the Electron app ran through cqlsh. A statement is
@@ -189,31 +187,5 @@ func shellOutput(stmt string, c shellCommand, msg string) cqlOutput {
 	}
 	out.Success = true
 	out.Data = &cqlOutData{Rows: []orderedRow{}, Message: msg}
-	return out
-}
-
-// traceOutput is the trace of a statement as a table under its result.
-func traceOutput(t cqlai.Trace, err error) cqlOutput {
-	out := cqlOutput{Success: true, Identifier: "TRACE", AllCompleted: true}
-	if err != nil || len(t.Rows) == 0 || len(t.Headers) == 0 {
-		out.Data = &cqlOutData{Rows: []orderedRow{}, Message: "No trace was recorded for this statement."}
-		return out
-	}
-	cols := make([]cqlai.Column, len(t.Headers))
-	for i, h := range t.Headers {
-		cols[i] = cqlai.Column{Name: h}
-	}
-	rows := make([]orderedRow, 0, len(t.Rows))
-	for _, r := range t.Rows {
-		if len(r) != len(cols) {
-			continue
-		}
-		vals := make([]any, len(r))
-		for i, v := range r {
-			vals[i] = v
-		}
-		rows = append(rows, orderedRow{cols: cols, vals: vals})
-	}
-	out.Data = &cqlOutData{Rows: rows}
 	return out
 }

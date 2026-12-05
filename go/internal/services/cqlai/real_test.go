@@ -8,9 +8,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+	"unsafe"
+
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
+	"github.com/axonops/cqlai/pkg/db"
 )
 
 // reqErr satisfies gocql.RequestError, the server's answer to a request.
@@ -269,5 +275,27 @@ func TestOpen_RealDriver_BadTLSMaterial(t *testing.T) {
 	entries, _ := filepath.Glob(filepath.Join(d.dir, "tls-*"))
 	if len(entries) != 0 {
 		t.Fatalf("PEM folders left behind: %v", entries)
+	}
+}
+
+func TestLastTraceIDFieldsExist(t *testing.T) {
+	// lastTraceID reads these two unexported fields of cqlai's session; when
+	// a newer cqlai renames them this fails instead of the trace button going
+	// silently dead.
+	if got := lastTraceID(&db.Session{}); got != "" {
+		t.Fatalf("empty session: %q", got)
+	}
+	typ := reflect.TypeOf(db.Session{})
+	ids, ok1 := typ.FieldByName("traceIDs")
+	mu, ok2 := typ.FieldByName("traceMu")
+	if !ok1 || !ok2 || ids.Type != reflect.TypeOf([][]byte(nil)) || mu.Type != reflect.TypeOf(sync.Mutex{}) {
+		t.Fatal("cqlai no longer keeps traceIDs and traceMu as lastTraceID reads them")
+	}
+	s := &db.Session{}
+	v := reflect.ValueOf(s).Elem().FieldByName("traceIDs")
+	u := gocql.MustRandomUUID()
+	*(*[][]byte)(unsafe.Pointer(v.UnsafeAddr())) = [][]byte{{1}, u[:]}
+	if got := lastTraceID(s); got != u.String() {
+		t.Fatalf("lastTraceID = %q, want %q", got, u.String())
 	}
 }

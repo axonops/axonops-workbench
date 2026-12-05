@@ -36,20 +36,22 @@ Feature: cqlsh shell commands behind pty:command
       | "tracing off"     | Disabled Tracing.              |
       | "TRACING"         | Tracing is currently disabled. |
 
-  Scenario: With tracing on, a statement is traced and its trace follows the result
+  Scenario: With tracing on, a statement is traced and its output names the trace session
     Given the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"TRACING ON","blockID":"blk1"}
     When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"SELECT * FROM ks.t","blockID":"blk2"}
     Then reply 1 on "pty:data:connection-aaaa111111" has "output.identifier" equal to "SELECT"
-    And reply 2 on "pty:data:connection-aaaa111111" has "output.identifier" equal to "TRACE"
-    And reply 2 on "pty:data:connection-aaaa111111" has "output.data.rows.0.activity" equal to "Parsing statement"
-    And reply 2 on "pty:data:connection-aaaa111111" has "blockID" equal to "blk2"
+    And reply 1 on "pty:data:connection-aaaa111111" has "output.data.traceSessionId" equal to "8f1a6b40-0000-11ef-8000-0242ac110002"
+    And the call made 1 reply on "pty:data:connection-aaaa111111"
+    And the reply on "pty:data:connection-aaaa111111" does not contain "TRACE"
     And the cluster traced the statement
+    And the cluster was asked for no trace session
 
   Scenario: Switching tracing off stops the traces
     Given the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"TRACING ON","blockID":"blk1"}
     And the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"TRACING OFF","blockID":"blk1"}
     When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"SELECT * FROM ks.t","blockID":"blk2"}
     Then reply 1 on "pty:data:connection-aaaa111111" has "output.identifier" equal to "SELECT"
+    And the reply on "pty:data:connection-aaaa111111" has no "output.data.traceSessionId"
     And the cluster did not trace the last statement
 
   Scenario Outline: Tracing words inside a statement are CQL, not a command

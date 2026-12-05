@@ -55,9 +55,10 @@ type fakeCQL struct {
 	closed    []string
 	cancels   []string
 	cancelRes bool
-	traceRes  cqlai.Trace
+	traceRes  cqlai.QueryTrace
 	traceErr  error
 	traceN    int
+	traceIDs  []string
 	opened    int
 	started   chan struct{}
 }
@@ -135,10 +136,11 @@ func (f *fakeCQL) Metadata(ctx context.Context, id string) (cqlai.ClusterMetadat
 	return md, err
 }
 
-func (f *fakeCQL) Trace(_ context.Context, _ string) (cqlai.Trace, error) {
+func (f *fakeCQL) QueryTrace(_ context.Context, _, traceID string) (cqlai.QueryTrace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.traceN++
+	f.traceIDs = append(f.traceIDs, traceID)
 	return f.traceRes, f.traceErr
 }
 
@@ -1139,26 +1141,20 @@ func TestPtyStopSource_RefusesBadIDs(t *testing.T) {
 	}
 }
 
-func TestPtyQueryTracing_IsRefusedWithNoResultAndSaysNothingOfTheSession(t *testing.T) {
+func TestPtyQueryTracing_RefusesBadRequestIDs(t *testing.T) {
 	r := newCQLRig(t, storedSource())
 	openSession(t, r)
-	rep := r.send(t, PtyQueryTracing, `{"id":"req9","connectionID":"conn1","sessionID":"e5a0b6d0-0000-11ef-8000-000000000001"}`)
-	if len(rep) != 1 || rep[0].Channel != "connection:query-tracing:req9" || rep[0].Payload != nil {
-		t.Fatalf("replies %+v", rep)
-	}
-	if len(r.cql.execs) != 0 {
-		t.Fatal("tracing reached the service")
-	}
 	for _, body := range []string{
 		`{"id":"a:b","connectionID":"conn1","sessionID":"abc"}`,
 		`{"id":"r","connectionID":"c:1","sessionID":"abc"}`,
-		`{"id":"r","connectionID":"conn1","sessionID":"not a uuid"}`,
-		`{"id":"r","connectionID":"conn1","sessionID":""}`,
+		`{"id":"","connectionID":"conn1","sessionID":"abc"}`,
 		`{"id":"r","connectionID":"conn1","sessionID":"abc","x":1}`,
-		`{"id":"r","connectionID":"conn1"}`,
 	} {
 		if _, err := r.svc.Send(context.Background(), PtyQueryTracing, json.RawMessage(body)); !errors.Is(err, ErrBadPayload) {
 			t.Errorf("%s: %v", body, err)
 		}
+	}
+	if r.cql.traceN != 0 {
+		t.Fatal("the cluster was asked")
 	}
 }

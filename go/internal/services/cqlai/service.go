@@ -96,6 +96,13 @@ func (s *Service) Trace(ctx context.Context, id string) (Trace, error) {
 	return r, public(err)
 }
 
+// QueryTrace returns the trace session of a traced statement by the ID that
+// ExecuteResult.TraceID carried.
+func (s *Service) QueryTrace(ctx context.Context, id, traceID string) (QueryTrace, error) {
+	r, err := s.m.QueryTrace(ctx, id, traceID)
+	return r, public(err)
+}
+
 // UseKeyspace sets the session's current keyspace.
 func (s *Service) UseKeyspace(ctx context.Context, id, keyspace string) error {
 	return public(s.m.UseKeyspace(ctx, id, keyspace))

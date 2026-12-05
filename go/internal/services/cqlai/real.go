@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	"github.com/axonops/cqlai/pkg/config"
@@ -265,6 +267,9 @@ func (r *realSession) Query(ctx context.Context, req PageRequest) (Page, error) 
 		return Page{}, execError(err)
 	}
 	out := Page{Keyspace: p.Keyspace, PageState: p.PageState, Warnings: p.Warnings}
+	if req.Trace {
+		out.TraceID = lastTraceID(r.s)
+	}
 	for _, c := range p.Columns {
 		out.Columns = append(out.Columns, Column{Name: c.Name, Type: c.Type})
 	}
@@ -604,4 +609,83 @@ func (r *realSession) Trace(_ context.Context) (Trace, error) {
 		return Trace{}, ErrExecute
 	}
 	return Trace{Headers: headers, Rows: rows}, nil
+}
+
+// lastTraceID is the trace session of the request cqlai has just run, as the
+// UUID text. cqlai keeps the IDs of a traced statement's requests in a field
+// it does not export and reads them only to build the trace table, so the ID
+// is read from that field, under the lock cqlai guards it with. It is empty
+// when the field is not what this reads (a different cqlai); the statement
+// then simply has no trace to ask for. TestLastTraceIDFieldsExist keeps the
+// two in step.
+func lastTraceID(s *db.Session) string {
+	if s == nil {
+		return ""
+	}
+	v := reflect.ValueOf(s).Elem()
+	ids, mu := v.FieldByName("traceIDs"), v.FieldByName("traceMu")
+	if !ids.IsValid() || !mu.IsValid() ||
+		ids.Type() != reflect.TypeOf([][]byte(nil)) || mu.Type() != reflect.TypeOf(sync.Mutex{}) {
+		return ""
+	}
+	lock := (*sync.Mutex)(unsafe.Pointer(mu.UnsafeAddr()))
+	lock.Lock()
+	defer lock.Unlock()
+	all := *(*[][]byte)(unsafe.Pointer(ids.UnsafeAddr()))
+	if len(all) == 0 {
+		return ""
+	}
+	u, err := gocql.UUIDFromBytes(all[len(all)-1])
+	if err != nil {
+		return ""
+	}
+	return u.String()
+}
+
+// QueryTrace reads one trace session. traceID is a UUID the Manager has
+// checked and is only ever a bound parameter of the two fixed queries.
+func (r *realSession) QueryTrace(ctx context.Context, traceID string) (QueryTrace, error) {
+	id, err := gocql.ParseUUID(traceID)
+	if err != nil {
+		return QueryTrace{}, ErrInvalidRequest
+	}
+	var (
+		out        = QueryTrace{Events: []TraceEvent{}}
+		coord, req string
+		command    string
+		duration   int
+		started    time.Time
+	)
+	err = r.s.Query("SELECT coordinator, duration, request, command, started_at FROM system_traces.sessions WHERE session_id = ?", id).
+		Consistency(gocql.LocalOne).WithContext(ctx).Scan(&coord, &duration, &req, &command, &started)
+	if err != nil {
+		if errors.Is(err, gocql.ErrNotFound) {
+			return QueryTrace{}, ErrNoTrace
+		}
+		return QueryTrace{}, execError(err)
+	}
+	out.Session = TraceSession{
+		SessionID: id.String(), Command: command, Coordinator: coord, Duration: int64(duration),
+		StartedAt: started.Format(time.RFC3339Nano), Request: req,
+	}
+	iter := r.s.Query("SELECT activity, source, source_elapsed, event_id, thread, source_port FROM system_traces.events WHERE session_id = ? LIMIT ?",
+		id, maxTraceEvents+1).Consistency(gocql.LocalOne).IterContext(ctx)
+	var (
+		activity, source, thread string
+		elapsed, port            int
+		eventID                  gocql.UUID
+	)
+	for iter.Scan(&activity, &source, &elapsed, &eventID, &thread, &port) {
+		out.Events = append(out.Events, TraceEvent{
+			Activity: activity, EventID: eventID.String(), Timestamp: eventID.Time().Format(time.RFC3339Nano),
+			Source: source, SourceElapsed: int64(elapsed), SourcePort: port, Thread: thread, SessionID: id.String(),
+		})
+	}
+	if err := iter.Close(); err != nil {
+		return QueryTrace{}, execError(err)
+	}
+	if len(out.Events) == 0 {
+		return QueryTrace{}, ErrNoTrace
+	}
+	return out, nil
 }

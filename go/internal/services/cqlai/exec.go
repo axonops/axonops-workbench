@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,7 +34,10 @@ type ExecuteResult struct {
 	// UUIDs and times are text, collections are arrays and objects.
 	Rows [][]any `json:"rows"`
 	// Cursor is set when there are more rows: pass it to NextPage.
-	Cursor    string          `json:"cursor,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+	// TraceID is the trace session of the statement when it was run with
+	// Trace; QueryTrace reads it.
+	TraceID   string          `json:"traceId,omitempty"`
 	Warnings  []string        `json:"warnings,omitempty"`
 	Keyspace  string          `json:"keyspace,omitempty"`
 	ElapsedMs int64           `json:"elapsedMs"`
@@ -185,6 +189,9 @@ func (m *Manager) encode(p Page) (ExecuteResult, error) {
 		return ExecuteResult{}, ErrResultTooLarge
 	}
 	res := ExecuteResult{Columns: p.Columns, Rows: p.Rows, Keyspace: truncate(p.Keyspace, maxNameBytes), nextState: p.PageState}
+	if validTraceID(p.TraceID) {
+		res.TraceID = strings.ToLower(p.TraceID)
+	}
 	if res.Columns == nil {
 		res.Columns = []Column{}
 	}
@@ -227,6 +234,57 @@ func (m *Manager) Trace(ctx context.Context, id string) (Trace, error) {
 	}
 	return t, nil
 }
+
+// maxTraceEvents caps the events of a trace session that are returned.
+const maxTraceEvents = 1000
+
+var traceIDRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
+
+// validTraceID accepts a UUID in its text form and nothing else.
+func validTraceID(s string) bool { return traceIDRe.MatchString(s) }
+
+// QueryTrace returns the trace session traceID of the cluster, the one
+// ExecuteResult.TraceID named. The ID must be a UUID. The events are capped
+// and the text in them is bounded.
+func (m *Manager) QueryTrace(ctx context.Context, id, traceID string) (QueryTrace, error) {
+	if !validTraceID(traceID) {
+		return QueryTrace{}, ErrInvalidRequest
+	}
+	ss, err := m.get(id)
+	if err != nil {
+		return QueryTrace{}, err
+	}
+	traceID = strings.ToLower(traceID)
+	t, err := call(m, ctx, ss, m.limits.MetadataTimeout, func(cctx context.Context) (QueryTrace, error) {
+		return ss.s.QueryTrace(cctx, traceID)
+	})
+	if err != nil {
+		return QueryTrace{}, err
+	}
+	if len(t.Events) > maxTraceEvents {
+		t.Events = t.Events[:maxTraceEvents]
+	}
+	if t.Events == nil {
+		t.Events = []TraceEvent{}
+	}
+	t.Session.SessionID = traceID
+	t.Session.Command = truncate(t.Session.Command, maxNameBytes)
+	t.Session.Coordinator = truncate(t.Session.Coordinator, maxNameBytes)
+	t.Session.StartedAt = truncate(t.Session.StartedAt, maxNameBytes)
+	t.Session.Request = truncate(t.Session.Request, maxNameBytes)
+	for i := range t.Events {
+		e := &t.Events[i]
+		e.Activity = truncate(e.Activity, maxTraceText)
+		e.EventID = truncate(e.EventID, maxNameBytes)
+		e.Timestamp = truncate(e.Timestamp, maxNameBytes)
+		e.Source = truncate(e.Source, maxNameBytes)
+		e.Thread = truncate(e.Thread, maxNameBytes)
+		e.SessionID = traceID
+	}
+	return t, nil
+}
+
+const maxTraceText = 2048
 
 // validName accepts what Cassandra allows in an unquoted keyspace, table or
 // object name. The names reach cqlai, which quotes them, but nothing else is

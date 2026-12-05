@@ -4,6 +4,7 @@ package bdd_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -23,7 +24,9 @@ type cqlCluster struct {
 	scripts map[string]*cqlScript
 
 	requests []cqlai.PageRequest
-	traced   bool
+	// traceReads are the trace sessions the cluster was asked for.
+	traceReads []string
+	traced     bool
 
 	failPage   error                 // returned once to the next page request that resumes a cursor
 	refusePage *cqlai.StatementError // same, as a statement error
@@ -221,6 +224,9 @@ func (s *cqlSession) Query(ctx context.Context, req cqlai.PageRequest) (cqlai.Pa
 	}
 
 	p := cqlai.Page{Keyspace: "shop"}
+	if req.Trace {
+		p.TraceID = traceSessionOK
+	}
 	for i := 0; i < warnN; i++ {
 		p.Warnings = append(p.Warnings, strings.Repeat("w", warnB))
 	}
@@ -340,6 +346,46 @@ func (s *cqlSession) Use(ctx context.Context, keyspace string) error {
 	defer s.c.mu.Unlock()
 	s.c.uses = append(s.c.uses, keyspace)
 	return s.c.useErr
+}
+
+// The trace sessions the cluster holds, by ID: one with three events, one with
+// more than a reply may carry, and one whose read fails with an error that
+// names a host. Any other ID is a trace the cluster does not have.
+const (
+	traceSessionOK   = "8f1a6b40-0000-11ef-8000-0242ac110002"
+	traceSessionBig  = "8f1a6b40-0000-11ef-8000-0242ac110003"
+	traceSessionFail = "8f1a6b40-0000-11ef-8000-0242ac110004"
+)
+
+func (s *cqlSession) QueryTrace(ctx context.Context, traceID string) (cqlai.QueryTrace, error) {
+	if err := s.meta(ctx); err != nil {
+		return cqlai.QueryTrace{}, err
+	}
+	s.c.mu.Lock()
+	s.c.traceReads = append(s.c.traceReads, traceID)
+	s.c.mu.Unlock()
+	t := cqlai.QueryTrace{Session: cqlai.TraceSession{
+		SessionID: traceID, Coordinator: "10.0.0.1", Duration: 1200, StartedAt: "2026-12-05T10:00:00Z", Request: "Execute CQL3 query",
+	}}
+	ev := func(i int, activity string, elapsed int64) cqlai.TraceEvent {
+		return cqlai.TraceEvent{
+			Activity: activity, EventID: fmt.Sprintf("8f1a6b41-0000-11ef-8000-%012d", i), Timestamp: "2026-12-05T10:00:00Z",
+			Source: "10.0.0.1", SourceElapsed: elapsed, SourcePort: 7000, Thread: "Native-Transport-Requests-1", SessionID: traceID,
+		}
+	}
+	switch traceID {
+	case traceSessionOK:
+		t.Events = []cqlai.TraceEvent{ev(1, "Parsing statement", 41), ev(2, "Preparing statement", 120), ev(3, "Read 1 live rows", 310)}
+	case traceSessionBig:
+		for i := 0; i < 1500; i++ {
+			t.Events = append(t.Events, ev(i, "Merging data from memtables", int64(i)))
+		}
+	case traceSessionFail:
+		return cqlai.QueryTrace{}, errors.New("read of system_traces on db-secret.internal failed")
+	default:
+		return cqlai.QueryTrace{}, cqlai.ErrNoTrace
+	}
+	return t, nil
 }
 
 func (s *cqlSession) Trace(ctx context.Context) (cqlai.Trace, error) {

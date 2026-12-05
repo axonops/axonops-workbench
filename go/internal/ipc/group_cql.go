@@ -82,7 +82,7 @@ type cqlAPI interface {
 	Tables(ctx context.Context, id, keyspace string) ([]cqlai.TableSummary, error)
 	Objects(ctx context.Context, id, keyspace string) (map[string][]string, error)
 	UseKeyspace(ctx context.Context, id, keyspace string) error
-	Trace(ctx context.Context, id string) (cqlai.Trace, error)
+	QueryTrace(ctx context.Context, id, traceID string) (cqlai.QueryTrace, error)
 }
 
 type tunnelAPI interface {
@@ -239,7 +239,7 @@ func (h *cqlHandlers) entries() []Entry {
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
 	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
-		"is traced and its trace follows the result as a second pty:data table (identifier TRACE); the serial level is kept and reported but " +
+		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with; the serial level is kept and reported but " +
 		"cqlai cannot send it. COPY, CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
 		"DESCRIBE is sent to the cluster as before. SOURCE (isSourceCommand) is refused with a fixed " +
 		"text on cql:file:execute:data:<id>, complete, so the page's file run ends: cqlai's statement splitter and file runner are " +
@@ -253,10 +253,11 @@ func (h *cqlHandlers) entries() []Entry {
 	stopSpec := spec(PtyStopSource, KindSend, 1<<10, cqlCloseTimeout, []string{"pty:stop-source-execution:*"}, "cqlai.Service.Cancel")
 	stopSpec.Note = "aborts the statement the session is running (there is no file run to stop) and answers {output: {success, cancelled}}; " +
 		"the answer is the same when the session has nothing running or does not exist"
-	traceSpec := spec(PtyQueryTracing, KindSend, 1<<10, 0, []string{"connection:query-tracing:*"}, HostTarget+"app")
-	traceSpec.Note = "refused: the page asks for a trace by Cassandra's trace session ID, and cqlai's public API has no trace by session " +
-		"ID, no session ID in a result and no tracing switch (only the last traced statement, as a table). Answers null, which the page " +
-		"takes as no result; the page never has an ID to ask with, as the statement output carries no trace session ID"
+	traceSpec := spec(PtyQueryTracing, KindSend, 1<<10, metadataTimeout, []string{"connection:query-tracing:*"}, "cqlai.Service.QueryTrace")
+	traceSpec.Note = "the trace session the page names (a UUID from data.traceSessionId of a traced statement) is read from system_traces " +
+		"as {result: {success, data: {session, events}}, connectionID}, events in Cassandra's order and capped; a session ID that is " +
+		"not a UUID, a trace not written or not found, or a failed read answers null, which the page takes as no result. " +
+		"The session summary leaves out the client address and the statement parameters"
 	return []Entry{
 		Handle(testSpec, h.testConnection),
 		Handle(spec(PtyTestTerminate, KindSend, 1<<10, 0, nil, test), h.terminateTest),
@@ -1144,31 +1145,24 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 	if err != nil {
 		return reply(failedOutput(stmt, err))
 	}
-	first := dataAnswer(p.ID, dataReply{Output: resultOutput(stmt, res), BlockID: p.BlockID})
-	if !s.tracing || res.Error != nil {
-		return first, nil
-	}
-	t, terr := h.readTrace(ctx, s.id)
-	first.Replies = append(first.Replies, dataAnswer(p.ID, dataReply{Output: traceOutput(t, terr), BlockID: p.BlockID}).Replies...)
-	return first, nil
+	return reply(resultOutput(stmt, res))
 }
 
-// readTrace reads the trace of the statement just run. Cassandra writes a trace
-// after it has answered, so an empty one is asked for again a few times.
-func (h *cqlHandlers) readTrace(ctx context.Context, id string) (cqlai.Trace, error) {
-	wait := h.traceWait
+// readTrace reads a trace session. Cassandra writes a trace after it has
+// answered, so one that is not there yet is asked for again a few times.
+func (h *cqlHandlers) readTrace(ctx context.Context, id, traceID string) (cqlai.QueryTrace, error) {
 	var (
-		t   cqlai.Trace
+		t   cqlai.QueryTrace
 		err error
 	)
 	for i := 0; i < traceAttempts; i++ {
-		if t, err = h.cql.Trace(ctx, id); err == nil || !errors.Is(err, cqlai.ErrNoTrace) {
+		if t, err = h.cql.QueryTrace(ctx, id, traceID); err == nil || !errors.Is(err, cqlai.ErrNoTrace) {
 			return t, err
 		}
 		select {
 		case <-ctx.Done():
-			return cqlai.Trace{}, ctx.Err()
-		case <-time.After(wait):
+			return cqlai.QueryTrace{}, ctx.Err()
+		case <-time.After(h.traceWait):
 		}
 	}
 	return t, err
@@ -1225,13 +1219,43 @@ type tracingPayload struct {
 	SessionID    string `json:"sessionID"`
 }
 
-var traceSessionRe = regexp.MustCompile(`^[0-9A-Fa-f-]{1,64}$`)
+var traceSessionRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
 
-func (h *cqlHandlers) queryTracing(_ context.Context, _ Call, p tracingPayload) (Result, error) {
-	if !cqlIDRe.MatchString(p.ID) || !cqlIDRe.MatchString(p.ConnectionID) || !traceSessionRe.MatchString(p.SessionID) {
+type tracingReply struct {
+	Result       tracingResult `json:"result"`
+	ConnectionID string        `json:"connectionID"`
+}
+
+type tracingResult struct {
+	Success bool             `json:"success"`
+	Data    cqlai.QueryTrace `json:"data"`
+}
+
+// queryTracing answers the trace button of a block: the trace session the
+// statement's output named, as the events and the session summary the tracing
+// tab draws. Anything else, a session ID that is not a UUID, a trace the
+// cluster does not hold, an oversize or failed read, is the empty answer (null)
+// the page takes as no result; nothing of the cluster's error is passed on.
+func (h *cqlHandlers) queryTracing(ctx context.Context, c Call, p tracingPayload) (Result, error) {
+	if !cqlIDRe.MatchString(p.ID) || !cqlIDRe.MatchString(p.ConnectionID) {
 		return Result{}, ErrBadPayload
 	}
-	return Result{Replies: []Reply{{Channel: "connection:query-tracing:" + p.ID, Payload: nil}}}, nil
+	channel := "connection:query-tracing:" + p.ID
+	empty := Result{Replies: []Reply{{Channel: channel, Payload: nil}}}
+	if !traceSessionRe.MatchString(p.SessionID) {
+		return empty, nil
+	}
+	s, ok := h.session(c, p.ConnectionID)
+	if !ok || h.cql == nil {
+		return empty, nil
+	}
+	t, err := h.readTrace(ctx, s.id, strings.ToLower(p.SessionID))
+	if err != nil || len(t.Events) == 0 {
+		return empty, nil
+	}
+	return Result{Replies: []Reply{{Channel: channel, Payload: tracingReply{
+		Result: tracingResult{Success: true, Data: t}, ConnectionID: p.ConnectionID,
+	}}}}, nil
 }
 
 func (h *cqlHandlers) fetchNext(ctx context.Context, c Call, p fetchPayload) (Result, error) {
@@ -1282,6 +1306,9 @@ type cqlOutData struct {
 	HasMore *bool        `json:"hasMore,omitempty"`
 	QueryID string       `json:"queryId,omitempty"`
 	Message string       `json:"message,omitempty"`
+	// TraceSessionID is the trace session of a traced statement; the page
+	// asks pty:query-tracing with it.
+	TraceSessionID string `json:"traceSessionId,omitempty"`
 }
 
 // orderedRow is a row as an object whose keys follow the column order, which
@@ -1348,6 +1375,7 @@ func resultOutput(stmt string, res cqlai.ExecuteResult) cqlOutput {
 	} else {
 		out.AllCompleted = true
 	}
+	data.TraceSessionID = res.TraceID
 	out.Data = data
 	return out
 }

@@ -121,6 +121,48 @@ func lookup(v any, path string) (any, bool) {
 	return v, true
 }
 
+func (w *world) replyHasEntries(channel, path string, want int) error {
+	v, err := w.replyOn(channel)
+	if err != nil {
+		return err
+	}
+	got, ok := lookup(v, path)
+	list, isList := got.([]any)
+	if !ok || !isList {
+		return fmt.Errorf("the reply on %q has no list at %q", channel, path)
+	}
+	if len(list) != want {
+		return fmt.Errorf("the reply on %q has %d entries at %q, want %d", channel, len(list), path, want)
+	}
+	return nil
+}
+
+func (w *world) callMadeNReplies(n int, channel string) error {
+	if err := w.theCallSucceeds(); err != nil {
+		return err
+	}
+	got := 0
+	for _, r := range w.ip.replies {
+		if r.Channel == channel {
+			got++
+		}
+	}
+	if got != n {
+		return fmt.Errorf("the call made %d replies on %q, want %d", got, channel, n)
+	}
+	return nil
+}
+
+func (w *world) clusterReadNoTrace() error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.traceReads) != 0 {
+		return fmt.Errorf("the cluster was asked for the traces %v", c.traceReads)
+	}
+	return nil
+}
+
 func (w *world) replyHas(channel, path, want string) error {
 	v, err := w.replyOn(channel)
 	if err != nil {
@@ -411,6 +453,9 @@ func registerIPCCQL(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the cluster fails metadata reads with an error mentioning "([^"]*)"$`, w.theClusterFailsMetadataReadsMentioning)
 	sc.Step(`^the reply on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.replyHas)
 	sc.Step(`^the reply on "([^"]*)" has no "([^"]*)"$`, w.replyHasNo)
+	sc.Step(`^the reply on "([^"]*)" has (\d+) entries at "([^"]*)"$`, func(ch string, n int, path string) error { return w.replyHasEntries(ch, path, n) })
+	sc.Step(`^the call made (\d+) repl(?:y|ies) on "([^"]*)"$`, w.callMadeNReplies)
+	sc.Step(`^the cluster was asked for no trace session$`, w.clusterReadNoTrace)
 	sc.Step(`^reply (\d+) on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.nthReplyHas)
 	sc.Step(`^the cluster ran no statement$`, w.clusterRanNoStatement)
 	sc.Step(`^the cluster switched the session to the keyspace "([^"]*)"$`, w.clusterSwitchedKeyspace)

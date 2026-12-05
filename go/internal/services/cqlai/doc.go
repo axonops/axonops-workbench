@@ -66,8 +66,10 @@
 // Not ported, because the logic lives in cqlai-node's cgo main package or in
 // cqlai's internal packages and is not public: Astra bundles, multi-statement and
 // SOURCE execution, COPY, DESCRIBE and the other shell commands, per-connection
-// cqlshrc and variables files, DDL of tables and keyspaces, trace by session
-// ID and the host list.
+// cqlshrc and variables files, DDL of tables and keyspaces and the host list.
+// A trace by session ID is read here with fixed queries on system_traces
+// (QueryTrace); the ID of a traced statement is read from cqlai's unexported
+// trace IDs (real.go, lastTraceID).
 //
 // Vault credentials are not read here either (cqlai only reads them from the
 // process environment): the ipc layer reads the username and password from

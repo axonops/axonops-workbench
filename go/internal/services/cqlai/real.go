@@ -326,6 +326,45 @@ func (r *realSession) Tables(ctx context.Context, keyspace string) ([]TableSumma
 	return out, nil
 }
 
+var _ SchemaReader = (*realSession)(nil)
+
+// Schema implements SchemaReader with two queries for the regular keyspaces
+// and two for the virtual ones; the driver pages through the rows.
+func (r *realSession) Schema(ctx context.Context) (regular, virtual []SchemaColumn, err error) {
+	if regular, err = r.schemaOf(ctx, "system_schema"); err != nil {
+		return nil, nil, err
+	}
+	if virtual, err = r.schemaOf(ctx, "system_virtual_schema"); err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		virtual = nil // before Cassandra 4.0, or not readable: read one by one
+	}
+	return regular, virtual, nil
+}
+
+func (r *realSession) schemaOf(ctx context.Context, schema string) ([]SchemaColumn, error) {
+	var out []SchemaColumn
+	iter := r.s.Query("SELECT keyspace_name, table_name FROM " + schema + ".tables").PageSize(1000).IterContext(ctx)
+	var ks, table string
+	for iter.Scan(&ks, &table) {
+		out = append(out, SchemaColumn{Keyspace: ks, Table: table, TableOnly: true})
+	}
+	if err := iter.Close(); err != nil {
+		return nil, execError(err)
+	}
+	iter = r.s.Query("SELECT keyspace_name, table_name, column_name, type, kind, position, clustering_order FROM " + schema + ".columns").PageSize(1000).IterContext(ctx)
+	var c ColumnInfo
+	for iter.Scan(&ks, &table, &c.Name, &c.Type, &c.Kind, &c.Position, &c.ClusteringOrder) {
+		out = append(out, SchemaColumn{Keyspace: ks, Table: table, Column: c})
+		c = ColumnInfo{}
+	}
+	if err := iter.Close(); err != nil {
+		return nil, execError(err)
+	}
+	return out, nil
+}
+
 func (r *realSession) Objects(_ context.Context, keyspace string) (map[string][]string, error) {
 	return r.s.KeyspaceObjects(keyspace), nil
 }

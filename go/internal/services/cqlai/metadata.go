@@ -1,6 +1,9 @@
 package cqlai
 
-import "context"
+import (
+	"context"
+	"sort"
+)
 
 // Caps on one schema read. A cluster with more than this is cut off and the
 // result says so, so a hostile or enormous schema cannot grow the answer or
@@ -57,6 +60,10 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 	if err != nil {
 		return ClusterMetadata{}, err
 	}
+	bulk := readSchema(ctx, s)
+	if err := ctx.Err(); err != nil {
+		return ClusterMetadata{}, err
+	}
 	tables, columns := 0, 0
 	for _, ks := range kss {
 		if !identifier(ks.Name) {
@@ -67,8 +74,14 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 			break
 		}
 		km := KeyspaceMeta{Name: ks.Name, Virtual: ks.Virtual, Replication: ks.Replication, Tables: []TableDetail{}}
-		names, err := s.Tables(ctx, ks.Name)
-		if err != nil {
+		known, fromBulk := bulk.of(ks)
+		var names []TableSummary
+		if fromBulk {
+			for _, t := range known {
+				names = append(names, TableSummary{Name: t.Name, Virtual: ks.Virtual})
+			}
+			sort.Slice(names, func(i, j int) bool { return names[i].Name < names[j].Name })
+		} else if names, err = s.Tables(ctx, ks.Name); err != nil {
 			if cerr := ctx.Err(); cerr != nil {
 				return ClusterMetadata{}, cerr
 			}
@@ -84,9 +97,14 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 				break
 			}
 			tables++
-			td, err := s.Table(ctx, ks.Name, t.Name)
-			if cerr := ctx.Err(); cerr != nil {
-				return ClusterMetadata{}, cerr
+			var td TableDetail
+			if fromBulk {
+				td = known[t.Name]
+			} else {
+				td, err = s.Table(ctx, ks.Name, t.Name)
+				if cerr := ctx.Err(); cerr != nil {
+					return ClusterMetadata{}, cerr
+				}
 			}
 			if err != nil || columns+len(td.Columns) > maxMetaColumns {
 				if err == nil {
@@ -103,6 +121,115 @@ func (m *Manager) readMetadata(ctx context.Context, s Session) (ClusterMetadata,
 		out.Keyspaces = append(out.Keyspaces, km)
 	}
 	return out, nil
+}
+
+// SchemaReader is a Session that can read every table's columns of the
+// cluster in a few queries. Without it, or when it fails, the schema is read
+// one table at a time: three queries a table, which over a slow link takes
+// longer than the metadata timeout on a cluster of a few hundred tables.
+type SchemaReader interface {
+	// Schema answers the tables of the regular keyspaces and, in virtual,
+	// those of the virtual ones; virtual is nil when they could not be read.
+	Schema(ctx context.Context) (regular, virtual []SchemaColumn, err error)
+}
+
+// SchemaColumn is one row of system_schema.columns or its virtual twin.
+type SchemaColumn struct {
+	Keyspace, Table string
+	Column          ColumnInfo
+	// TableOnly marks a table listed with no column, from the tables query.
+	TableOnly bool
+}
+
+// schemaTables holds what readSchema read: the tables of each keyspace with
+// their columns, and whether the virtual keyspaces were read.
+type schemaTables struct {
+	regular, virtual map[string]map[string]TableDetail
+}
+
+// of gives the tables of a keyspace by name, and whether the bulk read covers
+// it.
+func (b schemaTables) of(ks KeyspaceInfo) (map[string]TableDetail, bool) {
+	set := b.regular
+	if ks.Virtual {
+		set = b.virtual
+	}
+	if set == nil {
+		return nil, false
+	}
+	return set[ks.Name], true
+}
+
+func readSchema(ctx context.Context, s Session) schemaTables {
+	r, ok := s.(SchemaReader)
+	if !ok {
+		return schemaTables{}
+	}
+	regular, virtual, err := r.Schema(ctx)
+	if err != nil {
+		return schemaTables{}
+	}
+	out := schemaTables{regular: groupSchema(regular)}
+	if virtual != nil {
+		out.virtual = groupSchema(virtual)
+	}
+	return out
+}
+
+func groupSchema(rows []SchemaColumn) map[string]map[string]TableDetail {
+	out := map[string]map[string]TableDetail{}
+	for _, r := range rows {
+		ks := out[r.Keyspace]
+		if ks == nil {
+			ks = map[string]TableDetail{}
+			out[r.Keyspace] = ks
+		}
+		td := ks[r.Table]
+		td.Keyspace, td.Name = r.Keyspace, r.Table
+		if !r.TableOnly {
+			td.Columns = append(td.Columns, r.Column)
+		}
+		ks[r.Table] = td
+	}
+	for _, ks := range out {
+		for name, td := range ks {
+			td.PartitionKeys, td.ClusteringKeys = SortColumns(td.Columns)
+			ks[name] = td
+		}
+	}
+	return out
+}
+
+// SortColumns puts columns in cqlai's order (partition key, clustering, then
+// the rest, each by position, then by name) and answers the key columns.
+func SortColumns(cols []ColumnInfo) (partition, clustering []string) {
+	rank := func(kind string) int {
+		switch kind {
+		case "partition_key":
+			return 0
+		case "clustering":
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(cols, func(i, j int) bool {
+		if a, b := rank(cols[i].Kind), rank(cols[j].Kind); a != b {
+			return a < b
+		}
+		if cols[i].Position != cols[j].Position {
+			return cols[i].Position < cols[j].Position
+		}
+		return cols[i].Name < cols[j].Name
+	})
+	for _, c := range cols {
+		switch c.Kind {
+		case "partition_key":
+			partition = append(partition, c.Name)
+		case "clustering":
+			clustering = append(clustering, c.Name)
+		}
+	}
+	return partition, clustering
 }
 
 func nonNil[T any](l []T) []T {

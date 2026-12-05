@@ -39,6 +39,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerSSHTunnelLabels(sc, w)
 	registerIPCSSHTunnel(sc, w)
 	registerIPCUpdater(sc, w)
+	registerIPCToolPaths(sc, w)
 }
 
 func TestFeatures(t *testing.T) {

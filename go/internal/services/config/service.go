@@ -12,30 +12,11 @@ import (
 // that take paths or whole documents, and do not embed Store.
 type Service struct {
 	store *Store
-	// refusePath, when set, says that a folder may not be added to the
-	// folders searched for the containers tool.
-	refusePath func(dir string) bool
-}
-
-// ServiceOption customises a Service.
-type ServiceOption func(*Service)
-
-// WithToolDirGuard sets a check run on every folder of the
-// containersManagementToolsPaths settings: when it returns true the value is
-// refused (ErrInvalid). The shell uses it to keep out folders the webview
-// can write to, which would let it choose the program that gets run. The
-// docker service checks again when it looks for the tool.
-func WithToolDirGuard(refuse func(dir string) bool) ServiceOption {
-	return func(s *Service) { s.refusePath = refuse }
 }
 
 // NewService returns the webview facade over store.
-func NewService(store *Store, opts ...ServiceOption) *Service {
-	s := &Service{store: store}
-	for _, o := range opts {
-		o(s)
-	}
-	return s
+func NewService(store *Store) *Service {
+	return &Service{store: store}
 }
 
 // public maps internal errors to bare sentinels so that neither file paths nor
@@ -116,13 +97,6 @@ func (s *Service) validateSetting(st Setting) error {
 	}
 	if err := check(st.Value); err != nil {
 		return ErrInvalid
-	}
-	if st.Section == "containersManagementToolsPaths" && s.refusePath != nil {
-		for _, p := range strings.Split(st.Value, "|") {
-			if p != "" && s.refusePath(p) {
-				return ErrInvalid
-			}
-		}
 	}
 	return nil
 }

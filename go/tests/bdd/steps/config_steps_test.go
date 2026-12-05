@@ -301,40 +301,6 @@ func (w *world) theConfigLocationIs(want string) error {
 	return nil
 }
 
-// extraPathCases turn a consumer-language phrase into a value for the
-// "extra paths" setting of a container tool.
-func (w *world) extraPath(kind string) (string, error) {
-	good := filepath.Join(w.dir, "tools")
-	if err := os.MkdirAll(good, 0o755); err != nil {
-		return "", err
-	}
-	switch kind {
-	case "a folder that exists":
-		return good, nil
-	case "two folders that exist":
-		return good + "|" + good, nil
-	case "a folder that does not exist":
-		return filepath.Join(w.dir, "absent"), nil
-	case "a relative folder":
-		return "tools", nil
-	case "a folder name containing a quote":
-		return good + `"; touch x; "`, nil
-	case "a folder name using a variable":
-		return "$HOME/bin", nil
-	case "a long list of folders":
-		return strings.Repeat(good+"|", 17), nil
-	}
-	return "", fmt.Errorf("unknown path case %q", kind)
-}
-
-func (w *world) iSetExtraPaths(tool, kind string) error {
-	v, err := w.extraPath(kind)
-	if err != nil {
-		return err
-	}
-	return w.iSet(tool, "containersManagementToolsPaths", v)
-}
-
 func (w *world) iSetToValueOfLength(key, section string, n int) error {
 	return w.iSet(key, section, strings.Repeat("a", n))
 }
@@ -511,7 +477,6 @@ func registerConfig(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^I set these settings together:$`, w.iSetTogether)
 	sc.Step(`^I set these settings together after the request was cancelled:$`, w.iSetTogetherAfterCancel)
 	sc.Step(`^I set "([^"]*)" in section "([^"]*)" to a value containing a ([a-z ]+)$`, w.iSetToValueContaining)
-	sc.Step(`^I set the extra paths of "(docker|podman)" to (a folder that exists|two folders that exist|a folder that does not exist|a relative folder|a folder name containing a quote|a folder name using a variable|a long list of folders)$`, w.iSetExtraPaths)
 	sc.Step(`^I set "([^"]*)" in section "([^"]*)" to a text of (\d+) characters$`, w.iSetToValueOfLength)
 	sc.Step(`^a config file where each of (\d+) keys repeats the previous one twice$`, w.anExponentialConfig)
 	sc.Step(`^a config file where "([^"]*)" points at a key holding (\d+) characters$`, w.aLongReferencedValue)

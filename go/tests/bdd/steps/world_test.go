@@ -72,6 +72,7 @@ type world struct {
 	ip  ipcState
 	upd updaterState
 	cu  customState
+	tp  toolPathsState
 	sf  stagedState
 	win windowWorld
 	lbl *labelRecorder

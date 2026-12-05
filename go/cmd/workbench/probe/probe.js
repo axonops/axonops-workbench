@@ -332,6 +332,12 @@
     // the registry's refusals
     add('unknown-channel-refused', (await rejects(ipc.invoke('probe:no-such-channel'), /unknown channel/)) === 'ok' && consumeCallError(/^probe:no-such-channel: .*unknown channel/))
     add('unexpected-payload-refused', (await rejects(ipc.invoke('logging:get:info', { extra: 1 }), /invalid payload/)) === 'ok' && consumeCallError(/^logging:get:info: .*invalid payload/))
+    // the Settings folder list: listed by the main process, and no path taken from the page
+    var toolLists = await ipc.invoke('settings:tool-paths:get')
+    add('tool-paths-listed', Array.isArray(toolLists) && toolLists.length === 2 && toolLists[0].tool === 'docker' && Array.isArray(toolLists[0].folders), JSON.stringify(toolLists))
+    add('tool-paths-path-refused', (await rejects(ipc.invoke('settings:tool-paths:add', { tool: 'docker', path: '/usr/bin' }), /invalid payload/)) === 'ok' && consumeCallError(/^settings:tool-paths:add: .*invalid payload/))
+    var toolBox = document.querySelector('div.tool-paths')
+    add('tool-paths-list-shown', !!toolBox && !toolBox.hidden && !!toolBox.querySelector('button.tool-paths-add'), 'box=' + !!toolBox)
     ipc.send('cassandra-copyright-acknowledged')
     var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
     add('intro-only-channel-refused', refusedIntroOnly, '')

@@ -23,6 +23,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 	"github.com/axonops/axonops-workbench/go/internal/services/updater"
 )
@@ -156,9 +157,18 @@ func run() error {
 	frames := &frameSources{}
 	external := &externalSet{}
 	assetHandler := newAssetHandlerSrc(assets, shimFS, serviceName(), frames)
-	cfgSvc := config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
-		return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
-	}))
+	cfgSvc := config.NewService(store)
+	// Extra folders for the containers tool are picked in a folder dialog and
+	// stored here, never taken from the page. A folder the webview can write
+	// to (a files root, the folder of the config) would let it choose the
+	// program that is run; the docker service checks again when it looks.
+	toolPathsSvc := toolpaths.NewService(toolpaths.NewManager(
+		toolpaths.WithConfig(store),
+		toolpaths.WithFolders(fileMgr),
+		toolpaths.WithGuard(func(dir string) bool {
+			return docker.InsideRoots(runtime.GOOS, append(fileMgr.RootDirs(), filepath.Dir(cfgPath)), dir)
+		}),
+	))
 	logSvc := logging.NewService(logMgr)
 	cryptoSvc := crypto.NewService(cryptoMgr)
 	keychainSvc := keychain.NewService(keys)
@@ -234,6 +244,7 @@ func run() error {
 		CQL:             cqlSvc,
 		Docker:          dockerSvc,
 		Transform:       transformSvc,
+		ToolPaths:       toolPathsSvc,
 		MachineID:       machineid.NewService(),
 		Updater:         updater.NewService(updater.New()),
 		Webviews:        &wailsWebviews{app: app, ext: external},

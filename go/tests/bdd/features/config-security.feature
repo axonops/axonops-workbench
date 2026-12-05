@@ -102,6 +102,8 @@ Feature: Configuration safety against a compromised renderer
       | sshtunnel                      | readyTimeout   | 1                  |
       | updates                        | feedURL        | http://evil.test   |
       | containersManagementToolsPaths | evil           | /tmp               |
+      | containersManagementToolsPaths | docker         | /tmp               |
+      | containersManagementToolsPaths | podman         |                    |
       | sidebar                        | anything       | x                  |
 
   Scenario: A text setting longer than the limit is rejected
@@ -123,26 +125,6 @@ Feature: Configuration safety against a compromised renderer
     When I set "cqlSnippetsAuthorName" in section "features" to "%(cqlSnippetsAuthorName)s%(cqlSnippetsAuthorName)s"
     Then the operation fails with an invalid value error
     And the config file is unchanged
-
-  Scenario Outline: Extra paths for a container tool must be existing absolute folders
-    Given a config file containing:
-      """
-      [containersManagementToolsPaths]
-      docker=
-      podman=
-      """
-    When I set the extra paths of "<tool>" to <paths>
-    Then the operation <outcome>
-
-    Examples:
-      | tool   | paths                              | outcome                                    |
-      | docker | a folder that exists               | succeeds                                   |
-      | podman | two folders that exist             | succeeds                                   |
-      | docker | a folder that does not exist       | fails with an invalid value error          |
-      | docker | a relative folder                  | fails with an invalid value error          |
-      | docker | a folder name containing a quote   | fails with an invalid value error          |
-      | docker | a folder name using a variable     | fails with an invalid value error          |
-      | docker | a long list of folders             | fails with an invalid value error          |
 
   Scenario: Placeholders that multiply themselves are refused instead of exhausting memory
     Given a config file where each of 40 keys repeats the previous one twice

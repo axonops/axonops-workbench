@@ -14,6 +14,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 	"github.com/axonops/axonops-workbench/go/internal/services/updater"
 )
@@ -132,7 +133,10 @@ type Deps struct {
 	CQL          *cqlai.Service
 	Docker       *docker.Service
 	Transform    *transform.Service
-	MachineID    *machineid.Service
+	// ToolPaths keeps the extra folders of the containers tool; without it the
+	// settings:tool-paths channels fail.
+	ToolPaths *toolpaths.Service
+	MachineID *machineid.Service
 	// Updater answers updater:check; without it the channel fails.
 	Updater *updater.Service
 

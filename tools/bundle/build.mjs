@@ -141,6 +141,7 @@ const plugin = {
 const stubs = path.join(adapters, 'stubs.js')
 const adapterFiles = {
   electron: 'electron.js',
+  'hash-wasm': 'hash-wasm.js',
   keytar: 'keytar.js',
   'node-rsa': 'node-rsa.js',
   'node-machine-id': 'machine-id.js',

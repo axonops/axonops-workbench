@@ -31,6 +31,9 @@ import (
 //   - https on the AI assistant's origin (AIOrigin);
 //   - https on the AxonOps SaaS origin (DashOrigin) or on the origin of an
 //     AxonOps server saved in a connection's AxonOps integration;
+//   - http on the origin of an AxonOps server saved as http (a self-hosted
+//     server may be plain http), and on that origin only: a server saved as
+//     https is not shown over http, and the reverse;
 //   - http on localhost or 127.0.0.1 at the AxonOps port of a saved local
 //     cluster.
 //
@@ -88,7 +91,8 @@ type WebviewSources interface {
 
 // WebviewAllowed is what the page may show at one moment.
 type WebviewAllowed struct {
-	// Origins are https origins ("https://host" or "https://host:port").
+	// Origins are "https://host[:port]", and "http://host[:port]" for a
+	// server saved as http. The scheme is part of the origin.
 	Origins []string
 	// Ports are the loopback ports of local clusters.
 	Ports []int
@@ -96,11 +100,17 @@ type WebviewAllowed struct {
 
 var hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
-// httpsOrigin returns the origin of a stored server address, or false when it
-// is not a plain https address with a DNS name or an IPv4 address.
-func httpsOrigin(raw string) (string, bool) {
+// builtinOverHTTP reports whether o is the http form of a built-in origin.
+func builtinOverHTTP(o string) bool {
+	host := strings.TrimPrefix(o, "http://")
+	return host != o && (AIOrigin == "https://"+host || DashOrigin == "https://"+host)
+}
+
+// webOrigin returns the origin of a stored server address, or false when it
+// is not a plain http or https address with a DNS name or an IPv4 address.
+func webOrigin(raw string) (string, bool) {
 	u, ok := parseWebURL(raw)
-	if !ok || u.Scheme != "https" {
+	if !ok {
 		return "", false
 	}
 	return originOf(u), true
@@ -166,15 +176,13 @@ func (a WebviewAllowed) Check(raw string) (string, error) {
 		return "", ErrWebviewURL
 	}
 	u.Host = strings.ToLower(u.Host)
-	switch u.Scheme {
-	case "https":
-		o := originOf(u)
-		for _, allowed := range a.Origins {
-			if o == allowed {
-				return u.String(), nil
-			}
+	o := originOf(u)
+	for _, allowed := range a.Origins {
+		if o == allowed {
+			return u.String(), nil
 		}
-	case "http":
+	}
+	if u.Scheme == "http" {
 		if !isLoopbackHost(u.Hostname()) {
 			return "", ErrWebviewURL
 		}
@@ -191,19 +199,28 @@ func (a WebviewAllowed) Check(raw string) (string, error) {
 	return "", ErrWebviewURL
 }
 
-// FrameOrigins are the origins a page of the app may frame: the https
-// origins that are not the AI assistant's (it is shown in a window only), and
-// the exact loopback ports. They are what the Content-Security-Policy's
-// frame-src lists, so each is one origin with no wildcard.
+// FrameOrigins are the origins a page of the app may frame: the origins that
+// are not the AI assistant's (it is shown in a window only), http ones only
+// for servers saved as http, and the exact loopback ports. They are what the
+// Content-Security-Policy's frame-src lists, so each is one origin with no
+// wildcard.
 func (a WebviewAllowed) FrameOrigins() []string {
+	seen := map[string]bool{}
 	var out []string
-	for _, o := range a.Origins {
-		if o != AIOrigin {
+	add := func(o string) {
+		if !seen[o] {
+			seen[o] = true
 			out = append(out, o)
 		}
 	}
+	for _, o := range a.Origins {
+		if o != AIOrigin {
+			add(o)
+		}
+	}
 	for _, p := range a.Ports {
-		out = append(out, "http://localhost:"+strconv.Itoa(p), "http://127.0.0.1:"+strconv.Itoa(p))
+		add("http://localhost:" + strconv.Itoa(p))
+		add("http://127.0.0.1:" + strconv.Itoa(p))
 	}
 	sort.Strings(out)
 	return out
@@ -218,7 +235,11 @@ func allowedFrom(ctx context.Context, src WebviewSources) WebviewAllowed {
 			o := DashOrigin
 			if raw != "axonops-saas" {
 				var ok bool
-				if o, ok = httpsOrigin(raw); !ok {
+				if o, ok = webOrigin(raw); !ok {
+					continue
+				}
+				// The built-in hosts are only ever shown over https.
+				if builtinOverHTTP(o) {
 					continue
 				}
 			}
@@ -378,7 +399,7 @@ func webviewGroup(d *Deps) []Entry {
 			Channel: WebviewOpen, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: webviewMaxPayload,
 			Targets: []string{HostTarget + "webview"},
 			Note: "opens an address in a window of its own that has no IPC; allowed: the AI assistant's origin, the AxonOps SaaS " +
-				"origin, https servers saved in a connection's AxonOps integration, and the AxonOps port of a saved local cluster on " +
+				"origin, servers saved in a connection's AxonOps integration (http only on the origin saved as http), and the AxonOps port of a saved local cluster on " +
 				"localhost; at most 4 windows, one per 500 ms",
 		}, func(ctx context.Context, _ Call, p webviewPayload) (Result, error) {
 			if d.Webviews == nil {

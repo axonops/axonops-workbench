@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -153,6 +154,7 @@ func run() error {
 	// is (see services.go), and it reaches them through its channel registry.
 	// The Stores and Managers (paths, merge, keys) stay in Go.
 	frames := &frameSources{}
+	external := &externalSet{}
 	assetHandler := newAssetHandlerSrc(assets, shimFS, serviceName(), frames)
 	cfgSvc := config.NewService(store, config.WithToolDirGuard(func(dir string) bool {
 		return docker.InsideRoots(runtime.GOOS, fileMgr.RootDirs(), dir)
@@ -189,7 +191,7 @@ func run() error {
 			}
 			_ = creditsMgr.Close()
 		},
-		Assets: application.AssetOptions{Handler: assetHandler, Middleware: guardRuntime},
+		Assets: application.AssetOptions{Handler: assetHandler, Middleware: application.ChainMiddleware(func(next http.Handler) http.Handler { return refuseExternal(next, external) }, guardRuntime)},
 	})
 	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
 		return err
@@ -237,7 +239,7 @@ func run() error {
 		Transform:       transformSvc,
 		MachineID:       machineid.NewService(),
 		Updater:         updater.NewService(updater.New()),
-		Webviews:        &wailsWebviews{app: app},
+		Webviews:        &wailsWebviews{app: app, ext: external},
 	}
 	// Only for the page to show the default workspaces folder.
 	deps.ExtraResourcesPath = dataBase(roots)

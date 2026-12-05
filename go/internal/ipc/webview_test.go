@@ -65,11 +65,12 @@ func (r *webviewRig) open(t *testing.T, url string) error {
 
 func TestWebviewOpen_AllowedAddresses(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{
-		urls:  []string{"https://axonops.example.org:8443", "axonops-saas"},
+		urls:  []string{"https://axonops.example.org:8443", "axonops-saas", "http://lab.example.org:9000"},
 		ports: []int{3000},
 	})
 	for _, in := range []string{
 		"https://ai.axonops.cloud/chat",
+		"http://LAB.example.org:9000/x?a=1",
 		"https://dash.axonops.cloud/org/cassandra/c1/deeplink/dashboard/cluster",
 		"https://AXONOPS.example.org:8443/x?a=1",
 		"http://localhost:3000",
@@ -149,17 +150,33 @@ func TestWebviewOpen_RefusalDoesNotEchoTheAddress(t *testing.T) {
 	}
 }
 
-func TestWebviewOpen_SavedAddressesThatAreNotHTTPSAreIgnored(t *testing.T) {
+func TestWebviewOpen_SavedAddressesThatAreNotWebAddressesAreIgnored(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{urls: []string{
 		"http://plain.example.org", "https://user:pw@userinfo.example.org", "https://ok.example.org", "javascript:1", "", "https://bad host.example.org",
+		"ftp://ftp.example.org", "http://user@userinfo.example.org", "http://[::1]:9000",
 	}})
-	if err := r.open(t, "https://ok.example.org/"); err != nil {
-		t.Fatal(err)
+	for _, in := range []string{"https://ok.example.org/", "http://plain.example.org/"} {
+		if err := r.open(t, in); err != nil {
+			t.Fatalf("%s: %v", in, err)
+		}
 	}
-	for _, in := range []string{"http://plain.example.org/", "https://plain.example.org/", "https://userinfo.example.org/"} {
+	for _, in := range []string{
+		"https://plain.example.org/", "http://ok.example.org/", "http://plain.example.org:8080/", "https://userinfo.example.org/",
+		"http://userinfo.example.org/", "ftp://ftp.example.org/", "http://[::1]:9000/",
+	} {
 		if err := r.open(t, in); !errors.Is(err, ErrWebviewURL) {
 			t.Errorf("%s: %v", in, err)
 		}
+	}
+}
+
+func TestWebviewOpen_HTTPOriginsNeverReachTheBuiltInOnes(t *testing.T) {
+	r := newWebviewRig(t, WindowMain, fakeSources{urls: []string{"http://ai.axonops.cloud", "http://dash.axonops.cloud"}})
+	for _, in := range []string{"http://ai.axonops.cloud/chat", "http://dash.axonops.cloud/"} {
+		if err := r.open(t, in); err != nil {
+			continue
+		}
+		t.Errorf("%s was opened", in)
 	}
 }
 
@@ -264,12 +281,12 @@ func TestWebviewWindows_NoChannelIsOpenToThem(t *testing.T) {
 
 func TestFrameOrigins_ExactAndWithoutTheAssistant(t *testing.T) {
 	a := allowedFrom(context.Background(), fakeSources{
-		urls:  []string{"https://axonops.example.org:8443", "https://axonops.example.org:8443", "http://plain.test", "axonops-saas"},
+		urls:  []string{"https://axonops.example.org:8443", "https://axonops.example.org:8443", "http://plain.test", "http://localhost:3000", "axonops-saas"},
 		ports: []int{3000, 3000, 0, 70000, 3001},
 	})
 	got := a.FrameOrigins()
 	want := []string{
-		"http://127.0.0.1:3000", "http://127.0.0.1:3001", "http://localhost:3000", "http://localhost:3001",
+		"http://127.0.0.1:3000", "http://127.0.0.1:3001", "http://localhost:3000", "http://localhost:3001", "http://plain.test",
 		"https://axonops.example.org:8443", DashOrigin,
 	}
 	slices.Sort(want)

@@ -2,8 +2,8 @@
 # AxonOps view of a local cluster in <webview> tags. The Go build shows the
 # last two in sandboxed frames and can open any of the three in a window of its
 # own through webview:open. The page sends an address; Go decides. Only the AI
-# assistant's server, the AxonOps SaaS server, the https servers saved in a
-# connection's AxonOps integration, and the AxonOps port of a saved local
+# assistant's server, the AxonOps SaaS server, the servers saved in a
+# connection's AxonOps integration (over the scheme they were saved with), and the AxonOps port of a saved local
 # cluster on the loopback address may be shown. A refusal says nothing about
 # the address. A window that shows a remote page can call no channel at all.
 #
@@ -74,11 +74,17 @@ Feature: Web windows behind the IPC layer
     And the refusal says nothing about "secret-host"
     And the refusal says nothing about "token"
 
-  Scenario: A server saved over plain http is not allowed
+  Scenario: A server saved over plain http opens over http on its own origin only
     Given the saved AxonOps servers are ["http://plain.example.org"]
     When the main window invokes "webview:open" with the payload {"url":"http://plain.example.org/"}
-    Then the call is refused as an address that is not allowed
+    Then the call succeeds
     When the main window invokes "webview:open" with the payload {"url":"https://plain.example.org/"}
+    Then the call is refused as an address that is not allowed
+    When the main window invokes "webview:open" with the payload {"url":"http://plain.example.org:8080/"}
+    Then the call is refused as an address that is not allowed
+
+  Scenario: A server saved over https is not opened over http
+    When the main window invokes "webview:open" with the payload {"url":"http://axonops.example.org:8443/"}
     Then the call is refused as an address that is not allowed
 
   Scenario Outline: Anything but an address in the payload is refused

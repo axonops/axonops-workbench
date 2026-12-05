@@ -23,17 +23,31 @@ import (
 // asset handler is not what serves the page.
 type wailsWebviews struct {
 	app *application.App
+	ext *externalSet
 	seq atomic.Uint64
 }
 
 var _ ipc.WebviewWindows = (*wailsWebviews)(nil)
 
-// webviewWindowOptions are the options of a remote page's window. The title
-// is the app's own: whatever the page calls itself is not used.
+// webviewTitle is the app's own title, not the page's. A page on plain http
+// that is not on this machine is marked, as the window has no address bar.
+func webviewTitle(address string) string {
+	const title = "AxonOps Workbench"
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "http" {
+		return title
+	}
+	if h := strings.ToLower(u.Hostname()); h == "localhost" || h == "127.0.0.1" {
+		return title
+	}
+	return title + " (not secure)"
+}
+
+// webviewWindowOptions are the options of a remote page's window.
 func webviewWindowOptions(name, address string) application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
 		Name:            name,
-		Title:           "AxonOps Workbench",
+		Title:           webviewTitle(address),
 		Width:           1100,
 		Height:          760,
 		URL:             address,
@@ -49,9 +63,14 @@ func (h *wailsWebviews) OpenWebview(_ context.Context, address string, onClosed 
 	name := ipc.WebviewWindowPrefix + strconv.FormatUint(h.seq.Add(1), 10)
 	win := h.app.Window.NewWithOptions(webviewWindowOptions(name, address))
 	guardRemote(win, origin)
+	id := win.ID()
+	h.ext.add(id)
 	var once sync.Once
 	win.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
-		once.Do(onClosed)
+		once.Do(func() {
+			h.ext.remove(id)
+			onClosed()
+		})
 	})
 	return nil
 }

@@ -165,4 +165,5 @@ func registerIPCUserFiles(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the opener has launched (\d+) targets?$`, w.theOpenerLaunched)
 	sc.Step(`^the opener launched the link "([^"]*)"$`, w.theOpenerLaunchedTheLink)
 	sc.Step(`^the opener launched a file in the temp folder$`, w.theOpenerLaunchedAFileInTheTempFolder)
+	sc.Step(`^the opener launched the folder "([^"]*)" of the workspaces root$`, w.theOpenerLaunchedTheFolderOfTheWorkspacesRoot)
 }

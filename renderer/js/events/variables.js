@@ -734,16 +734,16 @@
         }
       })
 
-      // Update all connections' `cqlsh.rc` files in parallel
-      await Promise.all(connections.map((connection) =>
+      // Update all connections' `cqlsh.rc` files in parallel; the Go build does not expand variables in saved files, so it keeps them as they are
+      await Promise.all(window.__goIPC !== undefined ? [] : connections.map((connection) =>
         Modules.Connections.updateFilesVariables(workspace.id, connection.content, connection.path, removedVariables, changedVariables, {
           before: variablesBeforeUpdate,
           after: updatedVariables
         })
       ))
 
-      // If the current workspace is not the active one, or there's no need to update the editor's content then skip the upcoming code
-      if (workspace.id != workspaceID || !updateEditor)
+      // If the current workspace is not the active one, or there's no need to update the editor's content then skip the upcoming code; the Go build would save the placeholders unexpanded
+      if (workspace.id != workspaceID || !updateEditor || window.__goIPC !== undefined)
         return
 
       // Get the editor's content

@@ -239,6 +239,12 @@ $(document).on('initialize', () => {
 
         $(`div.row.for-logging-info div.logs-info button`).click(function() {
           try {
+            // The Go build names the folder by kind and Go finds it
+            if (window.__goIPC !== undefined)
+              return IPCRenderer.invoke('shell:open-folder', {
+                kind: 'logs'
+              }).catch(() => {})
+
             Open($(this).data('path'))
           } catch (e) {}
         })

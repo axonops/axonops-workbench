@@ -23,8 +23,8 @@ import (
 // system's handler for it: a link, a folder or a file. Here the page may ask
 // for exactly two things, and each is re-checked in Go: an http or https link,
 // and a preview file the transform service wrote in this run, named by its
-// bare file name. The handler is started with an argument list, never through
-// a shell.
+// bare file name. Folders have their own channel, shell:open-folder. The
+// handler is started with an argument list, never through a shell.
 const (
 	ShellOpen         = "shell:open"
 	BlobConvertWrite  = "blob:convert-write"
@@ -51,7 +51,7 @@ var (
 // Launcher starts the system's handler for a link or a file.
 type Launcher interface {
 	// Launch starts the handler for target, an http(s) URL or an absolute file
-	// path, and does not wait for it.
+	// or folder path, and does not wait for it.
 	Launch(ctx context.Context, target string) error
 }
 
@@ -148,6 +148,10 @@ func (o *opener) open(ctx context.Context, window string, p openPayload) error {
 	if err := o.pace(); err != nil {
 		return err
 	}
+	return o.start(ctx, target)
+}
+
+func (o *opener) start(ctx context.Context, target string) error {
 	if err := o.launcher.Launch(ctx, target); err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return err

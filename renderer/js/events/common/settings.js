@@ -173,6 +173,10 @@
 
   // Attempt to change the `content protection` checkbox status
   $('input#contentProtection[type="checkbox"]').add($('input#enableAIAssistant[type="checkbox"]')).change(function(event) {
+    // The Go build has no system prompt to authenticate with, so the toggle applies as it is
+    if (window.__goIPC !== undefined)
+      return
+
     // Get both; the initial status and whether or not the user has passed the authentication process
     isAuthenticated = getAttributes($(this), ['data-authenticated'])
 

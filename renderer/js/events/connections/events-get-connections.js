@@ -6234,6 +6234,14 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                           // Open the snapshots' folder
                           workareaElement.find(`span.btn[data-id="${openSnapshotsFolderBtnID}"]`).click(() => {
+                            // The Go build names the connection and Go finds its snapshots folder
+                            if (window.__goIPC !== undefined)
+                              return IPCRenderer.invoke('shell:open-folder', {
+                                kind: 'snapshots',
+                                workspaceId: workspaceID,
+                                folder: getAttributes(connectionElement, 'data-folder')
+                              }).catch(() => {})
+
                             let workspacePath = getWorkspaceFolderPath(workspaceID),
                               folderPath = Path.join(isSandbox ? Path.join(workspacePath, '..', '..', 'localclusters') : workspacePath, getAttributes(connectionElement, 'data-folder'), 'snapshots')
 
@@ -8687,6 +8695,14 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
               // Clicks the folder button
               $(`div.btn[button-id="${folderBtnID}"]`).click(() => {
+                // The Go build names the connection and Go finds its folder
+                if (window.__goIPC !== undefined)
+                  return IPCRenderer.invoke('shell:open-folder', {
+                    kind: 'connection',
+                    workspaceId: getAttributes(connectionElement, 'data-workspace-id'),
+                    folder: getAttributes(connectionElement, 'data-folder')
+                  }).catch(() => {})
+
                 // Define the initial element's path variable
                 let elementPath = ''
 

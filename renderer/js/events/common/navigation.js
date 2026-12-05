@@ -1456,9 +1456,12 @@
         case 'open-folder': {
           Modules.Snippets.getSnippets((scopeBadge.data('scope') || []), true).then((snippetsPath) => {
             try {
-              // The Go build names no folder, so there is nothing to open
+              // The Go build names the place and Go finds the folder
               if (`${snippetsPath}`.startsWith('go-snippet:'))
-                return
+                return IPCRenderer.invoke('shell:open-folder', {
+                  kind: 'snippets',
+                  where: `${snippetsPath}`.slice('go-snippet:'.length)
+                }).catch(() => {})
 
               Open(snippetsPath)
             } catch (e) {}

@@ -100,6 +100,29 @@ func (t *Terminator) OnClose(window string) (cancel bool) {
 	return true
 }
 
+// QuitNow ends the app with no grace, for a quit asked before the main page
+// has anything to close (the intro window's start-up failure).
+func (t *Terminator) QuitNow() {
+	t.mu.Lock()
+	t.started, t.done = true, true
+	t.mu.Unlock()
+	t.host.Quit()
+}
+
+// ShouldQuit is the app's quit hook: Cmd+Q, the dock, logout, and the quit
+// that finish asks for. A quit that arrives before the terminator has
+// finished is refused and becomes the usual one, so the page gets its grace.
+func (t *Terminator) ShouldQuit() bool {
+	t.mu.Lock()
+	done := t.done
+	t.mu.Unlock()
+	if done {
+		return true
+	}
+	t.begin(false)
+	return false
+}
+
 func (t *Terminator) begin(restart bool) {
 	t.mu.Lock()
 	if t.started {

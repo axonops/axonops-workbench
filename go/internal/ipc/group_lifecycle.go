@@ -50,7 +50,7 @@ func lifecycleGroup(d *Deps) []Entry {
 			Channel: "options:actions:quit:init", Kind: KindSend, Windows: []string{WindowIntro},
 			Targets: []string{HostTarget + "quit"},
 		}, func(_ context.Context, _ Call, _ None) (Result, error) {
-			d.Host.Quit()
+			d.Terminator().QuitNow()
 			return Result{}, nil
 		}),
 		Handle(Spec{

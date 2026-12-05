@@ -304,6 +304,79 @@ func TestWindowChannels_BoxFailureFreesTheSlotAndSaysNothingOfTheCause(t *testin
 	}
 }
 
+func TestWindowChannels_FailedInitErrorBoxShowsTheIntroAgain(t *testing.T) {
+	h := &fakeHost{boxErr: errors.New("no display")}
+	d, _ := windowDeps(h)
+	svc := serviceOf(t, WindowIntro, windowGroup(d))
+	if _, err := svc.Send(context.Background(), BoxCreate, []byte(initErrorBox)); !errors.Is(err, ErrBox) {
+		t.Fatalf("err %v", err)
+	}
+	if n := len(h.events); n == 0 || h.events[n-1] != "show:intro" {
+		t.Fatalf("events %v: the intro window was left hidden", h.events)
+	}
+}
+
+func TestTerminator_AppQuitBecomesTheGracefulQuit(t *testing.T) {
+	h := &fakeHost{}
+	term, tm := newTerm(h)
+	if term.ShouldQuit() {
+		t.Fatal("the first quit was let through before the page was told")
+	}
+	if term.ShouldQuit() {
+		t.Fatal("a second quit during the grace was let through")
+	}
+	if want := []string{"push:main:app-terminating"}; !reflect.DeepEqual(h.events, want) {
+		t.Fatalf("events %v", h.events)
+	}
+	tm.fire()
+	if !term.ShouldQuit() {
+		t.Fatal("the quit made by the terminator was refused")
+	}
+}
+
+func TestTerminator_AppQuitWithMinimiseOnCloseStillQuits(t *testing.T) {
+	h := &fakeHost{}
+	term, tm := newTerm(h, WithMinimiseOnClose())
+	if term.ShouldQuit() {
+		t.Fatal("let through before the grace")
+	}
+	tm.fire()
+	if n := len(h.events); n == 0 || h.events[n-1] != "quit" {
+		t.Fatalf("events %v", h.events)
+	}
+	if !term.ShouldQuit() {
+		t.Fatal("the quit made by the terminator was refused")
+	}
+}
+
+func TestTerminator_AppQuitDuringRestartKeepsTheRestart(t *testing.T) {
+	h := &fakeHost{}
+	term, tm := newTerm(h)
+	term.Restart()
+	if term.ShouldQuit() {
+		t.Fatal("let through during the grace")
+	}
+	tm.fire()
+	if h.relaunches != 1 {
+		t.Fatalf("relaunches = %d, want 1", h.relaunches)
+	}
+}
+
+func TestTerminator_QuitNowEndsTheAppWithoutGrace(t *testing.T) {
+	h := &fakeHost{}
+	term, tm := newTerm(h)
+	term.QuitNow()
+	if want := []string{"quit"}; !reflect.DeepEqual(h.events, want) {
+		t.Fatalf("events %v", h.events)
+	}
+	if len(tm.ds) != 0 {
+		t.Fatal("a grace was started")
+	}
+	if !term.ShouldQuit() {
+		t.Fatal("the app's own quit was refused")
+	}
+}
+
 func TestWindowChannels_BoxRefusesWhatItDoesNotKnow(t *testing.T) {
 	h := &fakeHost{}
 	d, _ := windowDeps(h)

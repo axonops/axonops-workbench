@@ -53,8 +53,33 @@ func TestWaitForExitReturnsWhenTheProcessEnds(t *testing.T) {
 func TestWaitForExitGivesUpAtTheLimit(t *testing.T) {
 	// This process does not end during the test.
 	start := time.Now()
-	waitForExit(os.Getpid(), 300*time.Millisecond)
+	if waitForExit(os.Getpid(), 300*time.Millisecond) {
+		t.Fatal("reported a running process as ended")
+	}
 	if d := time.Since(start); d < 250*time.Millisecond || d > 3*time.Second {
 		t.Fatalf("waited %v", d)
+	}
+}
+
+func TestRelaunchTargetPrefersTheAppImageOnLinux(t *testing.T) {
+	const exe = "/tmp/.mount_x/workbench"
+	cases := []struct {
+		goos, appimage, want string
+	}{
+		{"linux", "/home/u/Workbench.AppImage", "/home/u/Workbench.AppImage"},
+		{"linux", "", exe},
+		{"linux", "relative.AppImage", exe},
+		{"darwin", "/home/u/Workbench.AppImage", exe},
+	}
+	for _, c := range cases {
+		getenv := func(k string) string {
+			if k == "APPIMAGE" {
+				return c.appimage
+			}
+			return ""
+		}
+		if got := relaunchTarget(c.goos, exe, getenv); got != c.want {
+			t.Errorf("%s %q: got %q, want %q", c.goos, c.appimage, got, c.want)
+		}
 	}
 }

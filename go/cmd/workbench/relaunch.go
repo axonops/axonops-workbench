@@ -1,8 +1,11 @@
 package main
 
 import (
+	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -24,13 +27,25 @@ func relaunchSelf() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, os.Args[1:]...)
+	cmd := exec.Command(relaunchTarget(runtime.GOOS, exe, os.Getenv), os.Args[1:]...)
 	cmd.Env = append(withoutEnv(os.Environ(), relaunchParentEnv), relaunchParentEnv+"="+strconv.Itoa(os.Getpid()))
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// relaunchTarget is the file to start again. Inside an AppImage the
+// executable lives on a mount that goes away with this process, so the
+// AppImage file itself is started instead.
+func relaunchTarget(goos, exe string, getenv func(string) string) string {
+	if goos == "linux" {
+		if img := getenv("APPIMAGE"); filepath.IsAbs(img) {
+			return img
+		}
+	}
+	return exe
 }
 
 func withoutEnv(env []string, name string) []string {
@@ -56,5 +71,9 @@ func waitForRelaunchParent() {
 	if err != nil || pid <= 0 || pid == os.Getpid() {
 		return
 	}
-	waitForExit(pid, relaunchWait)
+	if !waitForExit(pid, relaunchWait) {
+		// The single-instance check that follows may hand over to the old
+		// instance and end this one.
+		log.Printf("restart: the previous instance (pid %d) did not end within %s", pid, relaunchWait)
+	}
 }

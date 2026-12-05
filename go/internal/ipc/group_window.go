@@ -188,6 +188,9 @@ func (d *Deps) showBox(window string, p boxPayload) error {
 	})
 	if err != nil {
 		release()
+		if p.IsInitError {
+			d.Host.Show(window)
+		}
 		return ErrBox
 	}
 	// A box nobody answered would otherwise keep the slot for good.

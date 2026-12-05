@@ -35,8 +35,8 @@ func TestCheck_NewerRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Result{Available: true, Version: "1.2.0", URL: "https://github.com/axonops/axonops-workbench/releases/tag/v1.2.0"}
-	if got != want {
+	want := Result{Available: true, Version: "1.2.0", URL: "https://github.com/axonops/axonops-workbench/releases/tag/v1.2.0", Notes: "notes", Assets: []Asset{}}
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
@@ -50,7 +50,7 @@ func TestCheck_NotNewer(t *testing.T) {
 	} {
 		m, _ := serve(t, serveRelease(tc.tag))
 		got, err := m.Check(context.Background(), tc.cur)
-		if err != nil || got != (Result{}) {
+		if err != nil || !reflect.DeepEqual(got, Result{}) {
 			t.Errorf("tag %s current %s: got %+v, %v", tc.tag, tc.cur, got, err)
 		}
 	}
@@ -220,7 +220,7 @@ func TestCheck_RateLimit(t *testing.T) {
 	}
 	// Same version inside the interval: answered from the last result.
 	again, err := m.Check(context.Background(), "1.0.0")
-	if err != nil || again != first || hits.Load() != 1 {
+	if err != nil || !reflect.DeepEqual(again, first) || hits.Load() != 1 {
 		t.Fatalf("again: %+v, %v, hits %d", again, err, hits.Load())
 	}
 	// Another version inside the interval: refused.

@@ -27,7 +27,9 @@ const (
 
 	releaseAPI  = "https://api.github.com/repos/" + Repository + "/releases/latest"
 	releasePage = "https://github.com/" + Repository + "/releases/tag/"
-	userAgent   = "axonops-workbench-update-check"
+	// downloadBase is the only place an asset link can point to.
+	downloadBase = "https://github.com/" + Repository + "/releases/download/"
+	userAgent    = "axonops-workbench-update-check"
 
 	maxRedirects = 3
 )
@@ -66,13 +68,25 @@ func (l Limits) withDefaults() Limits {
 	return d
 }
 
-// Result is what a check found. Version and URL are empty when Available is
-// false. The version is a validated semantic version without the "v"; the URL
-// is built here from it, never taken from the answer.
+// Result is what a check found. Version, URL, Notes and Assets are empty when
+// Available is false. The version is a validated semantic version without the
+// "v"; the URL is built here from it, never taken from the answer. Notes is
+// plain text (see sanitiseNotes) and each asset link is built here from the
+// tag and a validated file name (see cleanAssets).
 type Result struct {
-	Available bool   `json:"available"`
-	Version   string `json:"version"`
-	URL       string `json:"url"`
+	Available bool    `json:"available"`
+	Version   string  `json:"version"`
+	URL       string  `json:"url"`
+	Notes     string  `json:"notes"`
+	Assets    []Asset `json:"assets"`
+}
+
+// Asset is one downloadable file of a release. URL always starts with the
+// project's release download address.
+type Asset struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	URL  string `json:"url"`
 }
 
 // Option customises a Manager.
@@ -159,7 +173,14 @@ func (m *Manager) end(current string, r Result, err error) {
 }
 
 type release struct {
-	TagName string `json:"tag_name"`
+	TagName string         `json:"tag_name"`
+	Body    string         `json:"body"`
+	Assets  []releaseAsset `json:"assets"`
+}
+
+type releaseAsset struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
 }
 
 // Check asks the release service for the latest release and compares it with
@@ -237,5 +258,11 @@ func (m *Manager) fetch(ctx context.Context, cur semver) (Result, error) {
 	}
 	// The page opens this link, so it is built from the checked tag, which has
 	// the characters of a version only; the answer's own URL is not used.
-	return Result{Available: true, Version: strings.TrimPrefix(rel.TagName, "v"), URL: releasePage + rel.TagName}, nil
+	return Result{
+		Available: true,
+		Version:   strings.TrimPrefix(rel.TagName, "v"),
+		URL:       releasePage + rel.TagName,
+		Notes:     sanitiseNotes(rel.Body),
+		Assets:    cleanAssets(rel.TagName, rel.Assets),
+	}, nil
 }

@@ -301,6 +301,17 @@
     host.remove()
   }
 
+  // The update dialog shows the release notes as text.
+  function releaseNotesProbe() {
+    var box = $('<div>')
+    var hostile = '## What changed\n* Fix a <img src=x onerror=window.__pwned=1> bug in https://github.com/x/y\n* Add [link](javascript:alert(1)) support.\n\nPlain **words**'
+    renderPlainReleaseNotes(box, hostile)
+    var el = box[0]
+    add('release-notes.text-only', el.querySelectorAll('img,a,script,iframe').length === 0 && !window.__pwned, el.innerHTML.slice(0, 200))
+    add('release-notes.structure', el.querySelectorAll('h6').length === 1 && el.querySelectorAll('li').length === 2 && el.querySelectorAll('p').length === 1, el.innerHTML.slice(0, 200))
+    add('release-notes.markup-shown-as-text', el.textContent.indexOf('<img') >= 0, 'the tag stays visible as text')
+  }
+
   // ---- main window ----
   async function mainProbe() {
     var diag = window.__ipcDiag
@@ -378,6 +389,7 @@
     var refusedIntroOnly = await waitFor(function () { return consumeCallError(/^cassandra-copyright-acknowledged: .*not available to this window/) }, 10000)
     add('intro-only-channel-refused', refusedIntroOnly, '')
     await editMenuProbe()
+    releaseNotesProbe()
     await securityProbe()
     if (scenario === 'webview') await webviewProbe()
     await report()

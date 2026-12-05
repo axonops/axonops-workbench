@@ -39,6 +39,21 @@ Feature: Checking for a newer release from the main process
     Then the call succeeds
     And the update link is the project's release page for "v2.0.0"
 
+  Scenario: Release notes arrive as plain text and asset links are built by the shell
+    Given a release server whose latest release is "v2.0.0" with the notes "* Fix <img src=x onerror=y>a [link](javascript:alert(1)) bug" and the assets "AxonOps.Workbench-2.0.0-linux-amd64.deb,../../evil,AxonOps.Workbench-2.0.0-mac-arm64.dmg"
+    And the ipc layer checking that release server
+    When the main window invokes "updater:check" with the payload {"version":"1.0.0"}
+    Then the call succeeds
+    And the update notes are "* Fix a link bug"
+    And the update assets are "AxonOps.Workbench-2.0.0-linux-amd64.deb,AxonOps.Workbench-2.0.0-mac-arm64.dmg"
+
+  Scenario: Very long release notes are cut to 16 KiB
+    Given a release server whose latest release is "v2.0.0" with very long notes
+    And the ipc layer checking that release server
+    When the main window invokes "updater:check" with the payload {"version":"1.0.0"}
+    Then the call succeeds
+    And the update notes are at most 16384 bytes
+
   Scenario Outline: Only the main window can ask
     Given a release server whose latest release is "v1.3.0"
     And the ipc layer checking that release server

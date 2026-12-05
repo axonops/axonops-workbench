@@ -22,15 +22,16 @@ func (f *fakeUpdater) Check(_ context.Context, v string) (updater.Result, error)
 	return f.res, f.err
 }
 
-func TestUpdater_CheckAnswersThreeValues(t *testing.T) {
-	f := &fakeUpdater{res: updater.Result{Available: true, Version: "1.3.0", URL: "https://github.com/axonops/axonops-workbench/releases/tag/v1.3.0"}}
+func TestUpdater_CheckAnswersFiveValues(t *testing.T) {
+	f := &fakeUpdater{res: updater.Result{Available: true, Version: "1.3.0", URL: "https://github.com/axonops/axonops-workbench/releases/tag/v1.3.0", Notes: "* a fix",
+		Assets: []updater.Asset{{Name: "a.deb", Size: 7, URL: "https://github.com/axonops/axonops-workbench/releases/download/v1.3.0/a.deb"}}}}
 	svc := serviceOf(t, WindowMain, updaterEntries(f))
 	v, err := svc.Invoke(context.Background(), UpdaterCheck, json.RawMessage(`{"version":"0.9.3"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(v)
-	if string(b) != `{"available":true,"url":"https://github.com/axonops/axonops-workbench/releases/tag/v1.3.0","version":"1.3.0"}` {
+	if string(b) != `{"assets":[{"name":"a.deb","size":7,"url":"https://github.com/axonops/axonops-workbench/releases/download/v1.3.0/a.deb"}],"available":true,"notes":"* a fix","url":"https://github.com/axonops/axonops-workbench/releases/tag/v1.3.0","version":"1.3.0"}` {
 		t.Fatalf("answer = %s", b)
 	}
 	if len(f.got) != 1 || f.got[0] != "0.9.3" {

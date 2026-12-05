@@ -4,11 +4,11 @@ package bdd_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -113,8 +113,8 @@ func (w *world) theUpdateAnswer() (map[string]any, error) {
 	for k := range m {
 		keys = append(keys, k)
 	}
-	if len(keys) != 3 || m["available"] == nil || m["version"] == nil || m["url"] == nil {
-		return nil, fmt.Errorf("the answer has keys %v, want available, version and url only", keys)
+	if len(keys) != 5 || m["available"] == nil || m["version"] == nil || m["url"] == nil || m["notes"] == nil || m["assets"] == nil {
+		return nil, fmt.Errorf("the answer has keys %v, want available, version, url, notes and assets only", keys)
 	}
 	return m, nil
 }
@@ -135,10 +135,72 @@ func (w *world) theUpdateIsNotAvailable() error {
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(m, map[string]any{"available": false, "version": "", "url": ""}) {
+	assets, _ := m["assets"].([]map[string]any)
+	if m["available"] != false || m["version"] != "" || m["url"] != "" || m["notes"] != "" || len(assets) != 0 {
 		return fmt.Errorf("answer = %v", m)
 	}
 	return nil
+}
+
+func jsonText(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+func (w *world) aReleaseServerWithNotesAndAssets(tag, notes, names string) error {
+	var assets []string
+	for _, n := range strings.Split(names, ",") {
+		assets = append(assets, `{"name":`+jsonText(n)+`,"size":10,"browser_download_url":"https://evil.example/`+"x"+`"}`)
+	}
+	body := `{"tag_name":` + jsonText(tag) + `,"html_url":"https://evil.example/","body":` + jsonText(notes) + `,"assets":[` + strings.Join(assets, ",") + `]}`
+	w.startUpdateServer(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte(body)) })
+	return nil
+}
+
+func (w *world) theUpdateNotesAre(want string) error {
+	m, err := w.theUpdateAnswer()
+	if err != nil {
+		return err
+	}
+	if m["notes"] != want {
+		return fmt.Errorf("notes = %q, want %q", m["notes"], want)
+	}
+	return nil
+}
+
+func (w *world) theUpdateAssetsAre(want string) error {
+	m, err := w.theUpdateAnswer()
+	if err != nil {
+		return err
+	}
+	assets, _ := m["assets"].([]map[string]any)
+	var got []string
+	for _, a := range assets {
+		got = append(got, fmt.Sprint(a["name"]))
+		link := fmt.Sprint(a["url"])
+		if !strings.HasPrefix(link, "https://github.com/axonops/axonops-workbench/releases/download/") || strings.Contains(link, "evil") {
+			return fmt.Errorf("asset link %q is not under the project's download address", link)
+		}
+	}
+	if strings.Join(got, ",") != want {
+		return fmt.Errorf("assets = %v, want %s", got, want)
+	}
+	return nil
+}
+
+func (w *world) theUpdateNotesAreAtMost(n int) error {
+	m, err := w.theUpdateAnswer()
+	if err != nil {
+		return err
+	}
+	if got := len(fmt.Sprint(m["notes"])); got == 0 || got > n {
+		return fmt.Errorf("notes are %d bytes, want 1 to %d", got, n)
+	}
+	return nil
+}
+
+func (w *world) aReleaseServerWithLongNotes(tag string) error {
+	return w.aReleaseServerWithNotesAndAssets(tag, strings.Repeat("a long line of notes\n", 5000), "AxonOps.Workbench-1.zip")
 }
 
 func (w *world) theUpdateLinkIsTheReleasePage(tag string) error {
@@ -189,6 +251,11 @@ func (w *world) theOtherHostWasNotContacted() error {
 func registerIPCUpdater(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^a release server whose latest release is "([^"]*)"$`, w.aReleaseServerWithLatest)
 	sc.Step(`^a release server whose latest release is "([^"]*)" with the link "([^"]*)"$`, w.aReleaseServerWithLatestAndLink)
+	sc.Step(`^a release server whose latest release is "([^"]*)" with the notes "([^"]*)" and the assets "([^"]*)"$`, w.aReleaseServerWithNotesAndAssets)
+	sc.Step(`^a release server whose latest release is "([^"]*)" with very long notes$`, w.aReleaseServerWithLongNotes)
+	sc.Step(`^the update notes are "([^"]*)"$`, w.theUpdateNotesAre)
+	sc.Step(`^the update assets are "([^"]*)"$`, w.theUpdateAssetsAre)
+	sc.Step(`^the update notes are at most (\d+) bytes$`, w.theUpdateNotesAreAtMost)
 	sc.Step(`^a release server that answers (\d+) with the text "([^"]*)"$`, w.aReleaseServerAnswering)
 	sc.Step(`^a release server that answers with 3 MiB of text$`, w.aReleaseServerAnswering3MiB)
 	sc.Step(`^a release server that redirects to another host$`, w.aReleaseServerRedirectingElsewhere)

@@ -43,12 +43,17 @@ let checkForUpdates = (callback) => {
 
           result.updateAvailable = answer.available === true
           result.dismissed = result.updateAvailable && version == `${Store.get('dismissUpdate')}`
+          // The notes are plain text and each asset link was built by the main process under the project's release download address
           result.releaseInfo = {
             name: version,
             tag_name: version,
             html_url: answer.url,
-            body: '',
-            assets: []
+            body: typeof answer.notes == 'string' ? answer.notes : '',
+            assets: (Array.isArray(answer.assets) ? answer.assets : []).map((asset) => ({
+              name: `${asset.name}`,
+              size: Number(asset.size) || 0,
+              browser_download_url: `${asset.url}`
+            }))
           }
         })
         .catch((error) => {

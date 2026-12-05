@@ -37,7 +37,7 @@ func updaterEntries(svc updaterAPI) []Entry {
 			Channel: UpdaterCheck, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: 256,
 			Timeout: 20 * time.Second,
 			Targets: []string{"updater.Service.Check"},
-			Note:    "answers {available, version, url}; the page sends only its version, the release address is fixed in Go and the page opens the link through shell:open",
+			Note:    "answers {available, version, url, notes, assets}; notes are plain text of at most 16 KiB and each asset link is built in Go under the project's release download address; the page sends only its version, the release address is fixed in Go and the page opens a link through shell:open",
 		}, func(ctx context.Context, _ Call, p updaterPayload) (Result, error) {
 			if svc == nil {
 				return Result{}, updater.ErrUnavailable
@@ -46,7 +46,11 @@ func updaterEntries(svc updaterAPI) []Entry {
 			if err != nil {
 				return Result{}, err
 			}
-			return Result{Value: map[string]any{"available": r.Available, "version": r.Version, "url": r.URL}}, nil
+			assets := make([]map[string]any, 0, len(r.Assets))
+			for _, a := range r.Assets {
+				assets = append(assets, map[string]any{"name": a.Name, "size": a.Size, "url": a.URL})
+			}
+			return Result{Value: map[string]any{"available": r.Available, "version": r.Version, "url": r.URL, "notes": r.Notes, "assets": assets}}, nil
 		}),
 	}
 }

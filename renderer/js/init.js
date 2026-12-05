@@ -1786,6 +1786,57 @@ $(document).on('initialize', () => {
   })
 })
 
+/**
+ * Show the plain-text release notes of an update in an element
+ * Lines starting with `#` become headings and the ones starting with `-` or `*` list items; everything else is a paragraph
+ * Only `textContent` is assigned, so nothing in the notes can add markup, a link or a script
+ *
+ * @Parameters:
+ * {object} `container` the jQuery element to fill
+ * {string} `notes` the notes
+ */
+let renderPlainReleaseNotes = (container, notes) => {
+  let root = container.empty()[0],
+    list = null
+
+  for (let line of `${notes}`.split('\n')) {
+    line = line.replace(/\*\*|__|`/g, '').trim()
+
+    if (line.length <= 0) {
+      list = null
+      continue
+    }
+
+    let heading = /^#{1,6}\s+(.*)$/.exec(line),
+      item = /^[-*]\s+(.*)$/.exec(line),
+      element
+
+    if (heading != null) {
+      list = null
+      element = document.createElement('h6')
+      element.textContent = heading[1]
+    } else if (item != null) {
+      if (list == null) {
+        list = document.createElement('ul')
+        root.appendChild(list)
+      }
+
+      element = document.createElement('li')
+      // GitHub appends "in <address>" to each generated entry
+      element.textContent = `${item[1].replace(/\s*in\s*https.+/gi, '').replace(/\.+$/, '')}.`
+      list.appendChild(element)
+
+      continue
+    } else {
+      list = null
+      element = document.createElement('p')
+      element.textContent = line
+    }
+
+    root.appendChild(element)
+  }
+}
+
 $(document).on('checkForUpdates', function(e, manualCheck = false) {
   IPCRenderer.invoke('check-app-format').then((info) => {
     try {
@@ -1882,6 +1933,17 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
 
             changeLog = changeLog.trim()
 
+            // The Go build gets the notes as plain text: they are put into elements as text, never parsed as HTML or Markdown
+            if (window.__goIPC !== undefined) {
+              let content = appUpdateModal.find('div.changelog-content')
+
+              renderPlainReleaseNotes(content, changeLog)
+
+              content.show().parent().parent().toggle(content.text().trim().length > 0)
+
+              throw 0
+            }
+
             changeLog = Marked.parse(changeLog)
 
             appUpdateModal.find('div.changelog-content').html(`${changeLog}`).show(function() {
@@ -1915,7 +1977,7 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
             let platform = OS.platform(),
               architectures = [...(OS.arch() == 'x64' ? ['x64', 'amd64'] : [OS.arch()])],
               assetPlatform = (platform == 'win32') ? 'win' : (platform == 'darwin' ? 'mac' : platform),
-              assets = result.releaseInfo.assets.filter((asset) => minifyText(asset.name).includes(assetPlatform) && !`${asset.name}`.search('sha256')) || [],
+              assets = result.releaseInfo.assets.filter((asset) => minifyText(asset.name).includes(assetPlatform) && !`${asset.name}`.toLowerCase().includes('sha256')) || [],
               assetsContainer = appUpdateModal.find(`div.card[content="assets"] div.card-body`)
 
             let filterdAssets = [...assets]

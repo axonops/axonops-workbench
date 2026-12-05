@@ -101,6 +101,43 @@ func TestCleanRelFor_WindowsRules(t *testing.T) {
 	}
 }
 
+func TestIsWindowsReserved(t *testing.T) {
+	for name, want := range map[string]bool{
+		"CON": true, "con": true, "Prn": true, "AUX": true, "NUL": true, "CONIN$": true, "CONOUT$": true,
+		"COM1": true, "com9": true, "LPT1": true, "lpt9": true, "COM²": true, "LPT³": true, "COM¹": true,
+		"CON.txt": true, "nul.tar.gz": true, "CON ": true, "CON .x": true, "con:stream": true,
+		"COM0": false, "COM10": false, "LPT0": false, "CONSOLE": false, "NULL": false, "AUXILIARY": false,
+		"my.CON": false, "xCON": false, "": false, "COM": false,
+	} {
+		if got := isWindowsReserved(name); got != want {
+			t.Errorf("isWindowsReserved(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// A name is refused by the Windows rules whatever it is the name of: a file,
+// a folder in the middle of a path, or the last component.
+func TestCleanRelFor_WindowsRulesApplyToEveryComponent(t *testing.T) {
+	for _, rel := range []string{"CON/a", "a/NUL/b", "a/b/COM1.txt", "ok/trail./x", "ok/sp /x", "a/b:c/d", "a/b/c?"} {
+		if _, err := cleanRelFor(rel, false, true); err != ErrInvalidPath {
+			t.Errorf("cleanRelFor(%q, windows) = %v, want ErrInvalidPath", rel, err)
+		}
+		if _, err := cleanRelFor(rel, false, false); err != nil {
+			t.Errorf("cleanRelFor(%q, !windows) = %v, want ok", rel, err)
+		}
+	}
+}
+
+func TestCleanRelFor_WindowsBackslashAndDriveAreRefusedEverywhere(t *testing.T) {
+	for _, rel := range []string{`a\b`, `C:\x`, `\\server\share`, `a/..\b`} {
+		for _, win := range []bool{false, true} {
+			if _, err := cleanRelFor(rel, false, win); err != ErrInvalidPath {
+				t.Errorf("cleanRelFor(%q, %v) = %v, want ErrInvalidPath", rel, win, err)
+			}
+		}
+	}
+}
+
 func TestCleanRelFor_WindowsRulesOffElsewhere(t *testing.T) {
 	for _, rel := range []string{"CON.txt", "a.", "a ", "a..", "a:b", "x.blob "} {
 		if _, err := cleanRelFor(rel, false, false); err != nil {

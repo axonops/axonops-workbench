@@ -38,6 +38,18 @@
 // colon (alternate data streams) or one of <>"|?* is refused there, because
 // os.Root works on the exact name while Win32 callers normalise it.
 //
+// A folder grant also carries display text (DisplayPath): "~" and what lies
+// below the home folder, or an ellipsis and the folder's name when it is
+// elsewhere. It is for showing only, is never accepted back, and has markup
+// characters and controls replaced.
+//
+// A folder the user picked and Go code kept (a workspace) is registered again
+// with RestoreRoot, which checks it as AdoptFolder did: links resolved, a
+// folder when it exists, not the app's own folders, not nested in or around
+// another kept folder. A folder that is missing is kept and unreadable. The
+// stale temp sweep goes four folder levels down in each writable root and
+// does not follow links.
+//
 // RemoveTree has no size limit worth the name (a large workspace must be
 // deletable). It deletes depth-first in bounded batches, never follows a
 // symlink, and per call stops with ErrTooMany after Limits.MaxRemoveEntries

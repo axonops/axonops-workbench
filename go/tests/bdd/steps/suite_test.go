@@ -25,6 +25,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerDocker(sc, w)
 	registerTransform(sc, w)
 	registerIPC(sc, w)
+	registerSecondLaunch(sc, w)
 	registerIPCWorkspaces(sc, w)
 	registerIPCWorkspacesCustom(sc, w)
 	registerIPCConnections(sc, w)

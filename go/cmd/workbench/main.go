@@ -180,14 +180,16 @@ func run() error {
 
 	// The terminator is made with the IPC deps below, before Run.
 	var quit quitGate
+	var second secondInstance
 	app := application.New(application.Options{
 		Name:       "AxonOps Workbench",
 		ShouldQuit: quit.shouldQuit,
 		// One instance per user. A second launch exits inside New, before
 		// the local clusters are touched: otherwise it would take down
 		// clusters the first instance is using. The ID is the one of the
-		// Electron build.
-		SingleInstance: &application.SingleInstanceOptions{UniqueID: singleInstanceID},
+		// Electron build. The first instance brings its window forward, as
+		// the Electron app's second-instance handler did.
+		SingleInstance: &application.SingleInstanceOptions{UniqueID: singleInstanceID, OnSecondInstanceLaunch: second.launched},
 		// The deferred closes below cover a normal return of Run; this also
 		// covers a quit the platform handles itself. Both are idempotent.
 		OnShutdown: func() {
@@ -201,6 +203,7 @@ func run() error {
 		},
 		Assets: application.AssetOptions{Handler: assetHandler, Middleware: application.ChainMiddleware(func(next http.Handler) http.Handler { return refuseExternal(next, external) }, guardRuntime)},
 	})
+	second.set(app)
 	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
 		return err
 	}

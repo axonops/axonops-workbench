@@ -52,6 +52,9 @@ type world struct {
 	err       error
 	opRan     bool
 
+	// second launch
+	sl secondLaunchState
+
 	// crypto
 	cr cryptoState
 

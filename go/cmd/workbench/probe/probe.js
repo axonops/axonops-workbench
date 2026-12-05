@@ -8,6 +8,18 @@
   var checks = []
   var reported = false
 
+  // The handshake closes the intro as soon as the main window is up, which the
+  // bundled page can beat the intro's own checks to. The intro's "loaded" is
+  // held until the intro has reported.
+  var heldLoaded = []
+  if (win === 'intro' && window.IPCRenderer) {
+    var send = window.IPCRenderer.send
+    window.IPCRenderer.send = function (channel) {
+      if (channel === 'loaded' && !reported) { heldLoaded.push(arguments); return }
+      return send.apply(this, arguments)
+    }
+  }
+
   function add(name, status, detail) {
     checks.push({ name: win + '.' + name, status: status ? 'pass' : 'fail', detail: detail === undefined ? '' : String(detail).slice(0, 300) })
   }
@@ -57,6 +69,7 @@
         nodeCompat: !!diag.nodeCompat
       }
     }))
+    heldLoaded.forEach(function (args) { window.IPCRenderer.send.apply(window.IPCRenderer, args) })
   }
 
   // The probe's own refusal checks are recorded by the shim like any rejected

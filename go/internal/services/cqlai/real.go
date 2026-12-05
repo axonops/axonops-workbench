@@ -193,10 +193,32 @@ func connectError(err error) error {
 		return ErrAuth
 	case strings.Contains(t, "failed to create tls configuration"), strings.Contains(t, "failed to load client certificate"),
 		strings.Contains(t, "failed to read ca certificate"), strings.Contains(t, "failed to parse ca certificate"),
-		strings.Contains(t, "tls: "), strings.Contains(t, "x509: "):
-		return ErrTLS
+		strings.Contains(t, "tls: "), strings.Contains(t, "x509: "), strings.Contains(t, "certificate cn "):
+		return &causeError{err: ErrTLS, cause: tlsCause(t)}
 	}
 	return ErrConnect
+}
+
+// tlsCause names what went wrong in a TLS failure, from a fixed set.
+func tlsCause(t string) string {
+	switch {
+	case strings.Contains(t, "failed to load client certificate"):
+		return "the client certificate or key could not be loaded"
+	case strings.Contains(t, "ca certificate"):
+		return "the CA certificate could not be read"
+	case strings.Contains(t, "unknown authority"):
+		return "the server certificate is not trusted; add the cluster's CA certificate to the connection"
+	case strings.Contains(t, "certificate is valid for"), strings.Contains(t, "not valid for any names"),
+		strings.Contains(t, "doesn't contain any ip sans"), strings.Contains(t, "certificate cn "):
+		return "the server certificate does not match the host name"
+	case strings.Contains(t, "expired"), strings.Contains(t, "not yet valid"):
+		return "the server certificate has expired or is not yet valid"
+	case strings.Contains(t, "first record does not look like a tls handshake"):
+		return "the node did not answer with TLS"
+	case strings.Contains(t, "certificate required"), strings.Contains(t, "bad certificate"):
+		return "the node refused the client certificate"
+	}
+	return "the TLS handshake failed"
 }
 
 type realSession struct {

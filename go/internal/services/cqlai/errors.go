@@ -91,3 +91,22 @@ type StatementError struct {
 
 // Error implements error.
 func (e *StatementError) Error() string { return "cqlai: statement error" }
+
+// causeError keeps a sentinel and a short reason from a fixed set, chosen by
+// this package; the driver's own text is never carried.
+type causeError struct {
+	err   error
+	cause string
+}
+
+func (e *causeError) Error() string { return e.err.Error() + ": " + e.cause }
+func (e *causeError) Unwrap() error { return e.err }
+
+// Cause returns the fixed reason a failure carries, or "".
+func Cause(err error) string {
+	var c *causeError
+	if errors.As(err, &c) {
+		return c.cause
+	}
+	return ""
+}

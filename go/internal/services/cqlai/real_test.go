@@ -90,8 +90,32 @@ func TestConnectError_MapsToSentinels(t *testing.T) {
 	}
 	for in, want := range tests {
 		got := connectError(errors.New(in))
-		if got != want {
+		if !errors.Is(got, want) {
 			t.Errorf("connectError(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestConnectError_TLSCauses(t *testing.T) {
+	tests := map[string]string{
+		"failed to create TLS configuration: failed to read CA certificate: open /x/ca.pem: no such file":         "the CA certificate could not be read",
+		"failed to create TLS configuration: failed to load client certificate: tls: failed to find any PEM data": "the client certificate or key could not be loaded",
+		"tls: failed to verify certificate: x509: certificate signed by unknown authority":                        "the server certificate is not trusted; add the cluster's CA certificate to the connection",
+		"tls: failed to verify certificate: x509: certificate is valid for a.example.com, not 10.0.0.1":           "the server certificate does not match the host name",
+		"x509: cannot validate certificate for 10.0.0.1 because it doesn't contain any IP SANs":                   "the server certificate does not match the host name",
+		"certificate CN \"a\" doesn't match expected hostname \"b\"":                                              "the server certificate does not match the host name",
+		"tls: failed to verify certificate: x509: certificate has expired or is not yet valid":                    "the server certificate has expired or is not yet valid",
+		"tls: first record does not look like a TLS handshake":                                                    "the node did not answer with TLS",
+		"remote error: tls: certificate required":                                                                 "the node refused the client certificate",
+		"tls: handshake failure": "the TLS handshake failed",
+	}
+	for in, want := range tests {
+		got := connectError(errors.New(in))
+		if !errors.Is(got, ErrTLS) || Cause(got) != want {
+			t.Errorf("connectError(%q) = %v (cause %q), want cause %q", in, got, Cause(got), want)
+		}
+		if strings.Contains(got.Error(), "/x/") || strings.Contains(got.Error(), "10.0.0.1") {
+			t.Errorf("driver text leaked: %v", got)
 		}
 	}
 }
@@ -233,7 +257,7 @@ func TestOpen_RealDriver_BadTLSMaterial(t *testing.T) {
 		ConnectTimeout: time.Second, RequestTimeout: time.Second,
 		SSL: SSLParams{Enabled: true, CACert: []byte("-----BEGIN CERTIFICATE-----\nnot a certificate\n-----END CERTIFICATE-----\n")},
 	})
-	if err != ErrTLS {
+	if !errors.Is(err, ErrTLS) || Cause(err) != "the CA certificate could not be read" {
 		t.Fatalf("err = %v, want ErrTLS", err)
 	}
 	entries, _ := filepath.Glob(filepath.Join(d.dir, "tls-*"))

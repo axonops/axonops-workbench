@@ -273,6 +273,9 @@ func failureText(err error) string {
 	}
 	for _, r := range rules {
 		if errors.Is(err, r.is) {
+			if c := cqlai.Cause(err); c != "" {
+				return r.text + ": " + c + " [" + r.code + "]"
+			}
 			return r.text + " [" + r.code + "]"
 		}
 	}

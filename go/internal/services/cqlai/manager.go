@@ -560,7 +560,11 @@ func (m *Manager) Connect(ctx context.Context, req ConnectRequest) (ConnectResul
 	// finish logs the outcome whichever select arm delivers it.
 	finish := func(r opened) (ConnectResult, error) {
 		if r.err != nil {
-			m.logf(ctx, "cqlai: connect failed")
+			if c := Cause(r.err); c != "" {
+				m.logf(ctx, "cqlai: connect failed: "+c)
+			} else {
+				m.logf(ctx, "cqlai: connect failed")
+			}
 			return ConnectResult{}, r.err
 		}
 		m.logf(ctx, "cqlai: session opened")

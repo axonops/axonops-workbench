@@ -49,6 +49,7 @@ let checkForUpdates = (callback) => {
             tag_name: version,
             html_url: answer.url,
             body: typeof answer.notes == 'string' ? answer.notes : '',
+            plainText: true,
             assets: (Array.isArray(answer.assets) ? answer.assets : []).map((asset) => ({
               name: `${asset.name}`,
               size: Number(asset.size) || 0,

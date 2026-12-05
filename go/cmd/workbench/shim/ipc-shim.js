@@ -178,6 +178,45 @@
   }
   window.IPCRenderer = ipcRenderer
 
+  // The reduced right-click menu of a text field, as the Electron build's
+  // context menu offered: Cut, Copy, Paste and Select All. The shell pops a
+  // native menu up whose items run the webview's own editing commands, so the
+  // clipboard never passes through the page. A field that has a menu of its own
+  // (the code editor) and every other element keep what they had; password
+  // fields offer neither Cut nor Copy. Only the main window may ask for a menu.
+  function editMenuItems(target) {
+    var field = target && typeof target.closest === 'function' ? target.closest('input, textarea, [contenteditable=""], [contenteditable="true"]') : null
+    if (!field || field.closest('.monaco-editor')) return null
+    var isInput = field.tagName === 'INPUT'
+    if (isInput && ['text', 'search', 'url', 'tel', 'email', 'password', 'number'].indexOf((field.type || 'text').toLowerCase()) < 0) return null
+    var secret = isInput && field.type === 'password'
+    var editable = !field.readOnly && !field.disabled
+    var selected
+    try {
+      selected = isInput || field.tagName === 'TEXTAREA' ? field.selectionStart !== field.selectionEnd : String(window.getSelection()).length > 0
+    } catch (e) {
+      // Input types without a selection range (number, email in some engines)
+      selected = String(window.getSelection()).length > 0
+    }
+    var items = []
+    if (editable && selected && !secret) items.push({ label: 'Cut', role: 'cut' })
+    if (selected && !secret) items.push({ label: 'Copy', role: 'copy' })
+    if (editable) items.push({ label: 'Paste', role: 'paste' })
+    items.push({ label: 'Select All', role: 'selectAll' })
+    return items
+  }
+
+  if (!/\/intro\.html$/.test(location.pathname)) {
+    document.addEventListener('contextmenu', function (e) {
+      var items = editMenuItems(e.target)
+      if (!items) return
+      // The engine's own menu (and the framework's) is replaced by this one.
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      window.IPCRenderer.send('show-context-menu', { items: items, x: Math.max(0, Math.round(e.clientX)), y: Math.max(0, Math.round(e.clientY)) })
+    }, true)
+  }
+
   // Messages the Go side starts arrive as one Wails event. Wails delivers an
   // event any page emitted to every window, with the emitting window's name
   // as the sender; Go's own pushes have none. An event with a sender is a page

@@ -8,7 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-func TestMainWindow_KeepsElectronProperties(t *testing.T) {
+func TestMainWindow_HasElectronProperties(t *testing.T) {
 	o := mainWindowOptions()
 	if o.MinWidth != 1266 || o.MinHeight != 768 {
 		t.Errorf("minimum size = %dx%d, want 1266x768", o.MinWidth, o.MinHeight)
@@ -30,13 +30,13 @@ func TestMainWindow_KeepsElectronProperties(t *testing.T) {
 	}
 }
 
-func TestIntroWindow_KeepsElectronProperties(t *testing.T) {
+func TestIntroWindow_IsCentredWithTheIcon(t *testing.T) {
 	o := introWindowOptions()
 	if o.InitialPosition != application.WindowCentered {
 		t.Error("the intro window is not centred")
 	}
-	if o.BackgroundColour != windowBackground {
-		t.Errorf("background = %+v, want the app colour", o.BackgroundColour)
+	if o.BackgroundColour == windowBackground {
+		t.Error("the intro window is transparent in Electron; it must not take the opaque dark colour of the main window")
 	}
 	if len(o.Linux.Icon) == 0 {
 		t.Error("the intro window has no icon")

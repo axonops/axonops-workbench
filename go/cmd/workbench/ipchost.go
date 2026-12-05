@@ -222,9 +222,12 @@ func fillMenu(m *application.Menu, items []ipc.MenuItem, onSelect func(ipc.MenuI
 			fillMenu(sub, it.Submenu, onSelect)
 		case it.Role != "":
 			if r, ok := editRoles[it.Role]; ok {
-				items := application.NewMenu()
-				items.AddRole(r)
-				m.Append(items)
+				// No shortcut on the item: GTK would register it on the window
+				// for as long as the menu lives and take Ctrl+C and Ctrl+V from
+				// the page.
+				item := application.NewRole(r)
+				item.RemoveAccelerator()
+				m.Append(application.NewMenuFromItems(item))
 			}
 		default:
 			it := it

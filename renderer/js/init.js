@@ -1934,7 +1934,7 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
             changeLog = changeLog.trim()
 
             // The Go build gets the notes as plain text: they are put into elements as text, never parsed as HTML or Markdown
-            if (window.__goIPC !== undefined) {
+            if (result.releaseInfo.plainText === true) {
               let content = appUpdateModal.find('div.changelog-content')
 
               renderPlainReleaseNotes(content, changeLog)

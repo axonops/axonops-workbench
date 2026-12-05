@@ -32,6 +32,10 @@ const (
 // windowBackground is #17181a, painted before the first page does.
 var windowBackground = application.NewRGBA(0x17, 0x18, 0x1a, 0xff)
 
+// The intro window is transparent in Electron (transparent, rgba(255,255,255,0)),
+// which Wails offers only with a compositor on Linux; it keeps Wails' default
+// background here rather than the dark colour of the main window.
+//
 // mainWindowOptions and introWindowOptions are the two windows the Electron
 // app showed at start-up. The web inspector follows devToolsEnabled, never
 // the Wails default. The main window is shown maximised by the lifecycle
@@ -55,18 +59,17 @@ func mainWindowOptions() application.WebviewWindowOptions {
 
 func introWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Name:             ipc.WindowIntro,
-		Title:            "AxonOps Workbench",
-		Width:            700,
-		Height:           425,
-		InitialPosition:  application.WindowCentered,
-		BackgroundColour: windowBackground,
-		Linux:            application.LinuxWindow{Icon: windowIcon},
-		URL:              introPage,
-		Frameless:        true,
-		AlwaysOnTop:      true,
-		DisableResize:    true,
-		DevToolsEnabled:  devToolsEnabled,
+		Name:            ipc.WindowIntro,
+		Title:           "AxonOps Workbench",
+		Width:           700,
+		Height:          425,
+		InitialPosition: application.WindowCentered,
+		Linux:           application.LinuxWindow{Icon: windowIcon},
+		URL:             introPage,
+		Frameless:       true,
+		AlwaysOnTop:     true,
+		DisableResize:   true,
+		DevToolsEnabled: devToolsEnabled,
 	}
 }
 

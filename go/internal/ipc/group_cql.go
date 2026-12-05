@@ -75,6 +75,7 @@ type cqlAPI interface {
 	TestConnection(ctx context.Context, req cqlai.ConnectRequest) (cqlai.TestResult, error)
 	Metadata(ctx context.Context, id string) (cqlai.ClusterMetadata, error)
 	DDL(ctx context.Context, id, kind, keyspace, name string) (string, error)
+	Trace(ctx context.Context, id string) (cqlai.Trace, error)
 }
 
 type tunnelAPI interface {
@@ -115,6 +116,8 @@ func cqlGroup(d *Deps) []Entry {
 		sessions: map[cqlKey]*cqlSession{},
 		pending:  map[cqlKey]context.CancelFunc{},
 		tests:    map[cqlKey]*cqlTest{},
+
+		traceWait: traceWait,
 	}
 	// A nil service pointer in an interface is not a nil interface: keep the
 	// fields nil when there is no service, so a missing one is a refusal.
@@ -148,6 +151,12 @@ type cqlSession struct {
 	tunnelID string
 	host     string
 	pageSize int
+
+	// What the cqlsh shell commands set (see group_cql_shell.go).
+	tracing     bool
+	consistency string // empty is the session's own level
+	serial      string
+	pagingOff   bool
 }
 
 type cqlTest struct {
@@ -168,6 +177,9 @@ type cqlHandlers struct {
 	sessions map[cqlKey]*cqlSession
 	pending  map[cqlKey]context.CancelFunc // sessions being opened
 	tests    map[cqlKey]*cqlTest
+
+	// traceWait is the pause between reads of a trace that is not written yet.
+	traceWait time.Duration
 }
 
 func (h *cqlHandlers) entries() []Entry {
@@ -196,7 +208,11 @@ func (h *cqlHandlers) entries() []Entry {
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a secure connection bundle is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
-	cmdSpec.Note = "one statement; COPY and the cqlsh shell commands are not run. SOURCE (isSourceCommand) is refused with a fixed " +
+	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
+		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
+		"is traced and its trace follows the result as a second pty:data table (identifier TRACE); the serial level is kept and reported but " +
+		"cqlai cannot send it. COPY, CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
+		"DESCRIBE is sent to the cluster as before. SOURCE (isSourceCommand) is refused with a fixed " +
 		"text on cql:file:execute:data:<id>, complete, so the page's file run ends: cqlai's statement splitter and file runner are " +
 		"not public"
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
@@ -865,7 +881,7 @@ func (h *cqlHandlers) setPaging(_ context.Context, c Call, p pagingPayload) (Res
 	}
 	h.mu.Lock()
 	if s := h.sessions[cqlKey{c.Window, p.ID}]; s != nil {
-		s.pageSize = p.Value
+		s.pageSize, s.pagingOff = p.Value, false
 	}
 	h.mu.Unlock()
 	return Result{}, nil
@@ -944,11 +960,54 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 	if stmt == "" {
 		return reply(failedOutput(stmt, cqlai.ErrInvalidRequest))
 	}
-	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{Statement: stmt, PageSize: s.pageSize})
+	if sh, ok := parseShell(stmt); ok {
+		msg := shellText(sh.name)
+		if sh.kind != shellUnavailable {
+			h.mu.Lock()
+			live := h.sessions[cqlKey{c.Window, p.ID}]
+			if live == nil {
+				h.mu.Unlock()
+				return reply(failedOutput(stmt, cqlai.ErrNotFound))
+			}
+			msg = live.apply(sh)
+			h.mu.Unlock()
+		}
+		return reply(shellOutput(stmt, sh, msg))
+	}
+	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{
+		Statement: stmt, PageSize: s.pageSize, Consistency: s.consistency, Trace: s.tracing,
+	})
 	if err != nil {
 		return reply(failedOutput(stmt, err))
 	}
-	return reply(resultOutput(stmt, res))
+	first := dataAnswer(p.ID, dataReply{Output: resultOutput(stmt, res), BlockID: p.BlockID})
+	if !s.tracing || res.Error != nil {
+		return first, nil
+	}
+	t, terr := h.readTrace(ctx, s.id)
+	first.Replies = append(first.Replies, dataAnswer(p.ID, dataReply{Output: traceOutput(t, terr), BlockID: p.BlockID}).Replies...)
+	return first, nil
+}
+
+// readTrace reads the trace of the statement just run. Cassandra writes a trace
+// after it has answered, so an empty one is asked for again a few times.
+func (h *cqlHandlers) readTrace(ctx context.Context, id string) (cqlai.Trace, error) {
+	wait := h.traceWait
+	var (
+		t   cqlai.Trace
+		err error
+	)
+	for i := 0; i < traceAttempts; i++ {
+		if t, err = h.cql.Trace(ctx, id); err == nil || !errors.Is(err, cqlai.ErrNoTrace) {
+			return t, err
+		}
+		select {
+		case <-ctx.Done():
+			return cqlai.Trace{}, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+	return t, err
 }
 
 // sourceText is what a refused file run says. cqlai splits and runs the

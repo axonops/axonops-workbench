@@ -140,6 +140,84 @@ func (w *world) replyHas(channel, path, want string) error {
 	return nil
 }
 
+// nthReplyOn is the n-th (from 1) reply a call made on a channel.
+func (w *world) nthReplyOn(n int, channel string) (any, error) {
+	if err := w.theCallSucceeds(); err != nil {
+		return nil, err
+	}
+	seen := 0
+	for _, r := range w.ip.replies {
+		if r.Channel != channel {
+			continue
+		}
+		if seen++; seen == n {
+			b, err := json.Marshal(r.Payload)
+			if err != nil {
+				return nil, err
+			}
+			var v any
+			err = json.Unmarshal(b, &v)
+			return v, err
+		}
+	}
+	return nil, fmt.Errorf("reply %d on %q does not exist; the replies are on %v", n, channel, w.replyChannels())
+}
+
+func (w *world) nthReplyHas(n int, channel, path, want string) error {
+	v, err := w.nthReplyOn(n, channel)
+	if err != nil {
+		return err
+	}
+	got, ok := lookup(v, path)
+	if !ok {
+		return fmt.Errorf("reply %d on %q has no %q", n, channel, path)
+	}
+	var wantV any
+	if err := json.Unmarshal([]byte(want), &wantV); err != nil {
+		return fmt.Errorf("%s is not JSON: %w", want, err)
+	}
+	if !reflect.DeepEqual(got, wantV) {
+		return fmt.Errorf("reply %d on %q has %v at %q, want %v", n, channel, got, path, wantV)
+	}
+	return nil
+}
+
+func (w *world) clusterRanNoStatement() error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.requests) != 0 {
+		return fmt.Errorf("the cluster ran %d statements", len(c.requests))
+	}
+	return nil
+}
+
+func (w *world) clusterDidNotTraceTheLastStatement() error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.requests) == 0 {
+		return errors.New("the cluster ran no statement")
+	}
+	if c.requests[len(c.requests)-1].Trace {
+		return errors.New("the last statement was traced")
+	}
+	return nil
+}
+
+func (w *world) clusterRanLastWithPageSize(n int) error {
+	c := w.cqc()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.requests) == 0 {
+		return errors.New("the cluster ran no statement")
+	}
+	if got := c.requests[len(c.requests)-1].PageSize; got != n {
+		return fmt.Errorf("the last statement ran with a page of %d rows, want %d", got, n)
+	}
+	return nil
+}
+
 func (w *world) replyIsEmpty(channel string) error {
 	if err := w.theCallSucceeds(); err != nil {
 		return err
@@ -289,6 +367,10 @@ func registerIPCCQL(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the cluster fails metadata reads with an error mentioning "([^"]*)"$`, w.theClusterFailsMetadataReadsMentioning)
 	sc.Step(`^the reply on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.replyHas)
 	sc.Step(`^the reply on "([^"]*)" has no "([^"]*)"$`, w.replyHasNo)
+	sc.Step(`^reply (\d+) on "([^"]*)" has "([^"]*)" equal to (.+)$`, w.nthReplyHas)
+	sc.Step(`^the cluster ran no statement$`, w.clusterRanNoStatement)
+	sc.Step(`^the cluster did not trace the last statement$`, w.clusterDidNotTraceTheLastStatement)
+	sc.Step(`^the cluster ran the last statement with a page of (\d+) rows$`, w.clusterRanLastWithPageSize)
 	sc.Step(`^the reply on "([^"]*)" is empty$`, w.replyIsEmpty)
 	sc.Step(`^the cluster saw no statement mentioning "([^"]*)"$`, w.clusterSawNoStatementMentioning)
 	sc.Step(`^the reply on "([^"]*)" does not contain "([^"]*)"$`, w.replyDoesNotContain)

@@ -3613,13 +3613,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                               let paginationAction = workareaElement.find('div.session-action.pagination-size[action="pagination-size"]')
 
-                              if (`${match}`.includes('OFF')) {
+                              if (`${match}`.includes('OFF') || /disabled/i.test(`${match}`)) {
                                 paginationAction.fadeOut('fast')
                                 throw 0
                               }
 
                               // Make sure paging is ON
-                              if (!(`${match}`.includes('ON')) && isNaN(parseInt(statementsStNextIdentifier)))
+                              if (!(`${match}`.includes('ON') || /enabled/i.test(`${match}`)) && isNaN(parseInt(statementsStNextIdentifier)))
                                 throw 0
 
                               let detectedPagingSize = parseInt(`${match}`.match(/size\:\s*(\d+)/)[1])
@@ -3649,7 +3649,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                               if (queryTracingAction.css('display') == 'none')
                                 queryTracingAction.fadeIn('fast')
 
-                              let isTracingEnabled = `${match}`.includes('ON')
+                              let isTracingEnabled = `${match}`.includes('ON') || (/\benabled\b/i.test(`${match}`) && !/not enabled/i.test(`${match}`))
 
                               queryTracingAction.data('tracingStatus', isTracingEnabled)
 

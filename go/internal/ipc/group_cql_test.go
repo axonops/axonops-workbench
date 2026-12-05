@@ -48,6 +48,9 @@ type fakeCQL struct {
 	closed    []string
 	cancels   []string
 	cancelRes bool
+	traceRes  cqlai.Trace
+	traceErr  error
+	traceN    int
 	opened    int
 	started   chan struct{}
 }
@@ -123,6 +126,13 @@ func (f *fakeCQL) Metadata(ctx context.Context, id string) (cqlai.ClusterMetadat
 		return cqlai.ClusterMetadata{}, cqlai.ErrCanceled
 	}
 	return md, err
+}
+
+func (f *fakeCQL) Trace(_ context.Context, _ string) (cqlai.Trace, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.traceN++
+	return f.traceRes, f.traceErr
 }
 
 func (f *fakeCQL) DDL(_ context.Context, id, kind, keyspace, name string) (string, error) {

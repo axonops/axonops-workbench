@@ -45,11 +45,11 @@ A "BDD" or "Unit" row means the Go side is tested. It does not mean the renderer
 | 12 | SSH host key checking | Not enforced | Changed behaviour | Go build does trust-on-first-use into `ssh_known_hosts` and refuses a changed key (`sshtunnel/doc.go`, `ssh-tunnel-host-keys.feature`). A user whose bastion key changes is blocked until the line is removed. The UI text for this refusal is unverified. |
 | 13 | TLS/SSL: CA cert, client cert and key, validate toggle | Yes | Works (BDD, fake driver) | `cql-connect-tls.feature`, `files:stage` references. TLS handshake with real material is only tested for bad material (`real_test.go`, build tag `cqlai_public`, not in CI). |
 | 14 | Test connection | Yes | Works (BDD, fake driver) | `pty:test-connection` plus terminate. Payload differs from Electron: no `cqlsh.rc` path, no Vault. |
-| 15 | Open connection (pty:create), console, statement execution | Yes | Partly works (BDD, fake driver) | One statement per call. `COPY` and cqlsh shell commands are not run; `SOURCE` is refused with a fixed text (`pty:command` note). Multi-statement editor input and file execution behaviour must be checked by hand. |
+| 15 | Open connection (pty:create), console, statement execution | Yes | Partly works (BDD, fake driver) | One statement per call. `TRACING`, `CONSISTENCY`, `SERIAL CONSISTENCY` and `PAGING` are answered in Go and kept per session (`ipc-cql-shell-commands.feature`); `COPY`, `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND` and `SOURCE` answer a fixed "not available in this build" text; `DESCRIBE` is still sent to the cluster. The serial level is kept and shown but cqlai cannot send it. Multi-statement editor input and file execution behaviour must be checked by hand. |
 | 16 | Query editor (Monaco), history, paging, fetch next | Yes | Not verified | Monaco loads (probe `Canceled` rejections are allow-listed). `pty:set-paging`, `pty:fetch-next-query` are BDD-tested. No editor interaction test. |
 | 17 | Query cancel and stop execution | Yes | Works (BDD) | `cql-execute-cancellation.feature`, `pty:stop-source-execution`. |
 | 18 | Results table (Tabulator), copy, row actions | Yes | Not verified | Renderer-only; context-menu round trips are BDD-tested (`ipc-context-menu.feature`). |
-| 19 | Query tracing | Yes | Not working | `pty:query-tracing` is refused and answers null (cqlai public API has no trace by session ID). The tracing view will be empty. |
+| 19 | Query tracing | Yes | Partly works (BDD, fake driver) | `TRACING ON` traces each following statement and the trace of the last page follows the result as a table. `pty:query-tracing` still answers null (cqlai public API has no trace by session ID), so the trace button of a block and the tracing tab stay empty. |
 | 20 | Metadata tree: keyspaces, tables, columns, keys | Yes | Works (BDD, fake driver) | `cql-metadata.feature`, `ipc-cql-metadata.feature`. |
 | 21 | Metadata tree: views, indexes, UDTs, functions, aggregates, roles, nodes | Yes | Not working | `pty:metadata` returns these as empty lists. The tree and the UDT/index context-menu actions will show nothing. |
 | 22 | CQL describe (cluster, keyspace, table, index, type, function, aggregate, view) | Yes | Works (BDD) | `pty:cql-desc`. Column scope has no description. |
@@ -144,8 +144,8 @@ Priority P0 is release-blocking, P1 is should-fix, P2 is nice to have. Run P0 on
 | 25 | P0 | Linux without a running Secret Service (headless or minimal desktop) | A toast says the keychain is unavailable and the password is not saved; no plaintext copy anywhere | Behaviour; grep the data folder for the password |
 | 26 | P1 | Metadata tree on a cluster that has views, indexes, UDTs, functions and aggregates | Record that these nodes are empty in the Go build | Screenshot, compare to Electron |
 | 27 | P1 | Right-click context menus on keyspace, table, column, UDT, row | Menu appears natively; each action fills the editor | Menu look, any action that does nothing |
-| 28 | P1 | Run `COPY ... TO`, `SOURCE 'file.cql'` and `TRACING ON` | Record the message shown (expected refusal) | Text |
-| 29 | P1 | Query tracing view for a statement | Record (expected empty) | |
+| 28 | P1 | Run `COPY ... TO`, `SOURCE 'file.cql'` (expected refusal), then `TRACING ON` and a `SELECT` | Refusal text for the first two; for the third the indicator shows ON and a trace table follows the result | Text, indicator, table |
+| 29 | P1 | Query tracing tab for a statement | Record (expected empty; the trace is under the result) | |
 | 30 | P1 | Export a result as CSV, JSON and PDF through the save dialog | Files saved, open correctly; cancel leaves nothing | Encoding, large result (10k rows) PDF time |
 | 31 | P1 | Table with BLOB column: view, convert to hex, write to file, open preview | Works; preview opens in the system application | |
 | 32 | P1 | Snippets: create, edit, delete in global, workspace and connection scope | Persist after restart | |

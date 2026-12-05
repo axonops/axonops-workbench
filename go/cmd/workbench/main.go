@@ -220,6 +220,7 @@ func run() error {
 	})
 	second.set(app)
 	setApplicationMenu(app, runtime.GOOS)
+	watchReopen(app, &second, runtime.GOOS)
 	if err := devToolsProblem(devBuild, app.Env.Info().Debug); err != nil {
 		return err
 	}

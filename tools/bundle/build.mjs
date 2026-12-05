@@ -5,7 +5,7 @@
 // and the Node modules a page cannot have are replaced by stand-ins
 // (renderer/bundle/adapters/stubs.js).
 //
-// The intro page is one script. The main window and the background page are
+// The intro page is one script. The main window is
 // made of script-tag files that share globals (init.js, utils, libs, globs,
 // events, vendor scripts): those are not bundled as modules but embedded as
 // text, and evaluated in the global scope by renderer/bundle/runtime.js in the
@@ -103,15 +103,6 @@ const pages = {
     // the bundler cannot follow (js-yaml hides its require of esprima; jsPDF
     // looks for worker_threads in a try; Buffer's package).
     extraNames: ['buffer', 'esprima', 'worker_threads']
-  },
-  background: {
-    entry: 'renderer/bundle/background.entry.js',
-    scripts: ['renderer/js/background_processes.js'],
-    vendor: [],
-    modules: ['custom_modules/renderer/config.js', 'renderer/js/external/open_ssh_tunnel.js'],
-    listings: [],
-    json: [],
-    extraNames: []
   }
 }
 

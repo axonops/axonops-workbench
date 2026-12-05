@@ -135,6 +135,7 @@ func newEnv(t *testing.T, opts ...Option) *env {
 		WithRunner(e.run),
 		WithEnviron(func() []string { return e.hostEn }, runtime.GOOS),
 		WithGroupCheck(func() bool { return true }),
+		WithDefaultDirs(noDefaultDirs),
 		WithPortPicker(func() (int, error) { e.port++; return e.port, nil }),
 	}, opts...)
 	e.m = NewManager(fm, all...)
@@ -169,3 +170,6 @@ func (e *env) readFile(rel string) string {
 	}
 	return string(b)
 }
+
+// noDefaultDirs keeps the host's own docker or podman out of the tests.
+func noDefaultDirs(string, string, func(string) string) []string { return nil }

@@ -141,7 +141,7 @@ func (m *Manager) searchDirs(ctx context.Context, tool string) []string {
 	for _, d := range filepath.SplitList(m.getenv("PATH")) {
 		add(d)
 	}
-	for _, d := range defaultDirs(m.goos, tool, m.getenv) {
+	for _, d := range m.defaultDirs(m.goos, tool, m.getenv) {
 		add(d)
 	}
 	return dirs

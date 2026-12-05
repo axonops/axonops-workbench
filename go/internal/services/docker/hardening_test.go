@@ -599,7 +599,7 @@ func TestDelete_CancelledMidwayNeverLeavesAnEntryWithoutItsFile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var calls []string
 	m := NewManager(cancelAfter{Files: e.files, cancel: cancel, calls: &calls},
-		WithConfig(e.cfg), WithRunner(e.run),
+		WithConfig(e.cfg), WithRunner(e.run), WithDefaultDirs(noDefaultDirs),
 		WithEnviron(func() []string { return e.hostEn }, runtime.GOOS))
 	t.Cleanup(m.Shutdown)
 	if err := m.Delete(ctx, p.Folder, false); err != nil {

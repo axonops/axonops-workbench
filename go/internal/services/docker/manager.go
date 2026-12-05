@@ -169,6 +169,12 @@ func WithEnviron(environ func() []string, goos string) Option {
 // (tests).
 func WithGroupCheck(f func() bool) Option { return func(m *Manager) { m.inDockerGroup = f } }
 
+// WithDefaultDirs replaces the usual install folders searched after the PATH
+// (tests: a runner with docker in /usr/bin would otherwise find it).
+func WithDefaultDirs(f func(goos, tool string, getenv func(string) string) []string) Option {
+	return func(m *Manager) { m.defaultDirs = f }
+}
+
 // Manager runs the local-cluster projects: a folder with a compose file,
 // started and stopped by the docker or podman CLI. It never uses a shell.
 type Manager struct {
@@ -183,6 +189,7 @@ type Manager struct {
 	environ       func() []string
 	goos          string
 	inDockerGroup func() bool
+	defaultDirs   func(goos, tool string, getenv func(string) string) []string
 
 	// storeMu serialises read-modify-write of the project list.
 	storeMu sync.Mutex
@@ -219,6 +226,7 @@ func NewManager(files Files, opts ...Option) *Manager {
 		environ:       os.Environ,
 		goos:          runtime.GOOS,
 		inDockerGroup: userInDockerGroup,
+		defaultDirs:   defaultDirs,
 		ops:           map[string]*op{},
 		touched:       map[string]struct{}{},
 	}

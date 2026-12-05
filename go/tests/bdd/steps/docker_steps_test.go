@@ -196,6 +196,7 @@ func (w *world) dockerService() (*docker.Service, error) {
 			docker.WithLimits(d.limits),
 			docker.WithEnviron(func() []string { return d.hostEnv }, runtime.GOOS),
 			docker.WithGroupCheck(func() bool { return d.groupOK }),
+			docker.WithDefaultDirs(func(string, string, func(string) string) []string { return nil }),
 			docker.WithClock(func() time.Time { return time.Date(2026, 3, 4, 5, 6, 7, 0, time.Local) }),
 		)
 		d.svc = docker.NewService(d.mgr)

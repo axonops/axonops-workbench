@@ -38,6 +38,9 @@ const devRootEnv = "AXONOPS_WORKBENCH_ROOT"
 // singleInstanceID names the lock that keeps one app per user.
 const singleInstanceID = "com.axonops.workbench.cassandra"
 
+// linuxProgramName is the name of the desktop entry (without .desktop).
+const linuxProgramName = "axonops-workbench"
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -191,6 +194,10 @@ func run() error {
 	app := application.New(application.Options{
 		Name:       "AxonOps Workbench",
 		ShouldQuit: quit.shouldQuit,
+		// The program name is the Wayland app_id and the X11 class name; it
+		// matches go/packaging/linux/axonops-workbench.desktop (file name and
+		// StartupWMClass) so the window groups with its launcher and icon.
+		Linux: application.LinuxOptions{ProgramName: linuxProgramName},
 		// One instance per user. A second launch exits inside New, before
 		// the local clusters are touched: otherwise it would take down
 		// clusters the first instance is using. The ID is the one of the

@@ -153,7 +153,7 @@ Changes against the Electron release (issue acceptance criterion "document the c
 - The runtime dependency list changes from Chromium's (`libnss3`, `libcups2`, `libgbm1`, ...) to
   webkit2gtk-4.1 and GTK3. Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
   22.04) are no longer supported. The CI runner image sets the glibc floor (now ubuntu-24.04).
-- `--no-sandbox` is gone; the `.desktop` entry keeps name, keywords, icon and the Development category.
+- `--no-sandbox` is gone; the `.desktop` entry keeps name, keywords, icon and the Development category, and adds `StartupWMClass=axonops-workbench`, the program name the app sets, so the window groups with its launcher.
 - macOS keeps zip, dmg and pkg; the macOS x64 build runs on a native Intel runner, not Rosetta.
 - Windows arm64 is not built (Electron did not either); the scripts accept it.
 

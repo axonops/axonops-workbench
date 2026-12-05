@@ -6,5 +6,6 @@ Comment=Developer workbench for Apache Cassandra
 Exec=axonops-workbench
 Icon=axonops-workbench
 Terminal=false
+StartupWMClass=axonops-workbench
 Categories=Development;
 Keywords=cassandra;axonops;development;workbench;

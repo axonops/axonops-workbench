@@ -44,7 +44,7 @@ BIN_CQLAI := bin/workbench-cqlai$(EXE)
 .DEFAULT_GOAL := help
 .PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
         fmt-check deps-linux clean deps-node stage-assets release-guard release-build \
-        release repro-check
+        release repro-check package-linux package-windows package-macos
 
 help: ## List the targets
 	@echo "Usage: make [target] [GO=go] [TAGS='$(TAGS)'] [ARGS='app flags']"
@@ -172,3 +172,21 @@ clean: ## Remove bin/, dist/, the page bundles and the embedded tree
 	rm -rf bin dist
 	find cmd/workbench/embedded -mindepth 1 ! -name .gitkeep -delete 2>/dev/null || true
 	find cmd/workbench/bundles -type f ! -name .gitkeep -delete 2>/dev/null || true
+
+# --- packages -----------------------------------------------------------------
+# Each takes the dist/workbench-<os>-<arch> folder `make release` made for the
+# host (or GOOS/GOARCH for windows, which builds without cgo). VERSION defaults
+# to the version in package.json; the release workflow sets it from the tag.
+GOOS_T   := $(shell $(GO) env GOOS)
+GOARCH_T := $(shell $(GO) env GOARCH)
+RELDIR   ?= $(DIST)/workbench-$(GOOS_T)-$(GOARCH_T)
+PKGDIR   ?= $(DIST)/packages
+
+package-linux: ## deb, rpm and tar.gz of RELDIR into PKGDIR with nfpm (run release first)
+	bash scripts/package-linux.sh '$(RELDIR)' '$(PKGDIR)'
+
+package-windows: ## NSIS installer of RELDIR into PKGDIR (needs makensis; run release first)
+	bash scripts/package-windows.sh '$(RELDIR)' '$(PKGDIR)'
+
+package-macos: ## .app, zip and dmg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)
+	bash scripts/package-macos.sh '$(RELDIR)' '$(PKGDIR)'

@@ -11,6 +11,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/docker"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
+	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
@@ -129,10 +130,13 @@ type Deps struct {
 	// tunnels are opened unnamed and ssh-tunnel:terminate and
 	// ssh-tunnel:update find nothing.
 	TunnelLabels TunnelLabels
-	Credits      *credits.Service
-	CQL          *cqlai.Service
-	Docker       *docker.Service
-	Transform    *transform.Service
+	// LegacyFiles reads the key and certificate files that connections saved by
+	// the Electron app name by path. Without it such a path is not read.
+	LegacyFiles *legacyfile.Reader
+	Credits     *credits.Service
+	CQL         *cqlai.Service
+	Docker      *docker.Service
+	Transform   *transform.Service
 	// ToolPaths keeps the extra folders of the containers tool; without it the
 	// settings:tool-paths channels fail.
 	ToolPaths *toolpaths.Service

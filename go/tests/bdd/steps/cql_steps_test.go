@@ -42,6 +42,7 @@ type cqlState struct {
 	limits  cqlai.Limits
 
 	tunnels       cqlTunnels
+	tunnelSrc     cqlai.TunnelSource // a real tunnel manager, when a scenario has one
 	keychain      *keychaintest.Store
 	grants        cqlGrants
 	log           *cqlLog
@@ -93,7 +94,9 @@ func (w *world) cqService() *cqlai.Service {
 	cl := w.cqc()
 	var opts []cqlai.Option
 	opts = append(opts, cqlai.WithLimits(q.limits))
-	if q.tunnels != nil {
+	if q.tunnelSrc != nil {
+		opts = append(opts, cqlai.WithTunnels(q.tunnelSrc))
+	} else if q.tunnels != nil {
 		opts = append(opts, cqlai.WithTunnels(q.tunnels))
 	}
 	if q.keychain != nil {

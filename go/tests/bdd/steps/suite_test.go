@@ -28,6 +28,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCWorkspacesCustom(sc, w)
 	registerIPCConnections(sc, w)
 	registerIPCCQL(sc, w)
+	registerIPCCQLLegacy(sc, w)
 	registerIPCMenu(sc, w)
 	registerIPCDocker(sc, w)
 	registerIPCDialogs(sc, w)

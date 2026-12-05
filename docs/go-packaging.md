@@ -176,6 +176,6 @@ Changes against the Electron release (issue acceptance criterion "document the c
 - Windows exe resources; Windows arm64 if wanted.
 - Artifact attestations (`id-token: write` and `attestations: write` on the publish job only) and a
   CycloneDX SBOM; `go-modules.txt` stays the SBOM until then.
-- `config/app-config.cfg` seed file is not shipped; `modernc.org/sqlite` is not in `go.mod`
+- `modernc.org/sqlite` is not in `go.mod` (the first start now writes its own `app-config.cfg`)
   (no About credits in a release until it is).
 - Binary size (79 MB) is above the 20-40 MB goal.

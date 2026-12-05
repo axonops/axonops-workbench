@@ -408,6 +408,10 @@ func checkIn(c *connectionIn) (folder string, ssh *sshFile, plain map[string]str
 			plain["sshPrivatekey"] = c.SSH.Privatekey
 		}
 	}
+	// A key is kept as its content, never as the path of a file.
+	if k := plain["sshPrivatekey"]; k != "" && !strings.Contains(k, "-----BEGIN ") {
+		return "", nil, nil, badConn("secret")
+	}
 	return folder, ssh, plain, nil
 }
 

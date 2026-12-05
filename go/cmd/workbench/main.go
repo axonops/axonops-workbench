@@ -20,6 +20,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/docker"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
+	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
@@ -95,7 +96,7 @@ func run() error {
 	}
 
 	// SSH tunnels: readyTimeout and forwardTimeout come from the config, a
-	// private key file is only read through a dialog grant, and host keys are
+	// private key file is read through a dialog grant, and host keys are
 	// pinned on first use in a file next to the config (not in a files root).
 	// Tunnels are closed when the app exits.
 	sshMgr := sshtunnel.NewManager(
@@ -108,7 +109,8 @@ func run() error {
 
 	// CQL sessions: cqlai is called in-process. Credentials come per call or
 	// from the keychain slot of a saved connection, a tunnel is named by ID,
-	// and TLS files arrive as content or dialog grants, never as paths.
+	// and TLS files arrive as content or dialog grants, or are read once from
+	// the paths an earlier version saved (see LegacyFiles below).
 	// Sessions are closed when the app exits.
 	// The driver keeps its config and TLS key files in a folder of its own,
 	// outside every files root: the webview can read and write the roots.
@@ -238,14 +240,17 @@ func run() error {
 		Roots:           fileMgr,
 		SSHTunnel:       sshSvc,
 		TunnelLabels:    sshMgr,
-		Credits:         creditsSvc,
-		CQL:             cqlSvc,
-		Docker:          dockerSvc,
-		Transform:       transformSvc,
-		ToolPaths:       toolPathsSvc,
-		MachineID:       machineid.NewService(),
-		Updater:         updater.NewService(updater.New()),
-		Webviews:        &wailsWebviews{app: app, ext: external},
+		LegacyFiles: legacyfile.New(legacyfile.WithProtected(func() []string {
+			return append(fileMgr.RootDirs(), filepath.Dir(cfgPath))
+		})),
+		Credits:   creditsSvc,
+		CQL:       cqlSvc,
+		Docker:    dockerSvc,
+		Transform: transformSvc,
+		ToolPaths: toolPathsSvc,
+		MachineID: machineid.NewService(),
+		Updater:   updater.NewService(updater.New()),
+		Webviews:  &wailsWebviews{app: app, ext: external},
 	}
 	// Only for the page to show the default workspaces folder.
 	deps.ExtraResourcesPath = dataBase(roots)

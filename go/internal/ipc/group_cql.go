@@ -12,7 +12,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
+	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
+	"github.com/axonops/axonops-workbench/go/internal/services/variables"
 )
 
 // The Electron app ran a cqlsh-like process per connection in its main
@@ -140,6 +142,12 @@ func cqlGroup(d *Deps) []Entry {
 	if d.Files != nil && d.Keychain != nil && d.Crypto != nil {
 		h.store = &connectionStore{fs: d.Files, ws: newWorkspaceStore(d.Files), kc: d.Keychain, enc: d.Crypto}
 	}
+	if d.Keychain != nil {
+		h.vars = keychainVariables{kc: d.Keychain}
+	}
+	if d.LegacyFiles != nil {
+		h.legacy = d.LegacyFiles
+	}
 	if d.Docker != nil {
 		h.store = sandboxSource{inner: h.store, projects: d.Docker}
 	}
@@ -177,6 +185,10 @@ type cqlHandlers struct {
 	crypto  secretOpener
 	store   connectionSource
 	stage   *fileStage
+	// vars and legacy are optional: without them a placeholder is an unknown
+	// variable and a path saved by the Electron app is not read.
+	vars   variableLoader
+	legacy legacyReader
 
 	mu       sync.Mutex
 	sessions map[cqlKey]*cqlSession
@@ -204,14 +216,19 @@ func (h *cqlHandlers) entries() []Entry {
 		closeT  = "sshtunnel.Service.Close"
 		decrypt = "crypto.Service.Decrypt"
 		kget    = "keychain.Service.Get"
+		kset    = "keychain.Service.Set"
+		kdel    = "keychain.Service.Delete"
+		encr    = "crypto.Service.Encrypt"
 		read    = "files.Service.ReadText"
+		write   = "files.Service.WriteText"
+		rmTree  = "files.Service.RemoveTree"
 	)
 	testSpec := spec(PtyTestConnection, KindSend, cqlMaxPayload, cqlConnectTimeout,
-		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, kget, read)
-	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no Vault; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection"
+		[]string{"pty:test-connection:*", "process:can-be-terminated:*"}, test, open, closeT, decrypt, encr, kget, kset, kdel, read, write, rmTree)
+	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path, no Vault; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection; ${NAME} placeholders in the host and in the saved connection are filled from the saved variables"
 	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
-		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, kget, read)
-	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a secure connection bundle is refused"
+		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, encr, kget, kset, kdel, read, write, rmTree)
+	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a secure connection bundle is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
 	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
@@ -291,6 +308,18 @@ func failureText(err error) string {
 		{sshtunnel.ErrTerminated, "the SSH tunnel creation was terminated", "terminated"},
 		{ErrConnectionNotFound, "the saved connection was not found", "not-found"},
 		{errRCTarget, "the saved connection has no usable host", "invalid"},
+		{errLegacyGone, "a key or certificate file saved with the connection was not found, select it again", "file-missing"},
+		{errLegacyUnusable, "a key or certificate file saved with the connection cannot be used, select it again", "file"},
+		{variables.ErrInvalid, "the saved variables could not be read", "variables"},
+		{errVariablesStore, "the saved variables are not available", "variables"},
+		{variables.ErrTooLarge, "the connection settings are too large once variables are applied", "variables"},
+	}
+	var unknown *variables.UnknownError
+	if errors.As(err, &unknown) {
+		if unknown.Name != "" {
+			return "the connection uses the variable " + unknown.Name + ", which is not defined for its workspace [variable]"
+		}
+		return "the connection uses a variable that is not defined for its workspace [variable]"
 	}
 	for _, r := range rules {
 		if errors.Is(err, r.is) {
@@ -453,6 +482,20 @@ func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload,
 	if p.Host == "" && p.ConnectionID != "" {
 		return h.runStoredTest(ctx, window, p, staged)
 	}
+	// The host as typed may be a variable; the workspace of the saved connection,
+	// when there is one, decides which.
+	x := h.newExpander(ctx, p.WorkspaceID)
+	var err error
+	if p.Host, err = x.strict(p.Host); err != nil {
+		return cqlai.TestResult{}, err
+	}
+	if p.SSH != nil {
+		hop := *p.SSH
+		if hop.Host, err = x.strict(hop.Host); err != nil {
+			return cqlai.TestResult{}, err
+		}
+		p.SSH = &hop
+	}
 	req := cqlai.ConnectRequest{
 		Host: p.Host, Port: p.Port, Username: p.Username, Password: p.Password,
 		SSL: tlsRequest(p.TLS, p.Validate),
@@ -468,14 +511,13 @@ func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload,
 			return cqlai.TestResult{}, err
 		}
 	}
-	var err error
 	if sc != nil && noCreds {
 		if req.Username, req.Password, err = h.credentials(ctx, *sc); err != nil {
 			return cqlai.TestResult{}, err
 		}
 		req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
 	}
-	if err := h.addTLSFiles(ctx, &req.SSL, sc, staged); err != nil {
+	if err := h.addTLSFiles(ctx, &req.SSL, sc, staged, rcFiles(sc)); err != nil {
 		return cqlai.TestResult{}, err
 	}
 	if p.SSH != nil {
@@ -492,8 +534,14 @@ func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload,
 			if oreq.PrivateKey, err = h.open(ctx, *sc, "sshPrivatekey"); err != nil {
 				return cqlai.TestResult{}, err
 			}
-			if !strings.Contains(oreq.PrivateKey, "-----BEGIN ") {
+			if oreq.PrivateKey != "" && !strings.Contains(oreq.PrivateKey, "-----BEGIN ") {
+				path := oreq.PrivateKey
 				oreq.PrivateKey = ""
+				if asLegacyPath(path) {
+					if oreq.PrivateKey, err = h.legacyContent(ctx, *sc, "sshPrivatekey", path, legacyfile.PrivateKey); err != nil {
+						return cqlai.TestResult{}, err
+					}
+				}
 			}
 			if oreq.Passphrase == "" {
 				if oreq.Passphrase, err = h.open(ctx, *sc, "sshPassphrase"); err != nil {
@@ -519,7 +567,7 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, window string, p testPa
 	if err != nil {
 		return cqlai.TestResult{}, err
 	}
-	target, err := parseRC(sc.CQLSHRC)
+	target, err := parseRCWith(sc.CQLSHRC, sc.x.expandStrict())
 	if err != nil {
 		return cqlai.TestResult{}, err
 	}
@@ -528,7 +576,7 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, window string, p testPa
 		return cqlai.TestResult{}, err
 	}
 	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
-	if err := h.addTLSFiles(ctx, &req.SSL, &sc, staged); err != nil {
+	if err := h.addTLSFiles(ctx, &req.SSL, &sc, staged, target); err != nil {
 		return cqlai.TestResult{}, err
 	}
 	if sc.SSH != nil {
@@ -548,16 +596,21 @@ func tlsRequest(enabled, validate bool) cqlai.SSLRequest {
 }
 
 // addTLSFiles gives an enabled TLS request its CA, client certificate and key:
-// those staged for this call, else those kept with the saved connection.
-func (h *cqlHandlers) addTLSFiles(ctx context.Context, ssl *cqlai.SSLRequest, sc *storedConnection, staged stagedContent) error {
+// those staged for this call, else those kept with the saved connection, else
+// the files the connection was saved with by the Electron app (rc holds their
+// paths), which are read once and kept.
+func (h *cqlHandlers) addTLSFiles(ctx context.Context, ssl *cqlai.SSLRequest, sc *storedConnection, staged stagedContent, rc rcTarget) error {
 	if !ssl.Enabled {
 		return nil
 	}
 	for _, f := range []struct {
-		kind, name string
-		to         *string
+		kind, name, path string
+		pem              legacyfile.Kind
+		to               *string
 	}{
-		{stageCA, "tlsCA", &ssl.CACert}, {stageCert, "tlsCert", &ssl.ClientCert}, {stageKey, "tlsKey", &ssl.ClientKey},
+		{stageCA, "tlsCA", rc.CAFile, legacyfile.Certificate, &ssl.CACert},
+		{stageCert, "tlsCert", rc.CertFile, legacyfile.Certificate, &ssl.ClientCert},
+		{stageKey, "tlsKey", rc.KeyFile, legacyfile.PrivateKey, &ssl.ClientKey},
 	} {
 		if v := staged.of(f.kind); v != "" {
 			*f.to = v
@@ -570,12 +623,31 @@ func (h *cqlHandlers) addTLSFiles(ctx context.Context, ssl *cqlai.SSLRequest, sc
 		if err != nil {
 			return err
 		}
+		if v == "" && asLegacyPath(f.path) {
+			if v, err = h.legacyContent(ctx, *sc, f.name, f.path, f.pem); err != nil {
+				return err
+			}
+		}
 		*f.to = v
 	}
 	if (ssl.ClientCert == "") != (ssl.ClientKey == "") {
 		return cqlai.ErrInvalidRequest
 	}
 	return nil
+}
+
+// rcFiles is the [ssl] file paths of a saved connection, or none when its
+// cqlsh.rc cannot be read: the host and port are then not taken from it, so a
+// problem with them is not this call's to report.
+func rcFiles(sc *storedConnection) rcTarget {
+	if sc == nil {
+		return rcTarget{}
+	}
+	t, err := parseRCWith(sc.CQLSHRC, sc.x.expandStrict())
+	if err != nil {
+		return rcTarget{}
+	}
+	return t
 }
 
 // openTunnel opens a tunnel under the label when the manager can name it, so
@@ -618,7 +690,12 @@ func (h *cqlHandlers) lookup(ctx context.Context, workspaceID, connectionID stri
 	if h.store == nil {
 		return storedConnection{}, cqlai.ErrCredentials
 	}
-	return h.store.stored(ctx, workspaceID, connectionID)
+	sc, err := h.store.stored(ctx, workspaceID, connectionID)
+	if err != nil {
+		return storedConnection{}, err
+	}
+	sc.x = h.newExpander(ctx, workspaceID)
+	return sc, nil
 }
 
 func (h *cqlHandlers) open(ctx context.Context, sc storedConnection, name string) (string, error) {
@@ -641,6 +718,12 @@ func (h *cqlHandlers) credentials(ctx context.Context, sc storedConnection) (use
 		return "", "", err
 	}
 	if pass, err = h.open(ctx, sc, "password"); err != nil {
+		return "", "", err
+	}
+	if user, err = sc.x.lenient(user); err != nil {
+		return "", "", err
+	}
+	if pass, err = sc.x.lenient(pass); err != nil {
 		return "", "", err
 	}
 	return user, pass, nil
@@ -729,7 +812,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 	if err != nil {
 		return fail(err)
 	}
-	target, err := parseRC(sc.CQLSHRC)
+	target, err := parseRCWith(sc.CQLSHRC, sc.x.expandStrict())
 	if err != nil {
 		return fail(err)
 	}
@@ -738,7 +821,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		return fail(err)
 	}
 	req.Username, req.Password = p.Credentials.db(req.Username, req.Password)
-	if err := h.addTLSFiles(cctx, &req.SSL, &sc, staged); err != nil {
+	if err := h.addTLSFiles(cctx, &req.SSL, &sc, staged, target); err != nil {
 		return fail(err)
 	}
 	sess := &cqlSession{host: target.Host, pageSize: 100}
@@ -771,18 +854,31 @@ func (h *cqlHandlers) openStoredTunnel(ctx context.Context, label string, sc sto
 	if h.tunnels == nil {
 		return "", cqlai.ErrTunnel
 	}
-	port, err := strconv.Atoi(strings.TrimSpace(sc.SSH.Port))
-	if sc.SSH.Port == "" {
+	var hop struct{ host, port, dstAddr, dstPort string }
+	for _, f := range []struct {
+		from string
+		to   *string
+	}{
+		{sc.SSH.Host, &hop.host}, {sc.SSH.Port, &hop.port}, {sc.SSH.DstAddr, &hop.dstAddr}, {sc.SSH.DstPort, &hop.dstPort},
+	} {
+		v, err := sc.x.strict(f.from)
+		if err != nil {
+			return "", err
+		}
+		*f.to = v
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(hop.port))
+	if hop.port == "" {
 		port, err = 22, nil
 	}
 	if err != nil {
 		return "", sshtunnel.ErrInvalidRequest
 	}
-	req := sshtunnel.OpenRequest{Host: sc.SSH.Host, Port: port, DstAddr: t.Host, DstPort: t.Port}
-	if sc.SSH.DstAddr != "" {
-		req.DstAddr = sc.SSH.DstAddr
+	req := sshtunnel.OpenRequest{Host: hop.host, Port: port, DstAddr: t.Host, DstPort: t.Port}
+	if hop.dstAddr != "" {
+		req.DstAddr = hop.dstAddr
 	}
-	if n, err := strconv.Atoi(sc.SSH.DstPort); err == nil && n > 0 {
+	if n, err := strconv.Atoi(hop.dstPort); err == nil && n > 0 {
 		req.DstPort = n
 	}
 	for _, f := range []struct {
@@ -796,16 +892,29 @@ func (h *cqlHandlers) openStoredTunnel(ctx context.Context, label string, sc sto
 			return "", err
 		}
 	}
+	for _, v := range []*string{&req.Username, &req.Password, &req.Passphrase} {
+		if *v, err = sc.x.lenient(*v); err != nil {
+			return "", err
+		}
+	}
 	req.Username, req.Password, req.Passphrase = typed.ssh(req.Username, req.Password, req.Passphrase)
 	if k := staged.of(stageSSHKey); k != "" {
 		req.PrivateKey = k
 	}
-	// A key kept as a path cannot be read here: only key content, or a
-	// grant from a dialog, is taken.
+	// A key the Electron app kept is the path of its file, which is read from
+	// the stored record and kept as content. Any other text that is not a key
+	// is not used.
 	if req.PrivateKey != "" && !strings.Contains(req.PrivateKey, "-----BEGIN ") {
+		path := req.PrivateKey
 		req.PrivateKey = ""
-		if req.Password == "" {
-			return "", sshtunnel.ErrKey
+		var kerr error = sshtunnel.ErrKey
+		if staged.of(stageSSHKey) == "" && asLegacyPath(path) {
+			if req.PrivateKey, kerr = h.legacyContent(ctx, sc, "sshPrivatekey", path, legacyfile.PrivateKey); kerr != nil {
+				req.PrivateKey = ""
+			}
+		}
+		if req.PrivateKey == "" && req.Password == "" {
+			return "", kerr
 		}
 	}
 	tun, err := h.openTunnel(ctx, label, req)

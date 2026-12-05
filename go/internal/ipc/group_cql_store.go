@@ -16,6 +16,16 @@ type storedConnection struct {
 	CQLSHRC string
 	SSH     *sshFile
 	Secrets map[string]string
+
+	// Where the connection is kept, so a credential read from a legacy file can
+	// be put back. Empty for a connection that is not kept in a workspace.
+	WorkspaceID string
+	ID          string
+	Folder      string
+
+	// x expands the ${NAME} placeholders of this connection's text for the call
+	// at hand (see group_cql_vars.go). Nil leaves text as it is.
+	x *expander
 }
 
 // ErrSCBUnsupported is returned for a connection that uses a secure connection
@@ -40,7 +50,7 @@ func (s *connectionStore) stored(ctx context.Context, workspaceID, connectionID 
 			return storedConnection{}, ErrSCBUnsupported
 		}
 		if v.Info.ID == connectionID {
-			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets}, nil
+			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets, WorkspaceID: workspaceID, ID: connectionID, Folder: v.Folder}, nil
 		}
 	}
 	return storedConnection{}, ErrConnectionNotFound
@@ -84,13 +94,22 @@ type rcTarget struct {
 	Port     int
 	TLS      bool
 	Validate bool
+
+	// The [ssl] files of cqlsh.rc: certfile is the CA, usercert and userkey are
+	// the client certificate and key. Electron kept the path of each there.
+	CAFile, CertFile, KeyFile string
 }
 
 var errRCTarget = errors.New("ipc: connection has no usable host")
 
 // parseRC reads the few cqlsh.rc options a session needs. cqlsh.rc is an INI
 // file: [section] headers, key = value lines, ; or # comments.
-func parseRC(text string) (rcTarget, error) {
+func parseRC(text string) (rcTarget, error) { return parseRCWith(text, nil) }
+
+// parseRCWith is parseRC with the ${NAME} placeholders of the values it reads
+// expanded by expand (nil leaves them). An expansion error is returned as it
+// is, and only for a value that is read.
+func parseRCWith(text string, expand func(string) (string, error)) (rcTarget, error) {
 	t := rcTarget{Port: 9042, Validate: true}
 	section := ""
 	sc := bufio.NewScanner(strings.NewReader(text))
@@ -112,6 +131,12 @@ func parseRC(text string) (rcTarget, error) {
 			continue
 		}
 		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
+		if expand != nil && rcUsed(section, k) {
+			var err error
+			if v, err = expand(v); err != nil {
+				return rcTarget{}, err
+			}
+		}
 		switch {
 		case section == "connection" && k == "hostname":
 			t.Host = v
@@ -125,10 +150,27 @@ func parseRC(text string) (rcTarget, error) {
 			t.TLS = strings.EqualFold(v, "true")
 		case section == "ssl" && k == "validate":
 			t.Validate = !strings.EqualFold(v, "false")
+		case section == "ssl" && k == "certfile":
+			t.CAFile = v
+		case section == "ssl" && k == "usercert":
+			t.CertFile = v
+		case section == "ssl" && k == "userkey":
+			t.KeyFile = v
 		}
 	}
 	if sc.Err() != nil || t.Host == "" {
 		return rcTarget{}, errRCTarget
 	}
 	return t, nil
+}
+
+// rcUsed says whether a session reads this option of cqlsh.rc.
+func rcUsed(section, key string) bool {
+	switch section {
+	case "connection":
+		return key == "hostname" || key == "port" || key == "ssl"
+	case "ssl":
+		return key == "validate" || key == "certfile" || key == "usercert" || key == "userkey"
+	}
+	return false
 }

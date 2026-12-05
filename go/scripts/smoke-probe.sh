@@ -11,6 +11,8 @@
 #   normal   shipped config: notice acknowledged, logging off
 #   logging  logging on: the renderer's own logging:init and logging:add are used
 #   fresh    notice not acknowledged: the probe ticks the box in the intro
+#   firstrun no config file at all: the app writes it (mode 600, logging off),
+#            then as fresh
 #   webview  a loopback page stands in for the AxonOps dashboard: it is put in a
 #            sandboxed frame and opened in a web window, and what it can reach is checked
 # env: PROBE_BIN (a prebuilt binary), PROBE_NODE_MODULES (an installed
@@ -59,7 +61,7 @@ if [ ! -x "$bin" ]; then
 fi
 
 run_scenario() {
-  local name=$1 dir="$out/$1"
+  local name=$1 dir="$out/$1" probe=$1
   rm -rf "$dir"
   mkdir -p "$dir/home" "$dir/root/config" "$dir/assets"
   for d in renderer custom_modules localization package.json; do ln -sfn "$repo/$d" "$dir/assets/$d"; done
@@ -70,18 +72,19 @@ run_scenario() {
   case "$name" in
     logging) sed -i 's/^loggingEnabled=.*/loggingEnabled=true/' "$dir/root/config/app-config.cfg" ;;
     fresh) sed -i 's/^cassandraCopyrightAcknowledged=.*/cassandraCopyrightAcknowledged=false/' "$dir/root/config/app-config.cfg" ;;
+    firstrun) rm -f "$dir/root/config/app-config.cfg"; probe=fresh ;;
   esac
 
   export HOME="$dir/home" XDG_CONFIG_HOME="$dir/home/.config" XDG_DATA_HOME="$dir/home/.local/share" XDG_CACHE_HOME="$dir/home/.cache"
   export AXONOPS_WORKBENCH_ROOT="$dir/root" AXONOPS_WORKBENCH_ASSETS="$dir/assets"
   # Xvfb has no GPU. Test-only settings.
   export WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
-  export bin dir name PROBE_ARGS="${PROBE_ARGS:-}"
+  export bin dir name probe PROBE_ARGS="${PROBE_ARGS:-}"
 
   local status=0
   # The single-instance lock needs a session bus, which a bare Xvfb lacks.
   timeout 360 xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session -- bash -c '
-    "$bin" --probe-scenario "$name" --probe-results "$dir/results.json" --probe-timeout 240s --probe-hold 3s $PROBE_ARGS >"$dir/stdout.log" 2>&1 &
+    "$bin" --probe-scenario "$probe" --probe-results "$dir/results.json" --probe-timeout 240s --probe-hold 3s $PROBE_ARGS >"$dir/stdout.log" 2>&1 &
     pid=$!
     for _ in $(seq 1 540); do
       [ -s "$dir/results.json" ] && break
@@ -95,6 +98,14 @@ run_scenario() {
     echo "exit=$st" >>"$dir/stdout.log"
     exit "$st"
   ' || status=$?
+
+  if [ "$name" = firstrun ]; then
+    local cfg="$dir/root/config/app-config.cfg"
+    if [ "$(stat -c %a "$cfg" 2>/dev/null)" != 600 ] || ! grep -q '^loggingEnabled=false' "$cfg" || ! grep -q '^cassandraCopyrightAcknowledged=true' "$cfg"; then
+      echo "FAIL firstrun: the seeded config is not mode 600, logging off, notice acknowledged by the probe" >&2
+      status=1
+    fi
+  fi
 
   echo "== scenario: $name"
   if [ -s "$dir/results.json" ]; then
@@ -114,7 +125,7 @@ PY
 }
 
 overall=0
-for s in ${SCENARIOS:-normal logging fresh webview}; do
+for s in ${SCENARIOS:-normal logging fresh firstrun webview}; do
   run_scenario "$s" || overall=1
 done
 exit "$overall"

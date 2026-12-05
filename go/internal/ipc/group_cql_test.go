@@ -642,11 +642,11 @@ func TestPtyCreate_StoredTunnelUsesTheDecryptedSSHSecrets(t *testing.T) {
 		t.Fatalf("close: tunnels %v sessions %v", r.tun.closed, r.cql.closed)
 	}
 
-	// A key that is only a path cannot be used without a password.
+	// A key that is a path, with no reader for it and no password, cannot be used.
 	delete(src.conn.Secrets, "sshPassword")
 	r = newCQLRig(t, src)
 	replies = r.send(t, PtyCreate, `{"id":"conn1","workspaceID":"ws1"}`)
-	if got := asJSON(t, replies[0].Payload); !strings.Contains(got, "private key could not be used [ssh-key]") || len(r.tun.reqs) != 0 {
+	if got := asJSON(t, replies[0].Payload); !strings.Contains(got, "cannot be used, select it again [file]") || len(r.tun.reqs) != 0 {
 		t.Fatalf("%s", got)
 	}
 	// A tunnel that opens and a node that does not: the tunnel is closed.

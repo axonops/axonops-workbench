@@ -55,12 +55,12 @@ Feature: Connections behind the IPC layer
     And the connection files are as they were noted
 
   Scenario: The SSH tunnel's credentials are encrypted and its key never reaches a file
-    When the main window invokes "connections:save" with the payload {"workspaceId":"workspace-abc1234567","connection":{"name":"Tunnelled","cqlshrc":"[connection]\nhostname = 127.0.0.1\n","info":{"id":"connection-bbbb222222","datacenter":"dc1","secrets":{"sshUsername":"tunnel-user","sshPassword":"tunnel-pass-4471","sshPassphrase":"key-phrase-8820"}},"ssh":{"host":"bastion.example","port":2222,"dstAddr":"10.0.0.5","dstPort":"9042","privatekey":"PRIVATE-KEY-MATERIAL-77"}}}
+    When the main window invokes "connections:save" with the payload {"workspaceId":"workspace-abc1234567","connection":{"name":"Tunnelled","cqlshrc":"[connection]\nhostname = 127.0.0.1\n","info":{"id":"connection-bbbb222222","datacenter":"dc1","secrets":{"sshUsername":"tunnel-user","sshPassword":"tunnel-pass-4471","sshPassphrase":"key-phrase-8820"}},"ssh":{"host":"bastion.example","port":2222,"dstAddr":"10.0.0.5","dstPort":"9042","privatekey":"-----BEGIN KEY----- PRIVATE-KEY-MATERIAL-77"}}}
     Then the call succeeds
     When the main window invokes "connections:list" with the payload {"workspaceId":"workspace-abc1234567"}
     Then the listed connection "Tunnelled" has its "sshPassword" secret as a ciphertext
     And the listed connection "Tunnelled" has its "sshPrivatekey" secret as a ciphertext
-    And the "sshPrivatekey" secret of the listed connection "Tunnelled" opens to "PRIVATE-KEY-MATERIAL-77"
+    And the "sshPrivatekey" secret of the listed connection "Tunnelled" opens to "-----BEGIN KEY----- PRIVATE-KEY-MATERIAL-77"
     And the file "Main/Tunnelled/config/ssh-tunnel.json" in the workspaces root contains "bastion.example"
     And no file in the workbench folder contains "PRIVATE-KEY-MATERIAL-77"
     And no file in the workbench folder contains "tunnel-pass-4471"

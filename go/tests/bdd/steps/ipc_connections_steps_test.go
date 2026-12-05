@@ -18,6 +18,8 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain/keychaintest"
+	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
+	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
 )
 
@@ -62,6 +64,15 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 		Transform: transform.NewService(transform.NewManager(transform.WithSealer(c.mgr), transform.WithFiles(mgr), transform.WithGrants(mgr))),
 		Launcher:  &w.ip.launch,
 		Webviews:  &w.ip.webviews,
+		// The files an earlier version saved as paths are read from outside the
+		// folders the app keeps its own data in.
+		LegacyFiles: legacyfile.New(legacyfile.WithProtected(mgr.RootDirs)),
+	}
+	if w.ip.cqlTunnel {
+		tm := sshtunnel.NewManager(nil)
+		w.onCleanup(tm.Shutdown)
+		deps.SSHTunnel, deps.TunnelLabels = sshtunnel.NewService(tm), tm
+		w.cq.tunnelSrc = managerPorts{tm}
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()

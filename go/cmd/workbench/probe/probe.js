@@ -332,6 +332,18 @@
     // logging: in the "logging" scenario the renderer has started the session
     // itself through its own addLog, so the probe does not start another.
     var scenario = await call('Scenario')
+    // What the page keeps in localStorage (query history, shortcuts, zoom) has
+    // to survive a restart: the first run writes, the second reads.
+    if (scenario === 'storage-write') {
+      localStorage.setItem('probe-persist', 'kept-1')
+      Store.set('probe-persist-store', { n: 2 })
+      add('storage.written', localStorage.getItem('probe-persist') === 'kept-1' && Store.get('probe-persist-store').n === 2, location.origin)
+    }
+    if (scenario === 'storage-read') {
+      var kept = localStorage.getItem('probe-persist')
+      var keptStore = Store.get('probe-persist-store')
+      add('storage.persisted-across-restart', kept === 'kept-1' && !!keptStore && keptStore.n === 2, 'localStorage=' + kept + ' store=' + JSON.stringify(keptStore) + ' origin=' + location.origin)
+    }
     // Start a session only when none is running: the renderer starts its own
     // when it has logging enabled, and a second start is refused.
     var started = await ipc.invoke('logging:get:info')

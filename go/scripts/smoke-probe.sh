@@ -16,6 +16,11 @@
 #   upgrade  a config file of an earlier release (fewer keys, a comment, user
 #            values): the app adds the missing keys with their defaults and
 #            keeps the rest, mode 600
+#   storage-write, storage-read
+#            two runs in a row on the same folders (select both): the first
+#            writes localStorage keys, the second reads them back, so state the
+#            page keeps survives a restart. Not part of the default list: run
+#            SCENARIOS="storage-write storage-read".
 #   webview  a loopback page stands in for the AxonOps dashboard: it is put in a
 #            sandboxed frame and opened in a web window, and what it can reach is checked
 # env: PROBE_BIN (a prebuilt binary), PROBE_NODE_MODULES (an installed
@@ -64,8 +69,14 @@ if [ ! -x "$bin" ]; then
 fi
 
 run_scenario() {
-  local name=$1 dir="$out/$1" probe=$1
-  rm -rf "$dir"
+  # storage-write and storage-read are two runs on the same folders: the
+  # second one starts without clearing what the first left, and reads it.
+  local name=$1 dir="$out/${1%%-*}" probe=$1
+  if [ "$name" = storage-read ]; then
+    rm -f "$dir/results.json" "$dir/stdout.log" "$dir/screenshot.png"
+  else
+    rm -rf "$dir"
+  fi
   mkdir -p "$dir/home" "$dir/root/config" "$dir/assets"
   for d in renderer custom_modules localization package.json; do ln -sfn "$repo/$d" "$dir/assets/$d"; done
   ln -sfn "$nm" "$dir/assets/node_modules"

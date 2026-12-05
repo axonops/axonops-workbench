@@ -47,3 +47,21 @@ It ignores `AXONOPS_WORKBENCH_ROOT` and refuses to run with the web inspector on
 (`modernc.org/sqlite`, for the About credits; add it to `go.mod`) cannot be linked,
 instead of dropping them with a warning. Signing, installers and the release workflow
 are not done: see `docs/go-packaging.md`.
+
+## Upgrading from the Electron build
+
+Workspaces, connections, settings and saved credentials are files and keychain entries
+the Go build reads as before. What the Electron renderer kept in the browser's
+localStorage is not carried over: the query history of each connection, custom keyboard
+shortcuts, the zoom level, the AxonOps-integration toggles, the fullscreen-modal choices
+and a dismissed update. They start empty and are kept again from the first run. Reading
+Electron's `Local Storage` (a Chromium LevelDB under the old user data folder) was
+considered and left out: it needs a LevelDB reader the module does not have, and the old
+files cannot be checked against a real profile here.
+
+The Go build's own localStorage is persistent: on Linux it is under
+`$XDG_DATA_HOME/axonops-workbench/localstorage` (the Wayland app id and program name, see
+`docs/go-packaging.md`), on macOS in the WebKit data of the app's bundle, on Windows in the
+WebView2 profile under `%APPDATA%`. `scripts/smoke-probe.sh` with
+`SCENARIOS="storage-write storage-read"` writes keys, restarts the app on the same folders
+and reads them back (checked on Linux only).

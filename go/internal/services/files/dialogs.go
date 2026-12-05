@@ -58,6 +58,9 @@ type Grant struct {
 	Token string `json:"token"`
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
+	// Display is, for a folder grant only, text to show in place of the path
+	// (see DisplayPath). It names nothing the page can use.
+	Display string `json:"display,omitempty"`
 }
 
 var extRe = regexp.MustCompile(`^[A-Za-z0-9]{1,16}$`)
@@ -172,7 +175,11 @@ func (m *Manager) choose(ctx context.Context, kind DialogKind, opts ChooseOption
 			m.revoke(grants)
 			return nil, err
 		}
-		grants = append(grants, Grant{Token: token, Name: g.displayName(), Kind: g.kind.String()})
+		gr := Grant{Token: token, Name: g.displayName(), Kind: g.kind.String()}
+		if g.kind == grantFolder {
+			gr.Display = m.display(g.dir)
+		}
+		grants = append(grants, gr)
 	}
 	return grants, nil
 }

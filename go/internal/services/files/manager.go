@@ -150,6 +150,7 @@ type Manager struct {
 	dialog  chan struct{} // one dialog at a time
 
 	protected []string
+	home      string
 
 	mu    sync.RWMutex
 	roots map[string]RootSpec

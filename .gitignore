@@ -54,3 +54,6 @@ main/bin/*
 **/__pycache__
 
 .env
+
+# written by a run from the repo root
+config/ssh_known_hosts

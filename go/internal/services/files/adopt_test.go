@@ -148,6 +148,91 @@ func TestAdoptFolder_AppFoldersAreRefused(t *testing.T) {
 	}
 }
 
+func TestRestoreRoot_ChecksTheFolderKeptFromEarlier(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "base", "config")
+	data := filepath.Join(dir, "base", "data", "workspaces")
+	for _, d := range []string{cfg, data, filepath.Join(dir, "a", "b"), filepath.Join(dir, "c")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewManager([]RootSpec{{Name: "workspaces", Dir: data}}, WithProtected(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RestoreRoot("wsr_a", filepath.Join(dir, "a")); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct{ root, dir string }{
+		"a file":                 {"wsr_file", file},
+		"inside the config":      {"wsr_cfg", cfg},
+		"holds the config":       {"wsr_base", filepath.Join(dir, "base")},
+		"inside another root":    {"wsr_in", filepath.Join(dir, "a", "b")},
+		"holds another root":     {"wsr_up", dir},
+		"a built-in root":        {"wsr_data", data},
+		"a link to the config":   {"wsr_link", linkTo(t, dir, cfg)},
+		"a name already in use":  {"wsr_a", filepath.Join(dir, "c")},
+		"not an absolute folder": {"wsr_rel", "c"},
+	} {
+		if err := m.RestoreRoot(tc.root, tc.dir); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// The same folder twice is fine (two workspaces in one picked folder), and
+	// a missing folder is kept.
+	if err := m.RestoreRoot("wsr_a2", filepath.Join(dir, "a")); err != nil {
+		t.Fatalf("same folder: %v", err)
+	}
+	if err := m.RestoreRoot("wsr_c", filepath.Join(dir, "c")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestoreRoot_UsesTheFolderWithLinksResolved(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real")
+	if err := os.MkdirAll(real, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewManager(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RestoreRoot("wsr_l", linkTo(t, dir, real)); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := filepath.EvalSymlinks(real)
+	if got, _ := m.RootDir("wsr_l"); got != want {
+		t.Fatalf("dir = %q, want %q", got, want)
+	}
+}
+
+func TestWithin_FoldsCaseOnlyWhenAsked(t *testing.T) {
+	sep := string(filepath.Separator)
+	root := sep + "Users" + sep + "u"
+	for _, tc := range []struct {
+		dir, child string
+		fold, want bool
+	}{
+		{root, root, false, true},
+		{root, root + sep + "x", false, true},
+		{root, root + "2", false, false},
+		{root, sep + "users" + sep + "U" + sep + "x", false, false},
+		{root, sep + "users" + sep + "U" + sep + "x", true, true},
+		{root, sep + "users" + sep + "U2", true, false},
+		{sep, root, false, true},
+	} {
+		if got := within(tc.dir, tc.child, tc.fold); got != tc.want {
+			t.Errorf("within(%q, %q, %v) = %v", tc.dir, tc.child, tc.fold, got)
+		}
+	}
+}
+
 func linkTo(t *testing.T, dir, target string) string {
 	t.Helper()
 	l := filepath.Join(dir, "link")

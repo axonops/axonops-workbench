@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -203,9 +204,16 @@ func (m *Manager) addRoot(r RootSpec, adopted bool) error {
 	}
 	r.Dir = filepath.Clean(r.Dir)
 	r.Suffixes = slices.Clone(r.Suffixes)
+	if adopted {
+		dir, ok := adoptableDir(r.Dir)
+		if !ok {
+			return fmt.Errorf("files: root %q: folder is not usable", r.Name)
+		}
+		r.Dir = dir
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if adopted && m.overlapsApp(r.Dir) {
+	if adopted && (m.overlapsApp(r.Dir) || m.nestsAdopted(r.Name, r.Dir)) {
 		return fmt.Errorf("files: root %q: folder is not usable", r.Name)
 	}
 	if _, dup := m.roots[r.Name]; dup {
@@ -267,18 +275,30 @@ func (m *Manager) RemoveRoot(name string) error {
 	return nil
 }
 
+// adoptableDir returns the folder an adopted root will use. A folder that
+// exists must be a folder, and is used with its links resolved: the name kept
+// from an earlier session may have become a link since, and the checks below
+// must see where it leads. A folder that is missing (an unmounted drive) is
+// kept as it is and stays unreadable.
+func adoptableDir(dir string) (string, bool) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return dir, true
+	}
+	if fi, err := os.Stat(resolved); err != nil || !fi.IsDir() {
+		return "", false
+	}
+	return resolved, true
+}
+
 // overlapsApp says whether dir is, is inside, or holds a protected folder or
 // the folder of a built-in root. The caller holds m.mu.
 func (m *Manager) overlapsApp(dir string) bool {
-	dir = filepath.Clean(dir)
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
-	}
 	check := func(other string) bool {
 		if resolved, err := filepath.EvalSymlinks(other); err == nil {
 			other = resolved
 		}
-		return isInside(dir, other) || isInside(other, dir)
+		return overlap(dir, other, foldsCase())
 	}
 	for _, p := range m.protected {
 		if check(p) {
@@ -291,6 +311,40 @@ func (m *Manager) overlapsApp(dir string) bool {
 		}
 	}
 	return false
+}
+
+// nestsAdopted says whether dir lies inside, or holds, the folder of another
+// adopted root. Two workspaces may share one folder, but removing a
+// workspace must never reach into another one's. The caller holds m.mu.
+func (m *Manager) nestsAdopted(name, dir string) bool {
+	for _, r := range m.roots {
+		if r.adopted && r.Name != name && r.Dir != dir && overlap(dir, r.Dir, foldsCase()) {
+			return true
+		}
+	}
+	return false
+}
+
+// foldsCase says whether the platform's file names are matched without regard
+// to case (Windows, and macOS by default).
+func foldsCase() bool { return runtime.GOOS == "windows" || runtime.GOOS == "darwin" }
+
+// overlap reports whether one of two cleaned absolute paths is the other or
+// below it.
+func overlap(a, b string, fold bool) bool {
+	return within(a, b, fold) || within(b, a, fold)
+}
+
+// within reports whether child is dir or below it. Both are cleaned absolute
+// paths.
+func within(dir, child string, fold bool) bool {
+	if fold {
+		dir, child = strings.ToLower(dir), strings.ToLower(child)
+	}
+	if dir == child {
+		return true
+	}
+	return strings.HasPrefix(child, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
 }
 
 // SetDialogs sets the native dialog implementation after construction, for

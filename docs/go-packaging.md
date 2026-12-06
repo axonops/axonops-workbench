@@ -95,7 +95,7 @@ no secrets, no hosted-action secrets, `persist-credentials: false`,
 Actions are pinned to full SHAs resolved with the GitHub API (checkout v7.0.1, setup-go
 v7.1.0, setup-node v7.2.0, upload-artifact v7.0.2). Tool versions for `go install`
 (govulncheck v1.10.0, staticcheck 2026.2.2, gosec v2.30.0) are pinned by version, not
-by hash. The existing Electron workflows still use tags (`@v4`, `@v6`) and are untouched.
+by hash.
 
 ## Packaging
 
@@ -129,38 +129,33 @@ Resources/axonops-icon-512x512.icns, Info.plist}`, bundle id `com.axonops.workbe
 
 ### Release workflow (`.github/workflows/go-release.yml`)
 
-Mirrors `release.yml`: same tag trigger (`v*`), same matrix, same file names, a draft release that is published
-after the upload. Jobs:
+The only release workflow (the Electron `release.yml` is gone). It runs on `v*` tags and builds the matrix and the file names
+the update dialog expects, as the Electron release did. Jobs:
 
-- `meta`: version and mode. A tag push gives the tag and `dry=false`; a manual run gives `0.0.0-dryrun.<run number>`
-  (or the `version` input) and `dry=true`.
+- `meta`: version and mode. A tag push gives the tag, `dry=false` and `publish=true`; a manual run gives `0.0.0-dryrun.<run number>`
+  (or the `version` input), `dry=true` and `publish=false`. On a tag push it fails first if any of the eleven signing secrets is empty.
 - `build` (Linux amd64 and arm64 on ubuntu-24.04, macOS arm64 and x64 on macos-15, Windows x64): `make release REQUIRE_CQLAI=1`
   (macOS: bundle and stage, then `release-build` with `GOARCH` for the leg), package, sign when the secrets exist,
   upload `packages-<name>` and `modules-<name>` (the `go-modules.txt` lists). The Wails CLI is not used: the shell is built
   with `go build` and the tags above.
 - `assemble` (read-only): merges the module lists into `sbom.spdx.json` and `sbom.cyclonedx.json`, writes `SHA256SUMS`
   (over everything except the per-file `.sha256sum` and itself), and runs `scripts/check-assets.sh` against `packaging/assets.txt`.
-  The per-file `.sha256sum` files stay because the Homebrew job reads them. Output artifact: `release-files`.
-- `publish` (the only job with `contents: write`): runs only for a tag push with the repository variable
-  `GO_RELEASE_PUBLISH=true`. It creates the draft release when none exists (`--generate-notes`, `--prerelease` for tags
-  containing `internal`, as `release.yml`), uploads with `--clobber`, then publishes the release.
+  The per-file `.sha256sum` files stay as a convenience for people who download one file. Output artifact: `release-files`.
+- `publish` (the only job with `contents: write`): runs for a tag push. It creates the draft release when none exists
+  (`--generate-notes`, `--prerelease` for tags containing `internal`), uploads with `--clobber`, then publishes the release.
 
 Dry run: Actions, "Go release", Run workflow, on any branch (the workflow file must be on the default branch for the button
 to appear). Everything is built unsigned (the Apple and Azure steps are skipped whatever secrets exist), nothing touches a
 release, and the files are in the `release-files` artifact for 30 days. Unsigned macOS files carry the quarantine flag after
 download: `xattr -dr com.apple.quarantine <file or app>`.
 
-`release.yml` (Electron) still runs on the same tags and now writes the same names for every platform, so the two would
-overwrite each other. Cut-over order: (1) dry run and the checklist below pass; (2) on a pre-release tag with
-`GO_RELEASE_PUBLISH` set and `release.yml` still active, expect the Go files to replace the Electron ones with `--clobber`
-(or disable `release.yml`'s tag trigger first); (3) port `release-brew`, `release-debian-redhat` and the SBOM job, which
-this workflow does not do (they write to other repositories, and the Homebrew job needs `mac-arm64.zip` and `mac-x64.zip`,
-which now exist under the same names); (4) remove the `release.yml` tag trigger and set the variable.
-Actions are SHA-pinned (resolved earlier with the GitHub API; none added offline); secrets are passed through `env:` only.
+Not carried over from the Electron release workflow, and not replaced: the Homebrew cask update (`BREW_SSH_KEY`), the apt and yum
+repository upload (`SERVICE_ACCOUNT_KEY`, Google Artifact Registry) and the npm-based SBOM job (the SBOM now lists Go modules).
+Those two secrets are unused now. Actions are SHA-pinned; secrets are passed through `env:` only.
 
 ### Signing
 
-Same tools and options as `release.yml` and `package.json`; no new secret or variable.
+Same tools and options the Electron release used (electron-builder and its workflow); no new secret or variable.
 
 | Platform | What is signed | How |
 |----------|----------------|-----|
@@ -173,8 +168,8 @@ When the run signs, the workflow then verifies it and fails on any problem: `scr
 hardened-runtime flag, the keychain entitlement, `spctl -a -vv` (exec, open and install types), `xcrun stapler validate` for app, dmg and pkg, and `pkgutil --check-signature`; on Windows
 `Get-AuthenticodeSignature` must say `Valid` with a timestamp on `workbench.exe`, the installer, the msi and, after a silent install, the installed exe and the uninstaller.
 
-Policy: a tag push with `GO_RELEASE_PUBLISH=true` fails in the first job if any of the eleven signing secrets is empty, before anything is built, so an unsigned release is never published.
-The dry run and tag pushes that do not publish may be unsigned (a dry run never signs, even with the secrets set; a tag run signs whenever its secrets exist).
+Policy: a tag push fails in the first job if any of the eleven signing secrets is empty, before anything is built, so an unsigned release is never published.
+A dry run is never signed, even with the secrets set. To try the packaging without the secrets, use a dry run.
 
 ### Asset names and the update dialog
 
@@ -190,7 +185,7 @@ Consequences, all covered by `go/internal/services/updater/assets_test.go`:
   Fixing that means changing the shared renderer rule.
 - The Go updater (`internal/services/updater`) lists release assets without choosing among them; it only checks that each name is safe.
 
-Secrets and variables (names as in `release.yml`; nothing new to create). Missing secrets mean unsigned files, except when the run is going to publish (below).
+Secrets (the names the Electron release used; nothing new to create). A tag push needs all of them; a dry run needs none.
 
 | Purpose | Name | Used by |
 |---------|------|---------|
@@ -198,23 +193,23 @@ Secrets and variables (names as in `release.yml`; nothing new to create). Missin
 | macOS installer certificate (Developer ID Installer, base64 p12) | secrets `CSC_INSTALLER_LINK`, `CSC_INSTALLER_KEY_PASSWORD` | signed pkg (an unsigned pkg is built without them) |
 | Notarisation | secrets `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | app, dmg and pkg notarised and stapled (the app is stapled before it goes into the zip and the dmg) |
 | Windows signing (Azure Key Vault, AzureSignTool) | secrets `AZURE_CREDENTIALS`, `AZURE_TENANT_ID`, `AZURE_KEY_VAULT_URI`, `AZURE_KEYVAULT_CERT_NAME` | `workbench.exe`, the uninstaller inside the installer, the installer exe and the msi; all four required |
-| Publishing | variable `GO_RELEASE_PUBLISH` = `true`; the built-in `GITHUB_TOKEN` | the `publish` job |
+| Publishing | the built-in `GITHUB_TOKEN` | the `publish` job |
 
 The signing identity names are read from the imported certificates (`security find-identity`), so no name is set in the
 workflow. The team id `UJ776LUP23` is in the entitlements (keychain access group) and `Info.plist` (`ElectronTeamID`).
-Not ported because they belong to the other repositories' jobs: `BREW_SSH_KEY`, `SERVICE_ACCOUNT_KEY`.
+`BREW_SSH_KEY` and `SERVICE_ACCOUNT_KEY` belonged to the Homebrew and apt/yum jobs of the Electron workflow and are not used.
 
 ## What needs secrets, a Mac or Windows (manual steps)
 
-Nothing below was run. The workflow skips each signing step when its secrets are absent and ships unsigned files.
+Nothing below was run. A dry run skips every signing step; a tag push needs the secrets.
 
 1. Add the secrets in the table above (Settings, Secrets and variables, Actions). `CSC_LINK` and `CSC_KEY_PASSWORD` sign the app;
    `CSC_INSTALLER_LINK` and `CSC_INSTALLER_KEY_PASSWORD` sign the pkg; the three Apple ID ones notarise; the four `AZURE_*` ones sign Windows.
 2. Run the dry run, download `release-files`, and go through the checklist below.
-3. Push a test tag (for example `v0.0.1-test1`) with `GO_RELEASE_PUBLISH` unset, and check the signed artifacts of the run
-   (the signing steps do run on a tag push when the secrets exist). Delete the tag afterwards. Set the variable only for the cut-over above.
+3. Push a test tag (for example `v0.0.1-test1`) once the secrets are set, and check the signed artifacts of the run. A tag push publishes:
+   use an `-internal` suffix (a pre-release), and delete the release and the tag afterwards.
 4. Windows: check the icon and version by eye on the signed exe (Windows test checklist, step 8).
-5. Not done at all: apt/yum repository upload, Homebrew cask, artifact attestations, third-party notices, `modernc.org/sqlite` in `go.mod`
+5. Not done at all: apt/yum repository upload, Homebrew cask (neither is carried over from the Electron release), artifact attestations, third-party notices, `modernc.org/sqlite` in `go.mod`
    (needs network).
 
 ## Test checklist (run on real machines)
@@ -309,7 +304,7 @@ the tar.gz folder name. What differs on purpose:
 - No AppImage: electron-builder did not produce one (`linux` target was `tar.gz deb rpm`).
 - The runtime dependency list changes from Chromium's (`libnss3`, `libcups2`, `libgbm1`, ...) to webkit2gtk-4.1 and GTK3
   (the rpm names sonames, the deb names packages). Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
-  22.04) are no longer supported. The CI runner image sets the glibc floor (ubuntu-24.04, not `release.yml`'s newer image).
+  22.04) are no longer supported. The CI runner image sets the glibc floor (ubuntu-24.04).
 - `--no-sandbox` is gone; the `.desktop` entry has `Exec=axonops-workbench` (no `%U`), `StartupWMClass=axonops-workbench`
   (the program name the app sets) and an icon name instead of a path; hicolor icons in five sizes are installed.
 - Linux install folder is `/opt/axonops-workbench`, not `/opt/AxonOps Workbench`; `/usr/bin/axonops-workbench` is a package-owned
@@ -319,7 +314,7 @@ the tar.gz folder name. What differs on purpose:
   shortcuts (it is on the MSI start menu one), so a taskbar pin made from the Electron shortcut may need re-pinning. An Electron install
   made for all users (`/allusers`, not the default) is not replaced. The MSI is x64 only, as WiX 3 has no arm64.
 - macOS: no Mac App Store flavour (`mac:mas`); the dmg has no background or window layout.
-- The Homebrew, apt and yum publishing jobs of `release.yml` and the jest run are not in `go-release.yml`. `SHA256SUMS`, which `release.yml` does not write, is added.
+- The Homebrew, apt and yum publishing jobs of the Electron workflow are gone, and `go-release.yml` does not replace them. `SHA256SUMS`, which the Electron release did not write, is added.
 - Windows arm64 is not built (Electron did not either); the scripts accept it for the NSIS installer.
 
 ## Not verified here
@@ -337,7 +332,7 @@ the tar.gz folder name. What differs on purpose:
 ## Left for #1109 and the epic
 
 - Run the workflow on a test tag with the secrets set and fix what breaks; check the signing identities.
-- Decide the cut-over from `release.yml` (tag trigger, brew cask, apt and yum jobs, SBOM job), order above.
+- Decide whether to rebuild the Homebrew cask and the apt and yum repository jobs for the Go release (the Electron workflow that had them is retired).
 - Windows exe resources; Windows arm64 if wanted.
 - Artifact attestations (`id-token: write` and `attestations: write` on the publish job only). The SBOM lists Go modules only, without licence data.
 - `modernc.org/sqlite` is not in `go.mod` (the first start now writes its own `app-config.cfg`)

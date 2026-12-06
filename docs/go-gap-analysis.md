@@ -125,8 +125,8 @@ Columns: ID, area, Electron evidence, Go status and evidence, severity, fix size
 
 | ID | Area | Evidence | Sev | Size | Notes |
 |----|------|----------|-----|------|-------|
-| X1 | User docs promise removed features | `README.md` features list: CLI (`:65`), Vault (`:156`), Astra (`:29-32`), Query Tracing (`:59`), "COPY"-style import/export; `docs/cli.md` whole; build and cleanup sections are Electron-only (`:204-320`) | major | S | Add a Go-build section and a "not in this build" list. |
-| X2 | `docs/go-qa-matrix.md` out of date | See section 5 | minor | S | |
+| X1 | User docs promise removed features | `README.md` features list: CLI (`:65`), Vault (`:156`), Astra (`:29-32`), Query Tracing (`:59`), "COPY"-style import/export; `docs/cli.md` whole; build and cleanup sections are Electron-only (`:204-320`) | major | S | **Done.** README has a "Go build (preview): what differs" section (not in this build, different) and `docs/cli.md` says the CLI is not in the Go build. The Electron-only build and cleanup sections of the README are left as they are; they describe the Electron build, which still exists on the branch. |
+| X2 | `docs/go-qa-matrix.md` out of date | See section 5 | minor | S | **Done.** Rows 8, 10, 15's channel note (`group_cql.go`), 19, 32, 33, 47, 55, 56 and the channel counts were corrected, rows 58 to 64 added for the missing areas, and a legend entry "Verified by the user" added for tracing, Vault and a real bastion (the user ran them on their machine). R9 still stands. |
 
 ## 4. Checked and equal (no gap)
 

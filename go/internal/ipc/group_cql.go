@@ -257,7 +257,7 @@ func (h *cqlHandlers) entries() []Entry {
 		"cqlai cannot send it. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
 		"(the answer comes on pty:data:<id>, with progress lines first); the file is a dialog grant, a path is refused, STDIN is refused. " +
 		"CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
-		"DESCRIBE is sent to the cluster as before. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +
+		"DESCRIBE and USE are answered in Go from the cqlai lists (group_cql_describe.go); the forms listed in the QA matrix that cqlai cannot give answer a fixed text. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +
 		"statements and run one by one as a job, with progress on cql:file:execute:data:<id> (statementsTotal/Run/Failed, the errors since the last event, " +
 		"isComplete, cancelled); without the transfer service it is refused with a fixed text on that channel, complete"
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,

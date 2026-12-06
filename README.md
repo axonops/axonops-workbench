@@ -165,6 +165,33 @@ Automate your workflow with powerful CLI commands for workspace and connection m
 - **📁 Data Import/Export** - Bulk data operations with progress tracking
 - **🔍 Full-text Search** - Search across your entire cluster metadata
 
+## Go build (preview): what differs
+
+The branch `feat/port-to-wails` replaces Electron with a Go program and the system web view. The same screens and saved data are used. Build and test notes are in [go/README.md](go/README.md); the full comparison is in [docs/go-gap-analysis.md](docs/go-gap-analysis.md).
+
+Not in the Go build:
+
+| Feature | State |
+|---------|-------|
+| Astra DB secure connection bundles | Refused with a message |
+| Command line mode ([docs/cli.md](docs/cli.md)) | Not available yet; the program always opens the window |
+| CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
+| Some `COPY` options (date format, separators, boolean style, encodings other than UTF-8, token ranges, error file) | Not applied |
+| Dropping workspace folders on the window | Use the folder dialog |
+| Password prompt on the content protection and AI assistant switches | Removed |
+| Query history, custom shortcuts and zoom saved by the Electron build | Not carried over; kept again from the first run |
+| Built-in developer tools in packaged builds | Removed |
+| apt/yum repositories, Homebrew cask, MSI | Not published for the Go build |
+
+Different in the Go build:
+
+| Feature | What changes |
+|---------|--------------|
+| Pre and post connection scripts | Programs listed in `cqlsh.rc` are not run. Add them again from the terminal button on the connection card and approve them; see [docs/go-gap-analysis.md](docs/go-gap-analysis.md) section 7 |
+| SSH host keys | Trusted on first use and refused when they change |
+| Vault and OpenBao | Token only, never read from the environment; plain `http` only for local addresses |
+| Proxy and CA bundle | Taken from `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE` |
+
 ## 📋 Software Bill of Materials (SBOM)
 
 This project provides Software Bill of Materials (SBOM) files with each release, offering transparency into our software components and dependencies. SBOMs help users and organizations understand exactly what components are included in our software, enabling better security and compliance management.

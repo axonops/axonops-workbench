@@ -185,7 +185,7 @@ PKGDIR   ?= $(DIST)/packages
 package-linux: ## deb, rpm and tar.gz of RELDIR into PKGDIR with nfpm (run release first)
 	bash scripts/package-linux.sh '$(RELDIR)' '$(PKGDIR)'
 
-package-windows: ## NSIS installer of RELDIR into PKGDIR (needs makensis; run release first)
+package-windows: ## NSIS installer and MSI of RELDIR into PKGDIR (needs makensis and WiX 3; REQUIRE_MSI=1 fails without WiX)
 	bash scripts/package-windows.sh '$(RELDIR)' '$(PKGDIR)'
 
 package-macos: ## .app, zip, dmg and pkg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)

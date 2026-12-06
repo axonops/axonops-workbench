@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  MSI of the same install as installer.nsi, built by scripts/package-windows.sh
+  with WiX 3 (candle, light). Values are the ones electron-builder's msi target
+  produced for package.json, so Windows Installer treats this as the same product:
+    UpgradeCode  UUIDv5 of the appId com.axonops.workbench.cassandra (electron-builder's msi namespace)
+    Product Id   * (a new product code each build; MajorUpgrade replaces the earlier version,
+                 same-version rebuilds included)
+    scope        per user by default (ALLUSERS=2 with MSIINSTALLPERUSER=1), no wizard
+    folder       axonops-workbench under Program Files, which per-user installs map to %LOCALAPPDATA%\Programs
+    shortcuts    "AxonOps Workbench" on the desktop and in the Start menu; nothing starts after install
+  Variables: SRC (release folder), ICON (.ico), VERSION (x.y.z.0).
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="AxonOps Workbench" UpgradeCode="3C9878B4-8A7F-5569-96A0-377644341AD6"
+           Version="$(var.VERSION)" Language="1033" Codepage="65001" Manufacturer="AxonOps">
+    <Package Compressed="yes" InstallerVersion="500" Platform="x64"/>
+
+    <Condition Message="Windows 7 and above is required"><![CDATA[Installed OR VersionNT >= 601]]></Condition>
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage='A newer version of "[ProductName]" is already installed.'/>
+    <MediaTemplate CompressionLevel="high" EmbedCab="yes"/>
+
+    <Property Id="ApplicationFolderName" Value="axonops-workbench"/>
+    <Property Id="WixAppFolder" Value="WixPerUserFolder"/>
+    <Property Id="DISABLEADVTSHORTCUTS" Value="1"/>
+    <Property Id="ALLUSERS" Secure="yes" Value="2"/>
+    <Property Id="MSIINSTALLPERUSER" Secure="yes" Value="1"/>
+
+    <Icon Id="AxonOpsWorkbenchIcon.ico" SourceFile="$(var.ICON)"/>
+    <Property Id="ARPPRODUCTICON" Value="AxonOpsWorkbenchIcon.ico"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="APPLICATIONFOLDER" Name="axonops-workbench">
+          <Directory Id="DATADIR" Name="data"/>
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" Name="Desktop"/>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+
+    <Feature Id="ProductFeature" Absent="disallow">
+      <ComponentGroupRef Id="ProductComponents"/>
+    </Feature>
+
+    <ComponentGroup Id="ProductComponents">
+      <Component Id="MainExecutable" Directory="APPLICATIONFOLDER" Guid="*">
+        <File Id="mainExecutable" Name="AxonOps Workbench.exe" Source="$(var.SRC)\workbench.exe" ReadOnly="yes" KeyPath="yes">
+          <Shortcut Id="desktopShortcut" Directory="DesktopFolder" Name="AxonOps Workbench"
+                    WorkingDirectory="APPLICATIONFOLDER" Advertise="yes" Icon="AxonOpsWorkbenchIcon.ico"/>
+          <Shortcut Id="startMenuShortcut" Directory="ProgramMenuFolder" Name="AxonOps Workbench"
+                    WorkingDirectory="APPLICATIONFOLDER" Advertise="yes" Icon="AxonOpsWorkbenchIcon.ico">
+            <ShortcutProperty Key="System.AppUserModel.ID" Value="com.axonops.workbench.cassandra"/>
+          </Shortcut>
+        </File>
+      </Component>
+      <Component Id="CreditsDatabase" Directory="DATADIR" Guid="*">
+        <File Id="creditsDb" Name="credits.db" Source="$(var.SRC)\data\credits.db" ReadOnly="yes" KeyPath="yes"/>
+      </Component>
+    </ComponentGroup>
+  </Product>
+</Wix>

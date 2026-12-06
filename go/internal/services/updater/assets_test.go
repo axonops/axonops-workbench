@@ -97,7 +97,7 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 		{"linux", "arm64", []string{"-linux-arm64.deb", "-linux-arm64.tar.gz"}},
 		{"mac", "arm64", []string{"-mac-arm64.zip", "-mac-arm64.dmg", "-mac-arm64.pkg"}},
 		{"mac", "x64", []string{"-mac-x64.zip", "-mac-x64.dmg", "-mac-x64.pkg"}},
-		{"win", "x64", []string{"-win-x64.exe"}},
+		{"win", "x64", []string{"-win-x64.exe", "-win-x64.msi"}},
 	} {
 		got := strings.Join(pick(all, tc.platform, tc.arch), "\n")
 		for _, w := range tc.want {

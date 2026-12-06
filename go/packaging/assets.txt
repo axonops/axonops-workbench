@@ -31,6 +31,8 @@ required AxonOps.Workbench-@VERSION@-mac-x64.pkg
 required AxonOps.Workbench-@VERSION@-mac-x64.pkg.sha256sum
 required AxonOps.Workbench-@VERSION@-win-x64.exe
 required AxonOps.Workbench-@VERSION@-win-x64.exe.sha256sum
+required AxonOps.Workbench-@VERSION@-win-x64.msi
+required AxonOps.Workbench-@VERSION@-win-x64.msi.sha256sum
 required SHA256SUMS
 required sbom.spdx.json
 required sbom.cyclonedx.json

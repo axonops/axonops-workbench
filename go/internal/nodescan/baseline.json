@@ -61,11 +61,14 @@
   },
   "renderer/js/events/connections/events-get-connections.js": {
     "fs_sync": 3,
-    "go_ipc": 27,
+    "go_ipc": 33,
     "webview": 6
   },
   "renderer/js/events/connections/ipc-cql-operations.js": {
-    "go_ipc": 3
+    "go_ipc": 2
+  },
+  "renderer/js/events/connections/ipc-metadata-dialog.js": {
+    "go_ipc": 2
   },
   "renderer/js/events/connections/ipc-misc.js": {
     "go_ipc": 2,

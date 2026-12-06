@@ -4657,7 +4657,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                     fileExecutionInfoID = getRandom.id(10),
                                     element = `
                                              <div class="sub-output info incomplete-statement">
-                                               <div class="sub-output-content">${fileIndex + 1}: Executing file '${filePath}'</div>
+                                               <div class="sub-output-content">${fileIndex + 1}: Executing file '${window.__goIPC !== undefined ? `${(window.__goGrantNames || {})[filePath] || 'a file chosen earlier'}`.replace(/[<>&"']/g, '') : filePath}'</div>
                                              </div>
                                              <div class="sub-output" data-id="${fileExecutionInfoID}_executed" data-count="0" hidden>
                                                <div class="sub-output-content">-</div>
@@ -7481,13 +7481,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         } catch (e) {}
 
                         filesExecutionBtn.click(function() {
-                          // The Go build cannot run a file of statements: the statement splitter and the file runner of cqlai are not public
-                          if (window.__goIPC !== undefined) {
-                            $(this).data('filesPaths', null)
-
-                            return showToast(I18next.capitalize(I18next.t('execute file(s)')), I18next.capitalizeFirstLetter(I18next.t('running a file of CQL statements is not available in this build')) + '.', 'failure')
-                          }
-
                           // Get a random ID for the dialog request
                           let requestID = getRandom.id(10),
                             // Set other attributes to be used to create the dialog
@@ -7508,6 +7501,25 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                           // Listen for the response - folders' paths - and call the check workspaces inner function
                           let handleFilesPaths = (filesPaths, isExecutionTerminatedOnError = true, noSort = false) => {
+                            /**
+                             * The Go build answers with grants, not paths: each file is named 'grant:<token>' from here on, which the main process
+                             * redeems when the file is run, and shown by its name
+                             */
+                            if (window.__goIPC !== undefined) {
+                              window.__goGrantNames = window.__goGrantNames || {}
+
+                              filesPaths = filesPaths.filter((file) => typeof file == 'string' || (file != null && typeof file.token == 'string')).map((file) => {
+                                if (typeof file == 'string')
+                                  return file
+
+                                window.__goGrantNames[`grant:${file.token}`] = `${file.name}`
+
+                                return `grant:${file.token}`
+                              })
+                            }
+
+                            let displayName = (filePath) => window.__goIPC !== undefined ? (window.__goGrantNames || {})[filePath] || '-' : filePath
+
                             if (filesPaths.length <= 0)
                               return
 
@@ -7520,8 +7532,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                 throw 0
 
                               filesPaths = filesPaths.sort((a, b) => {
-                                let baseNameA = Path.basename(minifyText(a)),
-                                  baseNameB = Path.basename(minifyText(b))
+                                let baseNameA = Path.basename(minifyText(displayName(a))),
+                                  baseNameB = Path.basename(minifyText(displayName(b)))
 
                                 if (baseNameA < baseNameB)
                                   return -1
@@ -7542,8 +7554,17 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                 }
 
                                 try {
+                                  // The Go build asks the main process for the size of a granted file, below
+                                  if (window.__goIPC !== undefined)
+                                    throw 'grant'
+
                                   fileStats = FS.statSync(filePath)
-                                } catch (e) {}
+                                } catch (e) {
+                                  if (e == 'grant')
+                                    fileStats = {
+                                      size: 1
+                                    }
+                                }
 
                                 let element = `
                                              <div class="cql-file ${fileStats.size <= 0 ? 'invalid' : ''}">
@@ -7551,9 +7572,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                                  <ion-icon name="sort" style="font-size: 130%;"></ion-icon>
                                                </div>
                                                <div class="file-info">
-                                                 <div class="path">${filePath.slice(1)}</div>
+                                                 <div class="path">${window.__goIPC !== undefined ? displayName(filePath).replace(/[<>&"']/g, '') : filePath.slice(1)}</div>
                                                  <div class="metadata">
-                                                   <span class="badge rounded-pill badge-secondary" ${fileStats.size <= 0 ? 'hidden' : ''}><span mulang="size" capitalize></span>: ${Bytes(fileStats.size)}</span>
+                                                   <span class="badge rounded-pill badge-secondary" ${fileStats.size <= 0 || window.__goIPC !== undefined ? 'hidden' : ''}><span mulang="size" capitalize></span>: ${Bytes(fileStats.size)}</span>
                                                    <span class="badge rounded-pill badge-secondary" ${fileStats.size > 0 ? 'hidden' : ''}>The file is either missing or inaccessible</span>
                                                  </div>
                                                </div>
@@ -7566,6 +7587,20 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   let cqlFileElement = $(this)
 
                                   cqlFileElement.data('path', filePath)
+
+                                  // The Go build: the size of a granted file, which the grant keeps for the run
+                                  if (window.__goIPC !== undefined && `${filePath}`.startsWith('grant:'))
+                                    IPCRenderer.invoke('grant:stat', {
+                                      token: `${filePath}`.slice(6)
+                                    }).then((info) => {
+                                      let badge = cqlFileElement.find('span.badge').first()
+
+                                      badge.attr('hidden', null).html(`<span mulang="size" capitalize></span>: ${Bytes(info.size)}`)
+
+                                      Modules.Localization.applyLanguageSpecific(badge.find('span[mulang]'))
+                                    }).catch(() => {
+                                      cqlFileElement.addClass('invalid').find('span.badge').last().attr('hidden', null)
+                                    })
 
                                   cqlFileElement.find('a.btn.remove-cql-file').click(function() {
                                     cqlFileElement.remove()

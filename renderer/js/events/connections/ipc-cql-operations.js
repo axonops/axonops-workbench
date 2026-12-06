@@ -1203,10 +1203,6 @@ let updateActionStatusForInsertRow,
       })
 
       IPCRenderer.on('copy-table', (_, data) => {
-        // The Go build has no COPY command, and its file dialog answers a grant, not a path
-        if (window.__goIPC !== undefined)
-          return showToast(I18next.capitalize(I18next.t('copy to/from')), I18next.capitalizeFirstLetter(I18next.t('the COPY command is not available in this build')) + '.', 'failure')
-
         let rightClickActionsMetadataModal = getElementMDBObject($('#rightClickActionsMetadata'), 'Modal')
 
         $('button#executeActionStatement').attr({
@@ -1224,7 +1220,7 @@ let updateActionStatusForInsertRow,
         $('#rightClickActionsMetadata').find('h5.modal-title').children('span').attr('mulang', 'copy to/from').html(`${I18next.capitalize(I18next.t('copy to/from'))} <span class="keyspace-table-info badge rounded-pill badge-secondary" style="text-transform: none; background-color: rgba(235, 237, 239, 0.15); color: #ffffff;">${data.keyspaceName}.${data.tableName}</span>`)
 
         // Reset form
-        $('#copyTableFilePathTo, #copyTableFilePathFrom').val('')
+        $('#copyTableFilePathTo, #copyTableFilePathFrom').val('').attr('data-grant-token', null)
         $('div[action="copy-table"] div[role="file-selector"]').attr('file-name', '-')
         $('input#copyTableHeader').prop('checked', false)
         $('input#copyTableDelimiter').val(',')

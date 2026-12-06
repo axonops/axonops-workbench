@@ -2,8 +2,11 @@
 # v* tags, builds the same matrix (Linux x64 and arm64, macOS arm64 and x64,
 # Windows x64) and uploads the same file names to the release (zip, dmg, pkg,
 # deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus sbom.spdx.json and
-# sbom.cyclonedx.json). Signing and notarisation run only when their secrets
-# are set; without them the files are unsigned.
+# sbom.cyclonedx.json). Signing (Developer ID, notarisation and stapling on
+# macOS; AzureSignTool on Windows) runs when the secrets are set, and is
+# verified after it (codesign, spctl, stapler, pkgutil, Get-AuthenticodeSignature).
+# A run that will publish fails at the start if any signing secret is empty;
+# the dry run and tag runs that do not publish may be unsigned.
 #
 # Publishing: only a tag push, and only when the repository variable
 # GO_RELEASE_PUBLISH is "true". The job creates the draft release when it does
@@ -85,6 +88,31 @@ jobs:
             echo "tag=$tag"; echo "version=$version"; echo "dry=$dry"; echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
           echo "tag $tag, version $version, dry run $dry, publish $publish"
+      # A release that is going to be published is never unsigned.
+      - name: Signing secrets are present
+        if: github.event_name == 'push' && vars.GO_RELEASE_PUBLISH == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.CSC_INSTALLER_LINK }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.CSC_INSTALLER_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
+          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
+        run: |
+          missing=""
+          for n in CSC_LINK CSC_KEY_PASSWORD CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD \
+                   APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID \
+                   AZURE_CREDENTIALS AZURE_TENANT_ID AZURE_KEY_VAULT_URI AZURE_KEYVAULT_CERT_NAME; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "GO_RELEASE_PUBLISH is set but these secrets are empty:$missing" >&2; exit 1
+          fi
 
   build:
     name: package (${{ matrix.name }})
@@ -164,23 +192,27 @@ jobs:
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      - name: Sign workbench.exe
+      - name: Azure token for AzureSignTool
         if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
         shell: pwsh
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
-          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
         run: |
           $token = az account get-access-token --scope https://vault.azure.net/.default --query accessToken --output tsv
           Write-Output "::add-mask::$token"
-          azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $token -fd sha256 -tr http://timestamp.digicert.com -v dist/workbench-windows-amd64/workbench.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "AZ_TOKEN=$token" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_TENANT_ID=${{ secrets.AZURE_TENANT_ID }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_KEY_VAULT_URI=${{ secrets.AZURE_KEY_VAULT_URI }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_KEYVAULT_CERT_NAME=${{ secrets.AZURE_KEYVAULT_CERT_NAME }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "SIGN_CMD=$env:GITHUB_WORKSPACE\go\scripts\azsign.cmd" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Sign workbench.exe
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: cmd
+        run: call "%SIGN_CMD%" dist\workbench-windows-amd64\workbench.exe
 
       - name: Package (linux)
         if: matrix.kind == 'linux'
         run: make package-linux
+      # SIGN_CMD (set above when signing) also signs the uninstaller that
+      # makensis builds into the installer.
       - name: Package (windows)
         if: matrix.kind == 'windows'
         env:
@@ -188,16 +220,29 @@ jobs:
         run: make package-windows
       - name: Sign the installers
         if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
-        shell: pwsh
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
-          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
+        shell: cmd
         run: |
-          foreach ($ext in 'exe', 'msi') {
-            azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $env:AZ_TOKEN -fd sha256 -tr http://timestamp.digicert.com -v "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.$ext"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          call "%SIGN_CMD%" "dist\packages\AxonOps.Workbench-%VERSION%-win-x64.exe" || exit /b 1
+          call "%SIGN_CMD%" "dist\packages\AxonOps.Workbench-%VERSION%-win-x64.msi" || exit /b 1
+      # Every file we ship must carry a valid signature: the exe the installer
+      # puts down, the uninstaller, the installer and the msi.
+      - name: Verify the signatures (windows)
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: pwsh
+        run: |
+          $files = @("dist/workbench-windows-amd64/workbench.exe", "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe", "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.msi")
+          $target = Join-Path $env:RUNNER_TEMP "inst"
+          $p = Start-Process -FilePath "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe" -ArgumentList "/S", "/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "silent install failed: $($p.ExitCode)" }
+          $files += (Join-Path $target "AxonOps Workbench.exe"), (Join-Path $target "Uninstall AxonOps Workbench.exe")
+          $bad = 0
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f
+            "{0}: {1}, timestamp {2}" -f $f, $sig.Status, ($null -ne $sig.TimeStamperCertificate)
+            if ($sig.Status -ne 'Valid' -or $null -eq $sig.TimeStamperCertificate) { $bad++ }
           }
+          Start-Process -FilePath (Join-Path $target "Uninstall AxonOps Workbench.exe") -ArgumentList "/currentuser", "/S" -Wait | Out-Null
+          if ($bad -gt 0) { throw "$bad file(s) without a valid, timestamped signature" }
       - name: Checksum (windows)
         if: matrix.kind == 'windows'
         run: |
@@ -235,6 +280,12 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_TEAM_ID || '' }}
         run: make package-macos
+      # What Gatekeeper will check: signature, hardened runtime, notarisation, stapled tickets.
+      - name: Verify the signatures (macOS)
+        if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        run: |
+          arch=arm64; if [ "${{ matrix.goarch }}" = amd64 ]; then arch=x64; fi
+          bash scripts/verify-macos.sh dist/packages "$VERSION" "$arch"
       - name: Remove the signing keychain
         if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
         run: bash scripts/macos-keychain.sh delete

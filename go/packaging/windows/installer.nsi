@@ -33,6 +33,13 @@ RequestExecutionLevel user
   !error "OUT is not defined"
 !endif
 
+; SIGN_CMD, when given, is a command that signs the file passed as its argument.
+; makensis runs it on the uninstaller it generates, so the uninstaller inside the
+; installer is signed too (the installer itself is signed afterwards).
+!ifdef SIGN_CMD
+  !uninstfinalize '"${SIGN_CMD}" "%1"' = 0
+!endif
+
 !define PRODUCT "AxonOps Workbench"
 !define COMPANY "AxonOps"
 !define APP_ID "com.axonops.workbench.cassandra"

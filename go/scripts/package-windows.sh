@@ -5,6 +5,8 @@
 #   <release-dir> is dist/workbench-windows-<arch> from `make release`.
 # env:   VERSION (default: version in ../package.json), MAKENSIS (default makensis),
 #        CANDLE and LIGHT (WiX 3; default: on PATH, else under $WIX/bin),
+#        SIGN_CMD (a command that signs the file it is given, e.g. scripts/azsign.cmd; used for the
+#        uninstaller inside the NSIS installer),
 #        REQUIRE_MSI=1 (fail when WiX is missing; without it the MSI is skipped with a warning).
 # Signing is not done here: the release workflow signs both files afterwards.
 # The MSI is built for amd64 only (WiX 3 has no arm64), as the Electron one was.
@@ -36,7 +38,9 @@ installer="$out/AxonOps.Workbench-$VERSION-win-$name_arch.exe"
 srcdir=$(cd "$rel" && pwd)
 if [ "$(uname -o 2>/dev/null)" = Msys ]; then srcdir=$(cygpath -w "$srcdir"); installer=$(cygpath -w "$installer"); fi
 
-"${MAKENSIS:-makensis}" -V2 -DVERSION="$numeric" -DARCH="$arch" -DSRC="$srcdir" -DOUT="$installer" packaging/windows/installer.nsi
+signdef=()
+if [ -n "${SIGN_CMD:-}" ]; then signdef=("-DSIGN_CMD=$SIGN_CMD"); fi
+"${MAKENSIS:-makensis}" -V2 "${signdef[@]}" -DVERSION="$numeric" -DARCH="$arch" -DSRC="$srcdir" -DOUT="$installer" packaging/windows/installer.nsi
 echo "package-windows: $out/AxonOps.Workbench-$VERSION-win-$name_arch.exe"
 
 wixtool() { # name, override

@@ -13,9 +13,11 @@
 # Names follow the Electron release (electron-builder "${os}-${arch}"):
 # AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}, one run per architecture.
 # Like package.json: hardened runtime, resources/entitlements.mac.plist, the
-# provisioning profile, notarisation of the app, an unsigned dmg (dmg.sign is
-# false there), a pkg that installs into /Applications. The pkg is always made;
-# without APPLE_INSTALLER_IDENTITY it is unsigned.
+# provisioning profile, notarisation and stapling of the app (so the zip and
+# the dmg carry a stapled app), a pkg that installs into /Applications. The pkg
+# is always made; without APPLE_INSTALLER_IDENTITY it is unsigned. Beyond
+# Electron (dmg.sign is false there), the dmg is also signed, notarised and
+# stapled when the app is.
 set -euo pipefail
 
 rel=${1:?usage: package-macos.sh <release-dir> <out-dir>}
@@ -91,12 +93,17 @@ fi
 ditto -c -k --keepParent "$app" "$out/$base.zip"
 
 # dmg: the app and a link to /Applications, titled like electron-builder's
-# default ("<product> <version>"). Not signed: dmg.sign is false in package.json.
+# default ("<product> <version>").
 dmgsrc="$work/dmg"
 mkdir -p "$dmgsrc"
 cp -R "$app" "$dmgsrc/"
 ln -s /Applications "$dmgsrc/Applications"
 hdiutil create -volname "AxonOps Workbench $VERSION" -srcfolder "$dmgsrc" -ov -format UDZO "$out/$base.dmg"
+if [ -n "$signed" ]; then
+  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$out/$base.dmg"
+  notarise "$out/$base.dmg"
+  if [ -n "$notarising" ]; then xcrun stapler staple "$out/$base.dmg"; fi
+fi
 
 # pkg: installs the app into /Applications. Signed with the installer
 # identity when there is one, then notarised like the app.

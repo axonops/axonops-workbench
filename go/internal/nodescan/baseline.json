@@ -3,7 +3,6 @@
     "require": 1
   },
   "custom_modules/renderer/connections.js": {
-    "fs_sync": 3,
     "require": 1
   },
   "custom_modules/renderer/consts.js": {
@@ -18,9 +17,6 @@
   },
   "custom_modules/renderer/update.js": {
     "require": 1
-  },
-  "custom_modules/renderer/workspaces.js": {
-    "fs_sync": 15
   },
   "renderer/js/axonops/agent-webview.js": {
     "require": 2

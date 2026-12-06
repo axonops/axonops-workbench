@@ -11,12 +11,11 @@ import (
 )
 
 // Metrics are the names of the counts, in the order they are reported.
-var Metrics = []string{"require", "fs_sync", "go_ipc", "webview"}
+var Metrics = []string{"require", "fs_sync", "webview"}
 
 var patterns = map[string]*regexp.Regexp{
 	"require": regexp.MustCompile(`\brequire\(`),
 	"fs_sync": regexp.MustCompile(`\bFS\.\w+Sync\(`),
-	"go_ipc":  regexp.MustCompile(`\b__goIPC\b`),
 	"webview": regexp.MustCompile(`<webview\b|['"` + "`" + `]webview['"` + "`" + `]`),
 }
 

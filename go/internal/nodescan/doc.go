@@ -10,7 +10,6 @@
 //
 //	require      calls of require(
 //	fs_sync      calls of FS.<name>Sync(
-//	go_ipc       uses of __goIPC (the Go build's branches, removed with Electron)
 //	webview      <webview> tags and webview element references
 //
 // Lowering the baseline, after a change that removes uses:

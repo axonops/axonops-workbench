@@ -86,7 +86,7 @@ func TestScan_CountsEachKindAndSkipsExcluded(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put("renderer/js/a.js", "const A = require('a'), B = require('b')\nFS.readFileSync(x); FS.existsSync(y); FS.promises.readFile(z)\nif (window.__goIPC !== undefined) {}\n")
+	put("renderer/js/a.js", "const A = require('a'), B = require('b')\nFS.readFileSync(x); FS.existsSync(y); FS.promises.readFile(z)\n")
 	put("renderer/views/v.html", `<webview src="x"></webview> <div id="webview-box"></div> document.createElement('webview')`)
 	put("custom_modules/renderer/m.js", "require('x')\nconst unrequired = 1; prerequire(2)")
 	put("renderer/js/external/lib.js", "require('skipped'); FS.xSync()")
@@ -100,7 +100,7 @@ func TestScan_CountsEachKindAndSkipsExcluded(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Counts{
-		"renderer/js/a.js":             {"require": 2, "fs_sync": 2, "go_ipc": 1},
+		"renderer/js/a.js":             {"require": 2, "fs_sync": 2},
 		"renderer/views/v.html":        {"webview": 2},
 		"custom_modules/renderer/m.js": {"require": 1},
 	}
@@ -120,7 +120,7 @@ func TestExcess_NewFilesAndRaisedCountsFail(t *testing.T) {
 		{"lower", Counts{"a.js": {"require": 1}}, nil},
 		{"raised", Counts{"a.js": {"require": 3}}, []string{"a.js: require 2 -> 3"}},
 		{"new kind in a known file", Counts{"b.js": {"fs_sync": 1, "webview": 1}}, []string{"b.js: webview 0 -> 1"}},
-		{"new file", Counts{"c.js": {"go_ipc": 4}}, []string{"c.js: go_ipc 0 -> 4"}},
+		{"new file", Counts{"c.js": {"webview": 4}}, []string{"c.js: webview 0 -> 4"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

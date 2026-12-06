@@ -113,7 +113,7 @@ async function run() {
   await rep('framed', String(window.parent !== window))
   await rep('origin', location.origin)
   await rep('wails-global', typeof window._wails + '/' + typeof window.wails)
-  await rep('ipc-shim', typeof window.IPCRenderer + '/' + typeof window.__goIPC)
+  await rep('ipc-shim', typeof window.IPCRenderer + '/' + typeof window.__goPlatform)
   var ext = false
   try { ext = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.external) } catch (e) {}
   await rep('native-handler', String(ext))

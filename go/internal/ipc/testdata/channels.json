@@ -836,7 +836,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1257,
+          "line": 853,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -850,7 +850,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1037,
+          "line": 633,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -864,7 +864,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 994,
+          "line": 590,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -887,7 +887,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1089,
+          "line": 685,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -901,7 +901,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1698,
+          "line": 1294,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1490,7 +1490,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1400,
+          "line": 996,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1499,7 +1499,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1402,
+          "line": 998,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1639,7 +1639,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1415,
+          "line": 1011,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2489,7 +2489,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1251,
+          "line": 847,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2617,7 +2617,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1030,
+          "line": 626,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2855,7 +2855,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 985,
+          "line": 581,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2878,7 +2878,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1082,
+          "line": 678,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3230,7 +3230,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1482,
+          "line": 1078,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3244,7 +3244,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1476,
+          "line": 1072,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3267,7 +3267,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1408,
+          "line": 1004,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3281,7 +3281,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1434,
+          "line": 1030,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3295,7 +3295,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1445,
+          "line": 1041,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3304,7 +3304,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1634,
+          "line": 1230,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3318,7 +3318,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1423,
+          "line": 1019,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3332,7 +3332,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1312,
+          "line": 908,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3493,7 +3493,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1141,
+          "line": 737,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3507,7 +3507,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1169,
+          "line": 765,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3521,7 +3521,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1123,
+          "line": 719,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3535,7 +3535,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1129,
+          "line": 725,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4103,7 +4103,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 482,
+          "line": 242,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4131,7 +4131,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 397,
+          "line": 204,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4201,7 +4201,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 284,
+          "line": 164,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

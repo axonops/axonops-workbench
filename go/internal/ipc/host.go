@@ -139,6 +139,10 @@ type Deps struct {
 	LegacyFiles *legacyfile.Reader
 	Credits     *credits.Service
 	CQL         *cqlai.Service
+	// CQLTransfer runs COPY and reads the files of a file run for the CQL
+	// sessions. It is Go-only, not part of the bound service. Without it
+	// COPY and SOURCE answer a fixed "not available" text.
+	CQLTransfer *cqlai.Transfer
 	// Vault reads the credentials of a connection that takes them from Vault
 	// or OpenBao; without it such a connection is refused.
 	Vault     *vault.Manager

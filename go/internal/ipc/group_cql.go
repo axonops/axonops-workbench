@@ -137,6 +137,9 @@ func cqlGroup(d *Deps) []Entry {
 	if d.TunnelLabels != nil {
 		h.labels = d.TunnelLabels
 	}
+	if d.CQLTransfer != nil {
+		h.xfer = d.CQLTransfer
+	}
 	if d.Crypto != nil {
 		h.crypto = d.Crypto
 	}
@@ -201,6 +204,11 @@ type cqlHandlers struct {
 	sessions map[cqlKey]*cqlSession
 	pending  map[cqlKey]context.CancelFunc // sessions being opened
 	tests    map[cqlKey]*cqlTest
+	jobs     map[cqlKey]*cqlJob // the COPY or file run of a session
+
+	// xfer runs COPY and reads the files of a file run; without it both are
+	// refused with a fixed text.
+	xfer transferAPI
 
 	// traceWait is the pause between reads of a trace that is not written yet.
 	traceWait time.Duration
@@ -240,10 +248,13 @@ func (h *cqlHandlers) entries() []Entry {
 	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
 		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with; the serial level is kept and reported but " +
-		"cqlai cannot send it. COPY, CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
-		"DESCRIBE is sent to the cluster as before. SOURCE (isSourceCommand) is refused with a fixed " +
-		"text on cql:file:execute:data:<id>, complete, so the page's file run ends: cqlai's statement splitter and file runner are " +
-		"not public"
+		"cqlai cannot send it. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
+		"(the answer comes on pty:data:<id>, with progress lines first); the file is a dialog grant, a path is refused, STDIN is refused. " +
+		"CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
+		"DESCRIBE is sent to the cluster as before. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +
+		"statements and run one by one as a job, with progress on cql:file:execute:data:<id> (statementsTotal/Run/Failed, the errors since the last event, " +
+		"isComplete, cancelled); without the transfer service it is refused with a fixed text on that channel, complete"
+	cmdSpec.Targets = append(cmdSpec.Targets, "cqlai.Transfer.Copy", "cqlai.Transfer.ReadSource")
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
 		[]string{"connection:metadata:*:*"}, "cqlai.Service.Metadata")
 	metaSpec.Note = "keyspaces and tables with columns and keys; views, indexes, types, functions, aggregates, roles and nodes are empty lists"
@@ -251,8 +262,8 @@ func (h *cqlHandlers) entries() []Entry {
 		[]string{"connection:cql-desc:*:*"}, "cqlai.Service.DDL")
 	descSpec.Note = "cluster, keyspace, table, index, type, function, aggregate and view scopes; a column has no description"
 	stopSpec := spec(PtyStopSource, KindSend, 1<<10, cqlCloseTimeout, []string{"pty:stop-source-execution:*"}, "cqlai.Service.Cancel")
-	stopSpec.Note = "aborts the statement the session is running (there is no file run to stop) and answers {output: {success, cancelled}}; " +
-		"the answer is the same when the session has nothing running or does not exist"
+	stopSpec.Note = "stops the COPY or file run of the session (it ends between statements, or between pages of a COPY) and the statement the session is running, " +
+		"and answers {output: {success, cancelled}}; the answer is the same when the session has nothing running or does not exist"
 	traceSpec := spec(PtyQueryTracing, KindSend, 1<<10, metadataTimeout, []string{"connection:query-tracing:*"}, "cqlai.Service.QueryTrace")
 	traceSpec.Note = "the trace session the page names (a UUID from data.traceSessionId of a traced statement) is read from system_traces " +
 		"as {result: {success, data: {session, events}}, connectionID}, events in Cassandra's order and capped; a session ID that is " +
@@ -995,6 +1006,7 @@ func (h *cqlHandlers) closeSession(ctx context.Context, c Call, id string) (Resu
 	if cancel != nil {
 		cancel()
 	}
+	h.cancelJob(key)
 	if s != nil {
 		h.release(ctx, s)
 	}
@@ -1084,8 +1096,7 @@ type commandPayload struct {
 	Cmd      string `json:"cmd"`
 	BlockID  string `json:"blockID"`
 	IsSource bool   `json:"isSourceCommand"`
-	// StopOnError belongs to SOURCE, which is not run; it is accepted so the
-	// page's payload decodes.
+	// StopOnError ends a file run at its first failed statement.
 	StopOnError bool `json:"stopOnError"`
 }
 
@@ -1113,17 +1124,38 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 	}
 	// A file run is waited for on its own channel, session or not.
 	if p.IsSource {
-		return sourceRefused(p.ID, p.BlockID), nil
+		return h.sourceCommand(c, p)
 	}
-	s, ok := h.session(c, p.ID)
-	if !ok || h.cql == nil {
+	if _, ok := h.session(c, p.ID); !ok || h.cql == nil {
 		return reply(failedOutput(stmt, cqlai.ErrNotFound))
 	}
 	if stmt == "" {
 		return reply(failedOutput(stmt, cqlai.ErrInvalidRequest))
 	}
+	if h.xfer != nil && cqlai.IsCopy(stmt) {
+		return h.copyCommand(c, p, stmt)
+	}
+	return reply(h.statementOutput(ctx, c, p, stmt))
+}
+
+// statementOutput runs one statement of a session, whatever it is: a shell
+// command, USE, DESCRIBE or CQL, and returns what the terminal block shows.
+func (h *cqlHandlers) statementOutput(ctx context.Context, c Call, p commandPayload, stmt string) cqlOutput {
+	s, ok := h.session(c, p.ID)
+	if !ok || h.cql == nil {
+		return failedOutput(stmt, cqlai.ErrNotFound)
+	}
+	if stmt == "" {
+		return failedOutput(stmt, cqlai.ErrInvalidRequest)
+	}
 	if sc, ok := parseSchema(stmt); ok {
-		return h.schemaCommand(ctx, c, p, stmt, sc)
+		res, _ := h.schemaCommand(ctx, c, p, stmt, sc)
+		if len(res.Replies) == 1 {
+			if d, ok := res.Replies[0].Payload.(dataReply); ok {
+				return d.Output
+			}
+		}
+		return failedOutput(stmt, cqlai.ErrExecute)
 	}
 	if sh, ok := parseShell(stmt); ok {
 		msg := shellText(sh.name)
@@ -1132,20 +1164,20 @@ func (h *cqlHandlers) command(ctx context.Context, c Call, p commandPayload) (Re
 			live := h.sessions[cqlKey{c.Window, p.ID}]
 			if live == nil {
 				h.mu.Unlock()
-				return reply(failedOutput(stmt, cqlai.ErrNotFound))
+				return failedOutput(stmt, cqlai.ErrNotFound)
 			}
 			msg = live.apply(sh)
 			h.mu.Unlock()
 		}
-		return reply(shellOutput(stmt, sh, msg))
+		return shellOutput(stmt, sh, msg)
 	}
 	res, err := h.cql.Execute(ctx, s.id, cqlai.ExecuteRequest{
 		Statement: stmt, PageSize: s.pageSize, Consistency: s.consistency, Trace: s.tracing,
 	})
 	if err != nil {
-		return reply(failedOutput(stmt, err))
+		return failedOutput(stmt, err)
 	}
-	return reply(resultOutput(stmt, res))
+	return resultOutput(stmt, res)
 }
 
 // readTrace reads a trace session. Cassandra writes a trace after it has
@@ -1196,16 +1228,19 @@ type stopOutput struct {
 	Cancelled bool `json:"cancelled"`
 }
 
-// stopSource is the page's stop button of a running file. There is no file run
-// here, so it stops what the session is running, if anything, and always
-// answers so the page's work area is released.
+// stopSource is the page's stop button of a running file or COPY. It stops
+// the job the session has, waiting a little for it to end, and the statement
+// the session is running, if any, and always answers so the page's work area
+// is released.
 func (h *cqlHandlers) stopSource(ctx context.Context, c Call, id string) (Result, error) {
 	if !cqlIDRe.MatchString(id) {
 		return Result{}, ErrBadPayload
 	}
-	cancelled := false
+	cancelled := h.stopJob(cqlKey{c.Window, id})
 	if s, ok := h.session(c, id); ok && h.cql != nil {
-		cancelled, _ = h.cql.Cancel(ctx, s.id)
+		if ran, _ := h.cql.Cancel(ctx, s.id); ran {
+			cancelled = true
+		}
 	}
 	return Result{Replies: []Reply{{
 		Channel: PtyStopSource + ":" + id,

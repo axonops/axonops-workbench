@@ -138,6 +138,7 @@ func run() error {
 		cqlai.WithLogger(logMgr),
 	)
 	defer cqlMgr.Shutdown()
+	cqlTransfer := cqlai.NewTransfer(cqlMgr, fileMgr, cqlai.TransferLimits{})
 
 	// Work the Electron app ran in its hidden window: text diff, blob hex
 	// conversion and the encrypted metadata files. A file is read only
@@ -264,15 +265,16 @@ func run() error {
 		LegacyFiles: legacyfile.New(legacyfile.WithProtected(func() []string {
 			return append(fileMgr.RootDirs(), filepath.Dir(cfgPath))
 		})),
-		Credits:   creditsSvc,
-		CQL:       cqlSvc,
-		Vault:     vaultMgr,
-		Docker:    dockerSvc,
-		Transform: transformSvc,
-		ToolPaths: toolPathsSvc,
-		MachineID: machineid.NewService(),
-		Updater:   updater.NewService(updater.New()),
-		Webviews:  &wailsWebviews{app: app, ext: external},
+		Credits:     creditsSvc,
+		CQL:         cqlSvc,
+		CQLTransfer: cqlTransfer,
+		Vault:       vaultMgr,
+		Docker:      dockerSvc,
+		Transform:   transformSvc,
+		ToolPaths:   toolPathsSvc,
+		MachineID:   machineid.NewService(),
+		Updater:     updater.NewService(updater.New()),
+		Webviews:    &wailsWebviews{app: app, ext: external},
 	}
 	// Only for the page to show the default workspaces folder.
 	deps.ExtraResourcesPath = dataBase(roots)

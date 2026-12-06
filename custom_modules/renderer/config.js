@@ -15,7 +15,7 @@
  */
 
 /**
- * This module is calling the `config` module in `custom_modules/main`
+ * This module is calling the `config` shim of the Go build (`go/cmd/workbench/shim/main-config.js`, aliased in `tools/bundle/build.mjs`)
  * By calling the module in this way we keep the consistency of calling modules of each thread
  */
 module.exports = {

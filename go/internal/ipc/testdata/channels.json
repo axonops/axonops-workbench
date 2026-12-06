@@ -1,11 +1,10 @@
 {
   "rendererVerbs": {
     "invoke": 59,
-    "on": 77,
+    "on": 65,
     "push": 37,
-    "removeAllListeners": 29,
-    "send": 70,
-    "sendToHost": 1
+    "removeAllListeners": 28,
+    "send": 61
   },
   "maxSendArgs": 1,
   "channels": [
@@ -82,15 +81,6 @@
       "name": "app-path:get",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 288,
-          "side": "main",
-          "window": "",
-          "verb": "handle",
-          "channel": "app-path:get",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 1320,
           "side": "renderer",
@@ -105,15 +95,6 @@
     {
       "name": "app-terminating",
       "sites": [
-        {
-          "file": "main/main.js",
-          "line": 573,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "app-terminating",
-          "args": 0
-        },
         {
           "file": "renderer/js/init.js",
           "line": 1290,
@@ -193,33 +174,6 @@
       "name": "background:text:decrypt",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 225,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "background:text:decrypt",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 226,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "background:text:decrypt",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 590,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "background:text:decrypt",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/extensions.js",
           "line": 9,
           "side": "renderer",
@@ -233,33 +187,6 @@
     {
       "name": "background:text:decrypt:result:*",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 228,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "background:text:decrypt:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 229,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "background:text:decrypt:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 592,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "background:text:decrypt:result:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/utils/extensions.js",
           "line": 14,
@@ -284,33 +211,6 @@
       "name": "background:text:encrypt",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 223,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "background:text:encrypt",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 223,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "background:text:encrypt",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 556,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "background:text:encrypt",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/extensions.js",
           "line": 1,
           "side": "renderer",
@@ -324,15 +224,6 @@
     {
       "name": "badge:update",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 392,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "badge:update",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/common/settings.js",
           "line": 800,
@@ -348,33 +239,6 @@
       "name": "blob:convert-write",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 213,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "blob:convert-write",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 214,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "blob:convert-write",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 457,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "blob:convert-write",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
           "line": 3052,
           "side": "renderer",
@@ -388,33 +252,6 @@
     {
       "name": "blob:convert-write:result:*",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 216,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "blob:convert-write:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 217,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "blob:convert-write:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 473,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "blob:convert-write:result:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
           "line": 3060,
@@ -439,33 +276,6 @@
       "name": "blob:read-convert",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 205,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "blob:read-convert",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 206,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "blob:read-convert",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 440,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "blob:read-convert",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
           "line": 2982,
           "side": "renderer",
@@ -479,33 +289,6 @@
     {
       "name": "blob:read-convert:result:*",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 208,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "blob:read-convert:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 209,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "blob:read-convert:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 451,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "blob:read-convert:result:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
           "line": 2988,
@@ -530,15 +313,6 @@
       "name": "box:*",
       "sites": [
         {
-          "file": "custom_modules/main/dialogs.js",
-          "line": 42,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "box:*",
-          "args": 1
-        },
-        {
           "file": "renderer/js/intro.js",
           "line": 61,
           "side": "renderer",
@@ -553,15 +327,6 @@
       "name": "box:create",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 260,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "box:create",
-          "args": 1
-        },
-        {
           "file": "renderer/js/intro.js",
           "line": 52,
           "side": "renderer",
@@ -575,24 +340,6 @@
     {
       "name": "cassandra-copyright-acknowledged",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 297,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cassandra-copyright-acknowledged",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 304,
-          "side": "main",
-          "window": "intro",
-          "verb": "push",
-          "channel": "cassandra-copyright-acknowledged",
-          "args": 1
-        },
         {
           "file": "renderer/js/intro.js",
           "line": 43,
@@ -617,15 +364,6 @@
       "name": "cassandra-copyright-acknowledged:true",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 307,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cassandra-copyright-acknowledged:true",
-          "args": 1
-        },
-        {
           "file": "renderer/js/intro.js",
           "line": 87,
           "side": "renderer",
@@ -640,15 +378,6 @@
       "name": "check-app-format",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 372,
-          "side": "main",
-          "window": "",
-          "verb": "handle",
-          "channel": "check-app-format",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 1673,
           "side": "renderer",
@@ -660,166 +389,8 @@
       ]
     },
     {
-      "name": "cli:import-connection",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 435,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cli:import-connection",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:import-connection:found-sens-data",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 444,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:import-connection:found-sens-data",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:import-connection:result",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 469,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:import-connection:result",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:import-connection:test-connection:result",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 452,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:import-connection:test-connection:result",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:import-workspace",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 337,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cli:import-workspace",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:import-workspace:result",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 342,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:import-workspace:result",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:list-connections",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 290,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cli:list-connections",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:list-connections:result",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 292,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:list-connections:result",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:list-workspaces",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 244,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cli:list-workspaces",
-          "args": 0
-        }
-      ]
-    },
-    {
-      "name": "cli:list-workspaces:result",
-      "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 246,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:list-workspaces:result",
-          "args": 1
-        }
-      ]
-    },
-    {
       "name": "cli:ready",
       "sites": [
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 17,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:ready",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/main/argv.js",
-          "line": 27,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "cli:ready",
-          "args": 1
-        },
         {
           "file": "renderer/js/init.js",
           "line": 1904,
@@ -876,15 +447,6 @@
     {
       "name": "connection:query-tracing:*",
       "sites": [
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 311,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "connection:query-tracing:*",
-          "args": 1
-        },
         {
           "file": "custom_modules/renderer/connections.js",
           "line": 685,
@@ -969,15 +531,6 @@
     {
       "name": "content-protection",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 286,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "content-protection",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/common/settings.js",
           "line": 82,
@@ -1077,54 +630,8 @@
       ]
     },
     {
-      "name": "cql:file:execute",
-      "sites": [
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 551,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "cql:file:execute",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cql:file:execute:data",
-      "sites": [
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 544,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "cql:file:execute:data",
-          "args": 1
-        }
-      ]
-    },
-    {
       "name": "cql:file:execute:data:*",
       "sites": [
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 221,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cql:file:execute:data:*",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 229,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "cql:file:execute:data:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 4665,
@@ -1398,33 +905,6 @@
       "name": "detect-differentiation",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 195,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "detect-differentiation",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 196,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "detect-differentiation",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 380,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "detect-differentiation",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/app.js",
           "line": 511,
           "side": "renderer",
@@ -1438,24 +918,6 @@
     {
       "name": "detect-differentiation:result:*",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 198,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "detect-differentiation:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 199,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "detect-differentiation:result:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/utils/app.js",
           "line": 518,
@@ -1479,15 +941,6 @@
     {
       "name": "dialog:*",
       "sites": [
-        {
-          "file": "custom_modules/main/dialogs.js",
-          "line": 33,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "dialog:*",
-          "args": 1
-        },
         {
           "file": "custom_modules/renderer/connections.js",
           "line": 996,
@@ -1643,15 +1096,6 @@
           "side": "renderer",
           "window": "main",
           "verb": "send",
-          "channel": "dialog:create",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 258,
-          "side": "main",
-          "window": "",
-          "verb": "on",
           "channel": "dialog:create",
           "args": 1
         },
@@ -1937,33 +1381,6 @@
       "name": "extra-resources-path",
       "sites": [
         {
-          "file": "main/main.js",
-          "line": 411,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "extra-resources-path",
-          "args": 1
-        },
-        {
-          "file": "main/main.js",
-          "line": 423,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "extra-resources-path",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 39,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "extra-resources-path",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 51,
           "side": "renderer",
@@ -2066,15 +1483,6 @@
       "name": "initialized",
       "sites": [
         {
-          "file": "main/main.js",
-          "line": 499,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "initialized",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 1561,
           "side": "renderer",
@@ -2153,15 +1561,6 @@
       "name": "loaded",
       "sites": [
         {
-          "file": "main/main.js",
-          "line": 497,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "loaded",
-          "args": 1
-        },
-        {
           "file": "renderer/js/intro.js",
           "line": 75,
           "side": "renderer",
@@ -2185,15 +1584,6 @@
       "name": "logging:add",
       "sites": [
         {
-          "file": "renderer/js/background_processes.js",
-          "line": 50,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "logging:add",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/app.js",
           "line": 775,
           "side": "renderer",
@@ -2208,15 +1598,6 @@
       "name": "logging:get:info",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 149,
-          "side": "main",
-          "window": "",
-          "verb": "handle",
-          "channel": "logging:get:info",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 140,
           "side": "renderer",
@@ -2230,15 +1611,6 @@
     {
       "name": "logging:init",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 127,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "logging:init",
-          "args": 1
-        },
         {
           "file": "renderer/js/init.js",
           "line": 189,
@@ -2268,15 +1640,6 @@
       "name": "options:actions:quit",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 244,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "options:actions:quit",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/common/navigation.js",
           "line": 1948,
           "side": "renderer",
@@ -2290,15 +1653,6 @@
     {
       "name": "options:actions:quit:init",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 249,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "options:actions:quit:init",
-          "args": 1
-        },
         {
           "file": "renderer/js/intro.js",
           "line": 61,
@@ -2314,15 +1668,6 @@
       "name": "options:actions:restart",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 238,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "options:actions:restart",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/common/navigation.js",
           "line": 1939,
           "side": "renderer",
@@ -2337,15 +1682,6 @@
       "name": "options:view:toggle-fullscreen",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 236,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "options:view:toggle-fullscreen",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/common/navigation.js",
           "line": 1925,
           "side": "renderer",
@@ -2359,15 +1695,6 @@
     {
       "name": "process:can-be-terminated:*",
       "sites": [
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 333,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "process:can-be-terminated:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
           "line": 445,
@@ -2420,20 +1747,6 @@
           "window": "main",
           "verb": "on",
           "channel": "process:can-be-terminated:*",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "process:terminate:*",
-      "sites": [
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 433,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "process:terminate:*",
           "args": 1
         }
       ]
@@ -2502,15 +1815,6 @@
       "name": "pty:close",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 77,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:close",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 6354,
           "side": "renderer",
@@ -2533,15 +1837,6 @@
     {
       "name": "pty:command",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 26,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:command",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 4645,
@@ -2584,15 +1879,6 @@
       "name": "pty:connection-status:*",
       "sites": [
         {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 173,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:connection-status:*",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 8762,
           "side": "renderer",
@@ -2621,15 +1907,6 @@
           "side": "renderer",
           "window": "main",
           "verb": "send",
-          "channel": "pty:cql-desc",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 65,
-          "side": "main",
-          "window": "",
-          "verb": "on",
           "channel": "pty:cql-desc",
           "args": 1
         }
@@ -2679,15 +1956,6 @@
       "name": "pty:create",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 8,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:create",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 8754,
           "side": "renderer",
@@ -2731,51 +1999,6 @@
       "name": "pty:data:*",
       "sites": [
         {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 201,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:data:*",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 209,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:data:*",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 245,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:data:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 490,
-          "side": "renderer",
-          "window": "background",
-          "verb": "removeAllListeners",
-          "channel": "pty:data:*",
-          "args": 0
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 493,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "pty:data:*",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 3358,
           "side": "renderer",
@@ -2808,15 +2031,6 @@
       "name": "pty:fetch-next-query",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 47,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:fetch-next-query",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 3810,
           "side": "renderer",
@@ -2830,15 +2044,6 @@
     {
       "name": "pty:get-info",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 108,
-          "side": "main",
-          "window": "",
-          "verb": "handle",
-          "channel": "pty:get-info",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 3181,
@@ -2861,15 +2066,6 @@
           "verb": "send",
           "channel": "pty:metadata",
           "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 59,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:metadata",
-          "args": 1
         }
       ]
     },
@@ -2884,30 +2080,12 @@
           "verb": "send",
           "channel": "pty:query-tracing",
           "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 71,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:query-tracing",
-          "args": 1
         }
       ]
     },
     {
       "name": "pty:set-paging",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 118,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:set-paging",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 3219,
@@ -2923,15 +2101,6 @@
       "name": "pty:stop-source-execution",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 53,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:stop-source-execution",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 4811,
           "side": "renderer",
@@ -2945,15 +2114,6 @@
     {
       "name": "pty:stop-source-execution:*",
       "sites": [
-        {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 237,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:stop-source-execution:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 4814,
@@ -2987,15 +2147,6 @@
           "args": 1
         },
         {
-          "file": "main/ipc.js",
-          "line": 83,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:test-connection",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
           "line": 502,
           "side": "renderer",
@@ -3019,15 +2170,6 @@
       "name": "pty:test-connection:*",
       "sites": [
         {
-          "file": "custom_modules/main/cqlsession.js",
-          "line": 423,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:test-connection:*",
-          "args": 1
-        },
-        {
           "file": "custom_modules/renderer/docker.js",
           "line": 279,
           "side": "renderer",
@@ -3044,15 +2186,6 @@
           "verb": "removeAllListeners",
           "channel": "pty:test-connection:*",
           "args": 0
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 101,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "pty:test-connection:*",
-          "args": 1
         },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
@@ -3096,15 +2229,6 @@
       "name": "pty:test-connection:terminate",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 91,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "pty:test-connection:terminate",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
           "line": 698,
           "side": "renderer",
@@ -3137,15 +2261,6 @@
       "name": "public-key:*",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 281,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "public-key:*",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/crypto.js",
           "line": 324,
           "side": "renderer",
@@ -3169,15 +2284,6 @@
       "name": "public-key:get",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 271,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "public-key:get",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/crypto.js",
           "line": 321,
           "side": "renderer",
@@ -3185,20 +2291,6 @@
           "verb": "send",
           "channel": "public-key:get",
           "args": 1
-        }
-      ]
-    },
-    {
-      "name": "reload-webview",
-      "sites": [
-        {
-          "file": "renderer/js/axonops/agent-webview.js",
-          "line": 53,
-          "side": "renderer",
-          "window": "webview",
-          "verb": "sendToHost",
-          "channel": "reload-webview",
-          "args": 0
         }
       ]
     },
@@ -3248,15 +2340,6 @@
           "side": "renderer",
           "window": "main",
           "verb": "send",
-          "channel": "script:run",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 284,
-          "side": "main",
-          "window": "",
-          "verb": "on",
           "channel": "script:run",
           "args": 1
         }
@@ -3469,15 +2552,6 @@
       "name": "show-context-menu",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 337,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "show-context-menu",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/app.js",
           "line": 331,
           "side": "renderer",
@@ -3604,33 +2678,6 @@
       "name": "ssh-tunnel:close",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 173,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "ssh-tunnel:close",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 174,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "ssh-tunnel:close",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 318,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "ssh-tunnel:close",
-          "args": 1
-        },
-        {
           "file": "renderer/js/events/connections/events-get-connections.js",
           "line": 549,
           "side": "renderer",
@@ -3660,58 +2707,8 @@
       ]
     },
     {
-      "name": "ssh-tunnel:close:queue",
-      "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 190,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "ssh-tunnel:close:queue",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 375,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "ssh-tunnel:close:queue",
-          "args": 1
-        }
-      ]
-    },
-    {
       "name": "ssh-tunnel:create",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 165,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "ssh-tunnel:create",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 166,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "ssh-tunnel:create",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 144,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "ssh-tunnel:create",
-          "args": 1
-        },
         {
           "file": "renderer/js/utils/crypto.js",
           "line": 599,
@@ -3726,60 +2723,6 @@
     {
       "name": "ssh-tunnel:create:result:*",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 168,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 169,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 182,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 281,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 295,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 310,
-          "side": "renderer",
-          "window": "background",
-          "verb": "send",
-          "channel": "ssh-tunnel:create:result:*",
-          "args": 1
-        },
         {
           "file": "renderer/js/utils/crypto.js",
           "line": 602,
@@ -3801,49 +2744,8 @@
       ]
     },
     {
-      "name": "ssh-tunnel:terminate",
-      "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 181,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "ssh-tunnel:terminate",
-          "args": 1
-        }
-      ]
-    },
-    {
       "name": "ssh-tunnel:update",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 177,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "ssh-tunnel:update",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 178,
-          "side": "main",
-          "window": "background",
-          "verb": "push",
-          "channel": "ssh-tunnel:update",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/background_processes.js",
-          "line": 366,
-          "side": "renderer",
-          "window": "background",
-          "verb": "on",
-          "channel": "ssh-tunnel:update",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/connections/events-connection-dialogs.js",
           "line": 974,
@@ -3858,33 +2760,6 @@
     {
       "name": "theme:is-dark",
       "sites": [
-        {
-          "file": "main/ipc.js",
-          "line": 399,
-          "side": "main",
-          "window": "",
-          "verb": "on",
-          "channel": "theme:is-dark",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 399,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "theme:is-dark",
-          "args": 1
-        },
-        {
-          "file": "main/ipc.js",
-          "line": 401,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "theme:is-dark",
-          "args": 1
-        },
         {
           "file": "renderer/js/events/common/settings.js",
           "line": 814,
@@ -3969,15 +2844,6 @@
       "name": "view-content-id",
       "sites": [
         {
-          "file": "main/main.js",
-          "line": 321,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "view-content-id",
-          "args": 1
-        },
-        {
           "file": "renderer/js/init.js",
           "line": 1281,
           "side": "renderer",
@@ -4024,15 +2890,6 @@
       "name": "window:focused",
       "sites": [
         {
-          "file": "main/ipc.js",
-          "line": 269,
-          "side": "main",
-          "window": "",
-          "verb": "handle",
-          "channel": "window:focused",
-          "args": 1
-        },
-        {
           "file": "renderer/js/utils/core.js",
           "line": 388,
           "side": "renderer",
@@ -4046,15 +2903,6 @@
     {
       "name": "windows-shown",
       "sites": [
-        {
-          "file": "main/main.js",
-          "line": 525,
-          "side": "main",
-          "window": "main",
-          "verb": "push",
-          "channel": "windows-shown",
-          "args": 0
-        },
         {
           "file": "renderer/js/init.js",
           "line": 1890,
@@ -4211,56 +3059,5 @@
       ]
     }
   ],
-  "dynamicSites": [
-    {
-      "file": "custom_modules/main/cqlsession.js",
-      "line": 271,
-      "side": "main",
-      "window": "main",
-      "verb": "push",
-      "channel": "\u003cdynamic\u003e",
-      "expr": "requestID",
-      "args": 1
-    },
-    {
-      "file": "custom_modules/main/cqlsession.js",
-      "line": 292,
-      "side": "main",
-      "window": "main",
-      "verb": "push",
-      "channel": "\u003cdynamic\u003e",
-      "expr": "requestID",
-      "args": 1
-    },
-    {
-      "file": "custom_modules/main/scripts.js",
-      "line": 48,
-      "side": "main",
-      "window": "main",
-      "verb": "push",
-      "channel": "\u003cdynamic\u003e",
-      "expr": "responseID",
-      "args": 1
-    },
-    {
-      "file": "main/ipc.js",
-      "line": 145,
-      "side": "main",
-      "window": "",
-      "verb": "on",
-      "channel": "\u003cdynamic\u003e",
-      "expr": "event.name",
-      "args": 1
-    },
-    {
-      "file": "renderer/js/background_processes.js",
-      "line": 431,
-      "side": "renderer",
-      "window": "background",
-      "verb": "send",
-      "channel": "\u003cdynamic\u003e",
-      "expr": "responseTag",
-      "args": 1
-    }
-  ]
+  "dynamicSites": null
 }

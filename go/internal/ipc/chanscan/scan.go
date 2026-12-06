@@ -45,7 +45,7 @@ var (
 )
 
 // sourceDirs are searched under the repo root, skipping vendored code.
-var sourceDirs = []string{"main", "custom_modules", "renderer/js"}
+var sourceDirs = []string{"custom_modules", "renderer/js"}
 
 // Scan reads the sources under root (the repository root) and returns every
 // site in file, line order.

@@ -18,13 +18,6 @@
   "custom_modules/renderer/update.js": {
     "require": 1
   },
-  "renderer/js/axonops/agent-webview.js": {
-    "require": 2
-  },
-  "renderer/js/background_processes.js": {
-    "fs_sync": 5,
-    "require": 15
-  },
   "renderer/js/events/common/navigation.js": {
     "webview": 4
   },

@@ -15,28 +15,7 @@
  */
 
 module.exports = {
-  // Use different configurations for main and renderer processes
   projects: [
-    {
-      displayName: 'main',
-      testEnvironment: 'node',
-      testMatch: ['<rootDir>/tests/unit/main/**/*.test.js'],
-      setupFilesAfterEnv: ['<rootDir>/tests/setup/main.js'],
-      moduleNameMapper: {
-        '^electron$': '<rootDir>/tests/mocks/electron-main.js'
-      },
-      collectCoverageFrom: [
-        'main/**/*.js',
-        '!main/bin/**',
-        '!main/**/*.min.js'
-      ],
-      // Per-project so it actually applies: in a multi-project config the
-      // root-level coveragePathIgnorePatterns is ignored.
-      coveragePathIgnorePatterns: [
-        '/node_modules/',
-        '<rootDir>/custom_modules/'
-      ]
-    },
     {
       displayName: 'renderer',
       testEnvironment: 'jsdom',
@@ -95,7 +74,7 @@ module.exports = {
   },
   
   // Module directories
-  moduleDirectories: ['node_modules', 'renderer/js', 'main'],
+  moduleDirectories: ['node_modules', 'renderer/js'],
   
   // Ignore patterns
   testPathIgnorePatterns: [

@@ -60,13 +60,7 @@ func (r *Registry) Classify(channel string) (d Disposition, ok bool) {
 
 // DynamicChannels resolves the call sites whose channel is a variable, by
 // "file:line". Each names the channel the variable holds, read from the code.
-var DynamicChannels = map[string]string{
-	"main/ipc.js:145":                         "logging:add",
-	"custom_modules/main/cqlsession.js:271":   "connection:metadata:*:*",
-	"custom_modules/main/cqlsession.js:292":   "connection:cql-desc:*:*",
-	"custom_modules/main/scripts.js:48":       "script:result:*",
-	"renderer/js/background_processes.js:431": "detect-differentiation:result:*",
-}
+var DynamicChannels = map[string]string{}
 
 func group(reason string, names ...string) map[string]string {
 	m := make(map[string]string, len(names))
@@ -92,9 +86,6 @@ func merge(parts ...map[string]string) map[string]string {
 // deferred lists the channels the layer does not handle yet, each with the
 // reason. A channel can leave this table only by being registered.
 var deferred = merge(
-	group("no registered name: the channel carries the page's process ID, and a channel is registered by exact "+
-		"name; the Go build's call sites stop a test through pty:test-connection:terminate",
-		"process:terminate:*"),
 	group("ssh tunnel group: the renderer passes key file paths and picks the local port; the service takes "+
 		"a key grant or content and chooses its own port. The Go build opens a connection's tunnel inside "+
 		"pty:test-connection and pty:create, so the renderer does not ask for one",
@@ -103,12 +94,6 @@ var deferred = merge(
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
 	group("no Go home, by design: runs a path from cqlsh.rc through a shell. The Go build sends the scripts:* channels instead (approved programs, no shell)", "script:run", "script:result:*"),
-	group("CLI mode (custom_modules/main/argv.js) is not part of the windowed app's first slice",
-		"cli:import-connection", "cli:import-connection:found-sens-data",
-		"cli:import-connection:result", "cli:import-connection:test-connection:result", "cli:import-workspace",
-		"cli:import-workspace:result", "cli:list-connections", "cli:list-connections:result",
-		"cli:list-workspaces", "cli:list-workspaces:result"),
-	group("webview: sent by the preload of a <webview> page (sendToHost); the Go build shows the pages in sandboxed frames or a window, which have no preload (#1108)", "reload-webview"),
 	group("not needed: only stored the Electron webContents id", "view-content-id"),
 )
 
@@ -118,12 +103,7 @@ var orphans = merge(
 	group("listened on, never sent by the main process", "connection:check-connection:*:*"),
 	group("bash terminal: the code that creates the session is commented out",
 		"pty:*-bash-*:command:bash-session", "pty:*-bash-*:data:bash-session", "pty:create:bash-session"),
-	group("only the main process sends it, to its hidden window, as part of ssh-tunnel:terminate; no page sends it. "+
-		"The Go build does the same inside ssh-tunnel:terminate (the manager remembers an ID whose creation has not started)",
-		"ssh-tunnel:close:queue"),
 	group("commented out in the renderer", "pty:cqlsh:initialize", "pty:cqlsh:initialize:finished"),
-	group("dead pair in the background window: neither side has a counterpart",
-		"cql:file:execute", "cql:file:execute:data"),
 )
 
 // Row is one line of the per-channel status table.

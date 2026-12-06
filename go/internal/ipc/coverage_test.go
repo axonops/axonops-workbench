@@ -108,12 +108,15 @@ func TestCoverage_NoStaleEntries(t *testing.T) {
 	for _, ch := range ipc.DynamicChannels {
 		known[ch] = true
 	}
+	// Handlers whose only page caller was Electron-only code, removed with it.
+	// They stay, with their tests, until the Go tree is cleaned up.
+	unsent := map[string]bool{"ssh-tunnel:terminate": true}
 	for _, s := range reg.Specs() {
-		if d, _ := reg.Classify(s.Channel); !known[s.Channel] && d.State != ipc.Internal {
+		if d, _ := reg.Classify(s.Channel); !known[s.Channel] && d.State != ipc.Internal && !unsent[s.Channel] {
 			t.Errorf("registered channel %q is not used anywhere in the sources", s.Channel)
 		}
 		for _, r := range s.Replies {
-			if !known[r] {
+			if !known[r] && !unsent[s.Channel] {
 				t.Errorf("%s: reply %q is not used anywhere in the sources", s.Channel, r)
 			}
 		}
@@ -145,7 +148,7 @@ func TestInventory_RendererVerbs(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	want := []string{"invoke", "on", "removeAllListeners", "send", "sendToHost"}
+	want := []string{"invoke", "on", "removeAllListeners", "send"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("renderer verbs are %v, the shim was written for %v", got, want)
 	}

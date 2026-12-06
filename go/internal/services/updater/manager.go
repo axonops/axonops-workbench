@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/axonops/axonops-workbench/go/internal/httpclient"
 )
 
 const (
@@ -114,6 +116,9 @@ type Manager struct {
 	limits   Limits
 	client   *http.Client
 	now      func() time.Time
+	// initErr is why the default transport could not be made; every check
+	// then fails with it.
+	initErr error
 
 	mu       sync.Mutex
 	last     time.Time
@@ -129,18 +134,24 @@ func New(opts ...Option) *Manager {
 	for _, o := range opts {
 		o(m)
 	}
-	c := http.Client{Transport: http.DefaultTransport}
-	if m.client != nil {
-		c = *m.client
-	}
-	c.Timeout = m.limits.Timeout
-	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	redirect := func(req *http.Request, via []*http.Request) error {
 		if len(via) >= maxRedirects || req.URL.Scheme != via[0].URL.Scheme || req.URL.Host != via[0].URL.Host {
 			return ErrRedirect
 		}
 		return nil
 	}
-	m.client = &c
+	if m.client != nil {
+		c := *m.client
+		c.Timeout, c.CheckRedirect = m.limits.Timeout, redirect
+		m.client = &c
+		return m
+	}
+	c, err := httpclient.NewClient(httpclient.Options{KeepAlives: true, Timeout: m.limits.Timeout, CheckRedirect: redirect})
+	if err != nil {
+		m.initErr = ErrCABundle
+		c = new(http.Client) // never used: every check fails with initErr
+	}
+	m.client = c
 	return m
 }
 
@@ -207,6 +218,9 @@ func (m *Manager) Check(ctx context.Context, current string) (Result, error) {
 }
 
 func (m *Manager) fetch(ctx context.Context, cur semver) (Result, error) {
+	if m.initErr != nil {
+		return Result{}, m.initErr
+	}
 	ctx, cancel := context.WithTimeout(ctx, m.limits.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.endpoint, nil)

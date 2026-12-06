@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/axonops/axonops-workbench/go/internal/httpclient"
 )
 
 const (
@@ -165,7 +167,7 @@ type conn struct {
 	base      string // scheme://host[:port][/prefix], no trailing slash
 	token     Secret
 	namespace string
-	tls       *tls.Config
+	client    *http.Client
 	timeout   time.Duration
 }
 
@@ -254,8 +256,11 @@ func (m *Manager) env(names ...string) string {
 	return ""
 }
 
-func (m *Manager) tlsConfig(caPEM string) (*tls.Config, error) {
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+// client builds the connection's client. A CA given with the settings
+// or named by BAO_CACERT or VAULT_CACERT is the only root trusted; otherwise
+// the shared constructor applies the proxy variables and the system roots plus
+// any SSL_CERT_FILE or SSL_CERT_DIR bundle.
+func (m *Manager) client(caPEM string) (*http.Client, error) {
 	pem := []byte(caPEM)
 	if len(pem) == 0 {
 		if file := m.env("BAO_CACERT", "VAULT_CACERT"); file != "" {
@@ -269,18 +274,17 @@ func (m *Manager) tlsConfig(caPEM string) (*tls.Config, error) {
 			}
 		}
 	}
-	if len(pem) == 0 {
-		return cfg, nil
-	}
 	if len(pem) > maxCABytes {
 		return nil, ErrCA
 	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(pem) {
+	c, err := httpclient.NewClient(httpclient.Options{
+		Getenv: m.getenv, RootPEM: pem, Timeout: m.timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	})
+	if err != nil {
 		return nil, ErrCA
 	}
-	cfg.RootCAs = pool
-	return cfg, nil
+	return c, nil
 }
 
 // Credentials reads the username and password at s.Path with token. The lease
@@ -313,7 +317,7 @@ func (m *Manager) Credentials(ctx context.Context, s Settings, token Secret) (Cr
 	if len(tok) > maxTokenLen || !cleanText(tok.Reveal()) {
 		return Credentials{}, nil, ErrInvalidRequest
 	}
-	cfg, err := m.tlsConfig(s.CAPEM)
+	hc, err := m.client(s.CAPEM)
 	if err != nil {
 		return Credentials{}, nil, err
 	}
@@ -321,7 +325,7 @@ func (m *Manager) Credentials(ctx context.Context, s Settings, token Secret) (Cr
 		base:      u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"),
 		token:     tok,
 		namespace: ns,
-		tls:       cfg,
+		client:    hc,
 		timeout:   m.timeout,
 	}
 	rctx, cancel := context.WithTimeout(ctx, m.timeout)
@@ -375,17 +379,8 @@ func (c *conn) do(ctx context.Context, method, path string, body []byte) (int, [
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := &http.Client{
-		Timeout: c.timeout,
-		Transport: &http.Transport{
-			Proxy:             http.ProxyFromEnvironment,
-			TLSClientConfig:   c.tls,
-			DisableKeepAlives: true,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	defer client.CloseIdleConnections()
-	res, err := client.Do(req)
+	defer c.client.CloseIdleConnections()
+	res, err := c.client.Do(req)
 	if err != nil {
 		return 0, nil, classify(ctx, err)
 	}

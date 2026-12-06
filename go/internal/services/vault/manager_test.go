@@ -447,3 +447,43 @@ func strangerCA(t *testing.T) string {
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
+
+func TestCredentials_SharedBundleFromTheEnvironment(t *testing.T) {
+	s := newStandIn(t, true)
+	file := t.TempDir() + "/bundle.pem"
+	if err := writeFile(file, caPEM(s.Server)); err != nil {
+		t.Fatal(err)
+	}
+	set := Settings{Addr: s.URL, Path: "secret/cassandra"}
+	env := map[string]string{"SSL_CERT_FILE": file}
+	m := NewManager(WithEnv(func(k string) string { return env[k] }))
+	c, _, err := m.Credentials(context.Background(), set, goodToken)
+	if err != nil || c.Username != "kvuser" {
+		t.Fatalf("with the bundle: %v %v", c.Username, err)
+	}
+	env["SSL_CERT_FILE"] = t.TempDir() + "/missing.pem"
+	if _, _, err := m.Credentials(context.Background(), set, goodToken); !errors.Is(err, ErrCA) || strings.Contains(err.Error(), "missing") {
+		t.Fatalf("unusable bundle: %v", err)
+	}
+	if s.hits.Load() != 1 {
+		t.Fatalf("hits %d: a refused bundle must not get the token", s.hits.Load())
+	}
+}
+
+func TestCredentials_ProxyVariablesAreHonoured(t *testing.T) {
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+		http.Error(w, "no", http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	env := map[string]string{"HTTPS_PROXY": proxy.URL}
+	m := NewManager(WithEnv(func(k string) string { return env[k] }))
+	_, _, err := m.Credentials(context.Background(), Settings{Addr: "https://vault.example.test:8200", Path: "secret/cassandra"}, goodToken)
+	if err == nil || proxied.Load() != 1 {
+		t.Fatalf("proxy hits %d, err %v", proxied.Load(), err)
+	}
+	if strings.Contains(err.Error(), "example.test") || strings.Contains(err.Error(), proxy.URL) {
+		t.Fatalf("error names a host: %q", err)
+	}
+}

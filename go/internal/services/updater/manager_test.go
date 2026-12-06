@@ -2,9 +2,12 @@ package updater
 
 import (
 	"context"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -334,5 +337,48 @@ func TestSemverOrder(t *testing.T) {
 				t.Errorf("compare(%s, %s) = %d, want %d", order[i], order[j], got, want)
 			}
 		}
+	}
+}
+
+func TestCheck_CustomBundleAndProxyFromTheEnvironment(t *testing.T) {
+	srv := httptest.NewTLSServer(serveRelease("v1.2.0"))
+	t.Cleanup(srv.Close)
+	file := filepath.Join(t.TempDir(), "bundle.pem")
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	if err := os.WriteFile(file, pemBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("SSL_CERT_FILE", "")
+	t.Setenv("SSL_CERT_DIR", "")
+	m := New(WithEndpoint(srv.URL))
+	if _, err := m.Check(context.Background(), "1.1.9"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("an unknown CA: %v", err)
+	}
+
+	t.Setenv("SSL_CERT_FILE", file)
+	m = New(WithEndpoint(srv.URL))
+	got, err := m.Check(context.Background(), "1.1.9")
+	if err != nil || !got.Available {
+		t.Fatalf("with the bundle: %+v %v", got, err)
+	}
+
+	t.Setenv("SSL_CERT_FILE", filepath.Join(t.TempDir(), "absent.pem"))
+	m = New(WithEndpoint(srv.URL))
+	if _, err := m.Check(context.Background(), "1.1.9"); !errors.Is(err, ErrCABundle) || strings.Contains(err.Error(), "absent") {
+		t.Fatalf("an unusable bundle: %v", err)
+	}
+
+	t.Setenv("SSL_CERT_FILE", "")
+	var hits atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		http.Error(w, "no", http.StatusBadGateway)
+	}))
+	t.Cleanup(proxy.Close)
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	m = New(WithEndpoint("http://updates.example.test/latest"))
+	if _, err := m.Check(context.Background(), "1.1.9"); !errors.Is(err, ErrUnavailable) || hits.Load() != 1 {
+		t.Fatalf("proxy hits %d, err %v", hits.Load(), err)
 	}
 }

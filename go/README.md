@@ -65,3 +65,11 @@ The Go build's own localStorage is persistent: on Linux it is under
 WebView2 profile under `%APPDATA%`. `scripts/smoke-probe.sh` with
 `SCENARIOS="storage-write storage-read"` writes keys, restarts the app on the same folders
 and reads them back (checked on Linux only).
+
+## Proxy and CA bundle
+
+The update check and the Vault/OpenBao calls follow `HTTP_PROXY`, `HTTPS_PROXY` and
+`NO_PROXY`, and trust the system roots plus `SSL_CERT_FILE` / `SSL_CERT_DIR`. Set them in
+the environment the app is started from; the app has no setting of its own for them, and
+the Electron build had none either. Every such client is made by `internal/httpclient`
+(verification is never switched off); a test fails the build if one is made another way.

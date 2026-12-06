@@ -97,6 +97,9 @@ type world struct {
 	// vault
 	vt vaultState
 
+	// outbound HTTPS clients
+	hc httpclientState
+
 	// logging
 	clock      time.Time
 	loc        *time.Location

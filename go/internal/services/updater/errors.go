@@ -25,9 +25,13 @@ var (
 	// ErrRedirect means the service redirected to another host, to another
 	// scheme or too many times.
 	ErrRedirect = errors.New("updater: redirect refused")
+	// ErrCABundle means the CA bundle named by SSL_CERT_FILE or SSL_CERT_DIR
+	// could not be used. No check is made until it is fixed and the app is
+	// restarted.
+	ErrCABundle = errors.New("updater: CA bundle unusable")
 )
 
-var sentinels = []error{ErrInvalidVersion, ErrRateLimited, ErrUnavailable, ErrBadResponse, ErrTooLarge, ErrRedirect}
+var sentinels = []error{ErrInvalidVersion, ErrRateLimited, ErrUnavailable, ErrBadResponse, ErrTooLarge, ErrRedirect, ErrCABundle}
 
 // public keeps only this package's sentinels and context errors.
 func public(err error) error {

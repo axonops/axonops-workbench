@@ -7,7 +7,8 @@
 # usage: scripts/release.sh <out-dir>
 # env:   GO, NATIVE_TAGS (gtk3 on Linux), REPO, REPRO=1 (build twice, compare),
 #        REQUIRE_CQLAI=1, REQUIRE_SQLITE=1 (fail instead of building without),
-#        RELEASE_EXTRA_TAGS (anything but dev or probe)
+#        RELEASE_EXTRA_TAGS (anything but dev or probe),
+#        VERSION (windows only: the version resource; default: version in ../package.json)
 set -euo pipefail
 
 out=${1:?usage: release.sh <out-dir>}
@@ -58,6 +59,18 @@ tags=$(echo $tags)
 dest="$out/workbench-$goos-$goarch"
 rm -rf "$dest"; mkdir -p "$dest/data"
 ldflags="-s -w"; [ "$goos" = windows ] && ldflags="$ldflags -H windowsgui"
+# 3b. Windows: icon, version information and manifest go in as a .syso that
+#     the linker picks up (tools/winres, stdlib only). Build-time only, gitignored.
+syso=""
+if [ "$goos" = windows ]; then
+  wver=${VERSION:-$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "${REPO:-..}/package.json" | head -n 1)}
+  imgs="${REPO:-..}/renderer/assets/images"
+  syso="cmd/workbench/rsrc_windows_${goarch}.syso"
+  trap 'rm -f "$syso"' EXIT
+  $GO run ./tools/winres -arch "$goarch" -version "${wver#v}" \
+    -icon "$imgs/axonops-icon-256x256.ico" -icon "$imgs/axonops-icon-128x128.ico" -out "$syso"
+  echo "release: windows resources ${wver#v} -> $syso"
+fi
 build() { $GO build -trimpath -tags "$tags" -ldflags "$ldflags" -o "$1" ./cmd/workbench; }
 
 echo "release: go build -trimpath -tags '$tags' -ldflags '$ldflags'"
@@ -68,6 +81,10 @@ $GO version -m "$dest/workbench$exe" > "$dest/go-modules.txt"
 built=$(sed -n 's/^[[:space:]]*build[[:space:]]*-tags=//p' "$dest/go-modules.txt")
 case " ${built//,/ } " in *" production "*) ;; *) echo "release: built binary lacks the production tag ($built)" >&2; exit 1;; esac
 case " ${built//,/ } " in *" dev "*|*" probe "*) echo "release: built binary has dev or probe ($built)" >&2; exit 1;; esac
+
+if [ -n "$syso" ]; then
+  $GO run ./tools/winres -check "$dest/workbench$exe" || { echo "release: $dest/workbench$exe lacks the icon, version or manifest" >&2; exit 1; }
+fi
 
 # 5. Reproducibility: the same tree and toolchain give the same bytes.
 if [ "${REPRO:-0}" = 1 ]; then

@@ -26,6 +26,9 @@ for f in workbench.exe data/credits.db; do
   [ -f "$rel/$f" ] || { echo "package-windows: $rel/$f missing: run make release" >&2; exit 1; }
 done
 
+# The icon, version and manifest are linked in by release.sh; refuse an exe without them.
+${GO:-go} run ./tools/winres -check "$rel/workbench.exe" || { echo "package-windows: $rel/workbench.exe has no icon, version or manifest: rebuild with make release" >&2; exit 1; }
+
 VERSION=${VERSION:-$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' ../package.json | head -n 1)}
 VERSION=${VERSION#v}
 # NSIS wants x.y.z numbers for the version resource; the tag may carry a suffix.

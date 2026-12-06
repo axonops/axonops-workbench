@@ -11,3 +11,6 @@
 /cmd/workbench/embedded/*
 !/cmd/workbench/embedded/.gitkeep
 /dist/
+
+# Windows resources linked into workbench.exe at release time (tools/winres)
+/cmd/workbench/*.syso

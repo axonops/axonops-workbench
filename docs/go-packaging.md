@@ -37,6 +37,10 @@ SBOM for now), `BUILD-INFO.txt` and `SHA256SUMS` (sha256sum, or `shasum -a 256` 
 
 What the recipe does and refuses:
 
+- Windows: before `go build`, `go run ./tools/winres` writes `cmd/workbench/rsrc_windows_<arch>.syso` (gitignored, removed when the script exits)
+  with the icons (`axonops-icon-256x256.ico` and `-128x128.ico`), the version resource (AxonOps Workbench, AxonOps Limited,
+  `VERSION` or `package.json`) and a manifest (`asInvoker`, Windows 10/11, per-monitor DPI, long paths, common controls 6).
+  The tool is standard library only; the built exe is checked with `go run ./tools/winres -check <exe>`, and `package-windows.sh` repeats the check.
 - Tags: `production`, plus `gtk3` on Linux. `dev` and `probe` are refused by the
   Makefile (`RELEASE_EXTRA_TAGS`, `TAGS`, `GOFLAGS=-tags`), by `scripts/release.sh`,
   and at compile time by `cmd/workbench/production_guard.go`. After the build the
@@ -209,8 +213,7 @@ Nothing below was run. The workflow skips each signing step when its secrets are
 2. Run the dry run, download `release-files`, and go through the checklist below.
 3. Push a test tag (for example `v0.0.1-test1`) with `GO_RELEASE_PUBLISH` unset, and check the signed artifacts of the run
    (the signing steps do run on a tag push when the secrets exist). Delete the tag afterwards. Set the variable only for the cut-over above.
-4. Windows: the exe has no icon, version resource or manifest in the file itself (the installer and shortcuts carry the icon): add a `.syso`
-   (`go-winres` or `wails3 generate syso`) before release; not done because the tool could not be fetched to test it.
+4. Windows: check the icon and version by eye on the signed exe (Windows test checklist, step 8).
 5. Not done at all: apt/yum repository upload, Homebrew cask, artifact attestations, third-party notices, `modernc.org/sqlite` in `go.mod`
    (needs network).
 
@@ -256,6 +259,10 @@ Before any machine: take the files from the dry run (unsigned) or from a test ta
    An NSIS install and an MSI install of the same app are separate products: test each over its own Electron counterpart. `msiexec /x` removes it.
    This file was never compiled before the dry run: if `light` fails, the log of the "Package (windows)" step has the error.
 7. Update dialog: lists `-win-x64.exe` and `-win-x64.msi`.
+8. Executable identity: the installed `AxonOps Workbench.exe` shows the AxonOps icon in Explorer (large and small views), the taskbar, the pinned
+   shortcut and Alt-Tab. Properties, Details shows product name AxonOps Workbench, company AxonOps Limited, copyright `©2025 AxonOps Limited`,
+   and file and product version equal to the release (file version `x.y.z.0`). Text is sharp on a 150% or 200% display and on a second monitor
+   with a different scale (per-monitor DPI). No UAC prompt on start (`asInvoker`).
 
 ### Ubuntu (24.04, and 22.04 if supported)
 
@@ -320,7 +327,7 @@ the tar.gz folder name. What differs on purpose:
 - Anything on macOS: app launch, codesign, notarisation, stapling, the keychain access group
   with the embedded provisioning profile, the keychain import script, the identity lookup by `security find-identity`,
   the arm64 runner's cgo cross-build to x64.
-- Windows: running either installer, the replacement of an Electron install, WebView2 install (downloaded at install time from Microsoft,
+- Windows: that Explorer, the taskbar and Alt-Tab show the embedded icon (the resources are verified by parsing the linked exe, not on a screen), running either installer, the replacement of an Electron install, WebView2 install (downloaded at install time from Microsoft,
   not hash-checked), signing, and compiling the MSI (WiX 3.14.1 is installed with choco when the runner image lacks it; that version
   and `choco install wixtoolset` were not tried). The NSIS script compiles without warnings with makensis 3.11 here.
 - Linux x86_64 packages, installing the rpm or the deb postinst on a real system.

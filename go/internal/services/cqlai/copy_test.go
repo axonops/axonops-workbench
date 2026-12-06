@@ -700,3 +700,34 @@ func TestCopy_NoSession(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestReadSource(t *testing.T) {
+	e := newCopyEnv(t, TransferLimits{MaxSourceBytes: 200, Split: SplitLimits{MaxStatements: 3, MaxStatementBytes: 60}})
+	tok := e.g.open("\ufeffSELECT 1;\n-- c\nSELECT 2;")
+	st, err := e.tr.ReadSource(context.Background(), tok)
+	if err != nil || len(st) != 2 || st[1].Text != "SELECT 2" {
+		t.Fatalf("%v %+v", msg(err), st)
+	}
+	if _, err := e.tr.ReadSource(context.Background(), tok); !errors.Is(err, ErrGrant) {
+		t.Fatalf("second use: %v", err)
+	}
+	for content, want := range map[string]string{
+		strings.Repeat("SELECT 1;", 30):            "size limit",
+		"SELECT 1;SELECT 1;SELECT 1;SELECT 1;":     "more than 3 statements",
+		"SELECT '" + strings.Repeat("x", 80) + "'": "longer than 60 bytes",
+		"SELECT '\xff';":                           "not UTF-8",
+		"SELECT '\x00';":                           "not UTF-8",
+	} {
+		if _, err := e.tr.ReadSource(context.Background(), e.g.open(content)); !strings.Contains(msg(err), want) {
+			t.Errorf("%.20q: %q, want %q", content, msg(err), want)
+		}
+	}
+	if tok, ok := GrantRef("grant:" + strings.Repeat("ab", 32)); !ok || tok != strings.Repeat("ab", 32) {
+		t.Fatal("GrantRef")
+	}
+	for _, s := range []string{"/etc/passwd", "grant:abc", "grant:" + strings.Repeat("AB", 32), "GRANT:" + strings.Repeat("ab", 32), " grant:" + strings.Repeat("ab", 32)} {
+		if _, ok := GrantRef(s); ok {
+			t.Errorf("GrantRef(%q) accepted", s)
+		}
+	}
+}

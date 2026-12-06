@@ -28,6 +28,10 @@ type cqlCluster struct {
 	traceReads []string
 	traced     bool
 
+	// onQuery, when set, answers a statement before the scripts do (the COPY
+	// scenarios serve a table's rows from it).
+	onQuery func(req cqlai.PageRequest) (cqlai.Page, bool)
+
 	failPage   error                 // returned once to the next page request that resumes a cursor
 	refusePage *cqlai.StatementError // same, as a statement error
 
@@ -193,7 +197,13 @@ func (s *cqlSession) Query(ctx context.Context, req cqlai.PageRequest) (cqlai.Pa
 		refuse, c.refusePage = c.refusePage, nil
 	}
 	warnN, warnB := c.warnCount, c.warnBytes
+	hook := c.onQuery
 	c.mu.Unlock()
+	if hook != nil {
+		if page, ok := hook(req); ok {
+			return page, nil
+		}
+	}
 
 	if sc != nil && sc.block {
 		c.started <- struct{}{}

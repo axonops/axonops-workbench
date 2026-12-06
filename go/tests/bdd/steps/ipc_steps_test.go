@@ -53,7 +53,9 @@ type ipcState struct {
 	fileMgr      *files.Manager // workspaces scenarios
 	cqlOn        bool           // serve the cql channels over the scenario's fake cluster
 	cqlTunnel    bool           // ... with a real tunnel manager behind them
-	conn         *connWorld     // connections scenarios
+	xferOn       bool           // ... with COPY and file runs, and a host that records the pushes
+	pushes       recordingPushes
+	conn         *connWorld // connections scenarios
 	manifestSeed string
 
 	menuHost    *menuHost // context menu scenarios

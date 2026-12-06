@@ -30,6 +30,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCWorkspacesCustom(sc, w)
 	registerIPCConnections(sc, w)
 	registerIPCCQL(sc, w)
+	registerCQLTransfer(sc, w)
 	registerVault(sc, w)
 	registerCQLObjects(sc, w)
 	registerIPCCQLLegacy(sc, w)

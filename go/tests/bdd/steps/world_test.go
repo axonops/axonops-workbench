@@ -91,6 +91,9 @@ type world struct {
 	// pty channels
 	cqx cqlChannelState
 
+	// COPY and file runs
+	xf xferState
+
 	// vault
 	vt vaultState
 

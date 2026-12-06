@@ -65,6 +65,8 @@ func (w *world) tokenValue(tok string) string {
 			return "{{error}}"
 		}
 		return filepath.Join(d, name)
+	case "grant":
+		return w.xf.token
 	case "root":
 		if w.ip.fileMgr != nil {
 			if dir, ok := w.ip.fileMgr.RootDir(name); ok {

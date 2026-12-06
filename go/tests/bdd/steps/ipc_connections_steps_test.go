@@ -14,6 +14,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/axonops/axonops-workbench/go/internal/ipc"
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/go/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/go/internal/services/files"
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
@@ -54,8 +55,12 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	if err != nil {
 		return err
 	}
+	var host ipc.Host = quietHost{}
+	if w.ip.xferOn {
+		host = &recordingHost{p: &w.ip.pushes}
+	}
 	deps := &ipc.Deps{
-		Host:     quietHost{},
+		Host:     host,
 		Files:    files.NewService(mgr),
 		Crypto:   crypto.NewService(c.mgr),
 		Keychain: keychain.NewService(c.secrets),
@@ -77,6 +82,9 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	}
 	if w.ip.cqlOn {
 		deps.CQL = w.cqService()
+		if w.ip.xferOn {
+			deps.CQLTransfer = cqlai.NewTransfer(w.cq.mgr, mgr, w.xf.limits)
+		}
 	}
 	if w.vt.srv != nil {
 		vm := vault.NewManager(vault.WithEnv(func(string) string { return "" }))

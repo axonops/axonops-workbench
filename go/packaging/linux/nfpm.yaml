@@ -71,6 +71,10 @@ overrides:
       - libsecret
       - libX11
 
+scripts:
+  postinstall: packaging/linux/postinst.sh
+  postremove: packaging/linux/postrm.sh
+
 deb:
   compression: xz
 rpm:

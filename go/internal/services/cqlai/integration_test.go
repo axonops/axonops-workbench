@@ -96,7 +96,7 @@ func run(t *testing.T, s Session, stmt string) Page {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	p, err := s.Query(ctx, PageRequest{Statement: stmt})
+	p, err := s.Query(ctx, PageRequest{PageSize: 100, Statement: stmt})
 	if err != nil {
 		t.Fatalf("%s: %v", stmt, err)
 	}
@@ -146,7 +146,7 @@ func TestIntegration_Statements(t *testing.T) {
 	t.Cleanup(func() {
 		c, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
-		_, _ = s.Query(c, PageRequest{Statement: "DROP KEYSPACE IF EXISTS " + ks})
+		_, _ = s.Query(c, PageRequest{PageSize: 100, Statement: "DROP KEYSPACE IF EXISTS " + ks})
 	})
 	run(t, s, "CREATE TYPE "+ks+".addr (street text, no int)")
 	run(t, s, "CREATE TABLE "+ks+".types (id uuid PRIMARY KEY, t text, i int, b blob, ts timestamp, d decimal, dur duration, "+
@@ -226,12 +226,12 @@ func TestIntegration_Statements(t *testing.T) {
 	})
 
 	t.Run("a statement error is the server's answer", func(t *testing.T) {
-		_, err := s.Query(ctx, PageRequest{Statement: "SELECT * FROM " + ks + ".missing"})
+		_, err := s.Query(ctx, PageRequest{PageSize: 100, Statement: "SELECT * FROM " + ks + ".missing"})
 		var se *StatementError
 		if !errors.As(err, &se) {
 			t.Fatalf("err = %v, want a StatementError", err)
 		}
-		_, err = s.Query(ctx, PageRequest{Statement: "SELEC nonsense"})
+		_, err = s.Query(ctx, PageRequest{PageSize: 100, Statement: "SELEC nonsense"})
 		if !errors.As(err, &se) {
 			t.Fatalf("syntax error = %v, want a StatementError", err)
 		}
@@ -240,12 +240,12 @@ func TestIntegration_Statements(t *testing.T) {
 	t.Run("cancel leaves the session usable", func(t *testing.T) {
 		c, cancel := context.WithCancel(ctx)
 		cancel()
-		if _, err := s.Query(c, PageRequest{Statement: "SELECT * FROM " + ks + ".many"}); err == nil {
+		if _, err := s.Query(c, PageRequest{PageSize: 100, Statement: "SELECT * FROM " + ks + ".many"}); err == nil {
 			t.Fatal("a canceled call succeeded")
 		}
 		short, cancel2 := context.WithTimeout(ctx, time.Millisecond)
 		defer cancel2()
-		if _, err := s.Query(short, PageRequest{Statement: "SELECT * FROM " + ks + ".many"}); err == nil {
+		if _, err := s.Query(short, PageRequest{PageSize: 100, Statement: "SELECT * FROM " + ks + ".many"}); err == nil {
 			t.Log("a 1ms call finished in time")
 		}
 		if p := run(t, s, "SELECT release_version FROM system.local"); len(p.Rows) != 1 {
@@ -287,7 +287,7 @@ func TestIntegration_Statements(t *testing.T) {
 	})
 
 	t.Run("tracing", func(t *testing.T) {
-		p, err := s.Query(ctx, PageRequest{Statement: "SELECT id FROM " + ks + ".many LIMIT 5", Trace: true})
+		p, err := s.Query(ctx, PageRequest{PageSize: 100, Statement: "SELECT id FROM " + ks + ".many LIMIT 5", Trace: true})
 		if err != nil {
 			t.Fatal(err)
 		}

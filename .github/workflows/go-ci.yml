@@ -1,7 +1,6 @@
-# CI for the Go + Wails build (go/). Separate from the Electron workflows,
-# which are unchanged. No secrets are used; the token is read-only and no job
-# publishes anything. Signing, notarisation and publishing are not here (see
-# docs/go-packaging.md).
+# CI for the Go + Wails build (go/). No secrets are used; the token is
+# read-only and no job publishes anything. Signing, notarisation and publishing
+# are in go-release.yml (see docs/go-packaging.md).
 name: Go build
 
 on:
@@ -14,6 +13,9 @@ on:
       - 'tools/bundle/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'tests/**'
+      - 'jest.config.js'
+      - '.babelrc'
       - 'data/credits.db'
       - '.github/workflows/go-ci.yml'
   push:
@@ -26,6 +28,9 @@ on:
       - 'tools/bundle/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'tests/**'
+      - 'jest.config.js'
+      - '.babelrc'
       - 'data/credits.db'
       - '.github/workflows/go-ci.yml'
   workflow_dispatch:
@@ -115,10 +120,29 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      # Fails when the renderer uses more Node (require, FS.*Sync, __goIPC,
-      # <webview>) than internal/nodescan/baseline.json allows.
+      # Fails when the renderer uses more Node (require, FS.*Sync, <webview>)
+      # than internal/nodescan/baseline.json allows.
       - name: nodescan baseline
         run: go test -count=1 -run TestBaseline ./internal/nodescan
+
+  renderer-unit:
+    name: jest (renderer helpers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test -- --ci
 
   release-build:
     name: bundle, release build, reproducibility (linux)

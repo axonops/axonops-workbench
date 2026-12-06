@@ -39,6 +39,38 @@
 // back verbatim. Entries written by this package on macOS are therefore not
 // readable by Electron; entries written by Electron are readable here.
 //
+// # macOS review (read only, nothing run on a Mac)
+//
+// Read against go-keyring v0.2.8 (keyring_darwin.go): reads are
+// `security find-generic-password -s <service> -wa <account>`, writes are
+// `security -i` with add-generic-password -U, deletes are delete-generic-password.
+// The names match keytar's. `security -w` prints a multi-line value (the RSA
+// PEMs) in hex, which decodeSecurityHex undoes; go-keyring's own hex and
+// base64 prefixes are decoded by go-keyring. A refusal, a cancelled prompt and a
+// locked keychain come back as errors that are not "absent" (only the text
+// "could not be found" is), so a key that could not be read is never taken for
+// a missing one and replaced. A prompt nobody answers cannot be interrupted;
+// the Store bounds the wait and fails later calls fast (see the BlockedBackend
+// tests). Nothing was found that can be fixed without a Mac.
+//
+// What needs a Mac, with an Electron-era login keychain:
+//
+//   - Reading the items the Electron app made: their access list names that
+//     app, not /usr/bin/security, so each read can ask the person. N saved
+//     connections can mean N questions. Whether the questions come at all,
+//     and how many, is not known.
+//   - Updating (-U) and deleting such an item has the same question.
+//   - A secret with a newline or a non-ASCII character, written by Electron
+//     and read here (hex path), and the same written here and read here
+//     (base64 path).
+//   - A locked keychain and a session with no screen (SSH): the call should fail
+//     with an error, not hang.
+//
+// The way out of the questions, if they are a problem, is the Security
+// framework through cgo with the signed app's own identity and the access group
+// of resources/entitlements.mac.plist; that cannot be written or checked
+// without a Mac and a signing identity.
+//
 // Values are stored as UTF-8. Reads accept what Electron's workaround code
 // accepted: stray NUL bytes are dropped and a UTF-16LE blob (every second
 // byte NUL) is decoded.

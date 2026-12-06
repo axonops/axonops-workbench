@@ -1027,6 +1027,17 @@ func (w *world) theClusterWasContactedAt(host string, port int) error {
 	return nil
 }
 
+func (w *world) theClusterWasGivenTimeouts(connect, request int) error {
+	p, err := w.lastParams()
+	if err != nil {
+		return err
+	}
+	if p.ConnectTimeout != time.Duration(connect)*time.Second || p.RequestTimeout != time.Duration(request)*time.Second {
+		return fmt.Errorf("the cluster was given timeouts %s and %s, want %ds and %ds", p.ConnectTimeout, p.RequestTimeout, connect, request)
+	}
+	return nil
+}
+
 func (w *world) theClusterWasNotContacted() error {
 	c := w.cqc()
 	c.mu.Lock()
@@ -1650,6 +1661,7 @@ func registerCQL(sc *godog.ScenarioContext, w *world) {
 	// expectations
 	sc.Step(`^I receive a session identifier and the server version "([^"]*)"$`, w.iReceiveASession)
 	sc.Step(`^the cluster was contacted at host "([^"]*)" on port (\d+)$`, w.theClusterWasContactedAt)
+	sc.Step(`^the cluster was given the connect timeout (\d+) seconds and the request timeout (\d+) seconds$`, w.theClusterWasGivenTimeouts)
 	sc.Step(`^the cluster was not contacted$`, w.theClusterWasNotContacted)
 	sc.Step(`^the cluster was given the username "([^"]*)" and the password "([^"]*)"$`, w.theClusterWasGivenCredentials)
 	sc.Step(`^the cluster was given no credentials$`, w.theClusterWasGivenNoCredentials)

@@ -4,10 +4,15 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"math"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/go/internal/services/docker"
+	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 )
 
 // storedConnection is what the CQL channels need of a saved connection: its
@@ -100,6 +105,14 @@ type rcTarget struct {
 	// The [ssl] files of cqlsh.rc: certfile is the CA, usercert and userkey are
 	// the client certificate and key. Electron kept the path of each there.
 	CAFile, CertFile, KeyFile string
+
+	// ConnectTimeout and RequestTimeout are the [connection] timeouts in
+	// whole seconds; zero means the option is absent or unusable.
+	ConnectTimeout, RequestTimeout int
+
+	// Ignored names the options of the file that this build does not apply,
+	// as section.key, sorted and without values.
+	Ignored []string
 }
 
 var errRCTarget = errors.New("ipc: connection has no usable host")
@@ -113,6 +126,7 @@ func parseRC(text string) (rcTarget, error) { return parseRCWith(text, nil) }
 // is, and only for a value that is read.
 func parseRCWith(text string, expand func(string) (string, error)) (rcTarget, error) {
 	t := rcTarget{Port: 9042, Validate: true}
+	ignored := map[string]bool{}
 	section := ""
 	sc := bufio.NewScanner(strings.NewReader(text))
 	sc.Buffer(make([]byte, 0, 4096), maxCQLSHRC)
@@ -158,8 +172,26 @@ func parseRCWith(text string, expand func(string) (string, error)) (rcTarget, er
 			t.CertFile = v
 		case section == "ssl" && k == "userkey":
 			t.KeyFile = v
+		case section == "connection" && k == "connect_timeout":
+			if t.ConnectTimeout = rcSeconds(v); t.ConnectTimeout == 0 {
+				ignored[section+"."+k] = true
+			}
+		case section == "connection" && (k == "request_timeout" || k == "client_timeout"):
+			n := rcSeconds(v)
+			switch {
+			case n == 0:
+				ignored[section+"."+k] = true
+			case k == "request_timeout" || t.RequestTimeout == 0:
+				t.RequestTimeout = n
+			}
+		case rcIgnorable(section, k):
+			ignored[section+"."+k] = true
 		}
 	}
+	for name := range ignored {
+		t.Ignored = append(t.Ignored, name)
+	}
+	sort.Strings(t.Ignored)
 	if sc.Err() != nil || t.Host == "" {
 		return rcTarget{}, errRCTarget
 	}
@@ -170,9 +202,63 @@ func parseRCWith(text string, expand func(string) (string, error)) (rcTarget, er
 func rcUsed(section, key string) bool {
 	switch section {
 	case "connection":
-		return key == "hostname" || key == "port" || key == "ssl"
+		return key == "hostname" || key == "port" || key == "ssl" ||
+			key == "connect_timeout" || key == "request_timeout" || key == "client_timeout"
 	case "ssl":
 		return key == "validate" || key == "certfile" || key == "usercert" || key == "userkey"
 	}
 	return false
+}
+
+// maxRCTimeoutSeconds bounds a timeout read from cqlsh.rc; the session layer
+// caps it further.
+const maxRCTimeoutSeconds = 3600
+
+// rcSeconds reads a cqlsh.rc timeout (a number of seconds, fractions rounded
+// up). It returns 0 for anything that is not a usable positive finite number.
+func rcSeconds(v string) int {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || math.IsNaN(f) || f <= 0 || f > maxRCTimeoutSeconds {
+		return 0
+	}
+	return int(math.Ceil(f))
+}
+
+// rcIgnoredSections are the sections of cqlsh.rc whose options a session does
+// not apply. Only the option names of these sections are ever reported, and
+// only when they are plain names.
+var rcIgnoredSections = map[string]bool{
+	"cql": true, "ui": true, "csv": true, "tracing": true, "certfiles": true,
+	"preconnect": true, "postconnect": true, "copy": true, "copy-to": true,
+	"copy-from": true, "connection": true,
+}
+
+var rcOptionName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+
+// rcIgnorable says whether the option is one this build knowingly does not
+// apply. Options read elsewhere are not reported.
+func rcIgnorable(section, key string) bool {
+	if !rcIgnoredSections[section] || !rcOptionName.MatchString(key) {
+		return false
+	}
+	if section == "connection" {
+		return key != "hostname" && key != "port" && key != "ssl"
+	}
+	return true
+}
+
+// applyRC gives a connect request the options of cqlsh.rc that the session
+// layer honours.
+func applyRC(req *cqlai.ConnectRequest, t rcTarget) {
+	req.ConnectTimeoutSeconds = t.ConnectTimeout
+	req.RequestTimeoutSeconds = t.RequestTimeout
+}
+
+// noteIgnored records, once per call, which options of the file were not
+// applied. The line holds option names only.
+func (h *cqlHandlers) noteIgnored(ctx context.Context, t rcTarget) {
+	if h.logger == nil || len(t.Ignored) == 0 {
+		return
+	}
+	_ = h.logger.Add(ctx, logging.Entry{Type: "warn", Log: "cqlsh.rc options not applied: " + strings.Join(t.Ignored, ", ")})
 }

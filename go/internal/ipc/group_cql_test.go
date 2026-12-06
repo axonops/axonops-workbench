@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -893,11 +894,19 @@ func TestParseRC(t *testing.T) {
 		{"other section host ignored", "[cql]\nhostname = nope\n", rcTarget{}, true},
 		{"empty", "", rcTarget{}, true},
 		{"bad port", "[connection]\nhostname = h\nport = abc\n", rcTarget{}, true},
+		{"timeouts", "[connection]\nhostname = h\nconnect_timeout = 7\nrequest_timeout = 12.5\n", rcTarget{Host: "h", Port: 9042, Validate: true, ConnectTimeout: 7, RequestTimeout: 13}, false},
+		{"client_timeout is the request timeout", "[connection]\nhostname = h\nclient_timeout = 20\n", rcTarget{Host: "h", Port: 9042, Validate: true, RequestTimeout: 20}, false},
+		{"request_timeout wins over client_timeout", "[connection]\nhostname = h\nrequest_timeout = 5\nclient_timeout = 20\n", rcTarget{Host: "h", Port: 9042, Validate: true, RequestTimeout: 5}, false},
+		{"unusable timeouts are ignored", "[connection]\nhostname = h\nconnect_timeout = -1\nrequest_timeout = abc\nclient_timeout = 99999\n",
+			rcTarget{Host: "h", Port: 9042, Validate: true, Ignored: []string{"connection.client_timeout", "connection.connect_timeout", "connection.request_timeout"}}, false},
+		{"unsupported options are named", "[connection]\nhostname = h\nfoo = bar\n[ui]\ncolor = on\nfloat_precision = 5\n[cql]\nversion = 3.4.0\n[preconnect]\nx = y\n[other]\nk = v\n",
+			rcTarget{Host: "h", Port: 9042, Validate: true, Ignored: []string{"connection.foo", "cql.version", "preconnect.x", "ui.color", "ui.float_precision"}}, false},
+		{"odd option names are not echoed", "[connection]\nhostname = h\n[ui]\n/etc/passwd = 1\nAbC%s = 2\n", rcTarget{Host: "h", Port: 9042, Validate: true}, false},
 		{"port range", "[connection]\nhostname = h\nport = 70000\n", rcTarget{}, true},
 	}
 	for _, c := range cases {
 		got, err := parseRC(c.in)
-		if (err != nil) != c.bad || (!c.bad && got != c.want) {
+		if (err != nil) != c.bad || (!c.bad && !reflect.DeepEqual(got, c.want)) {
 			t.Errorf("%s: %+v, %v", c.name, got, err)
 		}
 	}
@@ -1156,5 +1165,33 @@ func TestPtyQueryTracing_RefusesBadRequestIDs(t *testing.T) {
 	}
 	if r.cql.traceN != 0 {
 		t.Fatal("the cluster was asked")
+	}
+}
+
+func TestPtyCreate_AppliesTheTimeoutsAndNamesTheIgnoredOptions(t *testing.T) {
+	rc := "[connection]\nhostname = " + cqlHost + "\nconnect_timeout = 7\nrequest_timeout = 40\n[ui]\nfloat_precision = 5\n[certfiles]\nglobal = /secret/path/ca.pem\n"
+	r := newCQLRig(t, fakeSource{conn: storedConnection{CQLSHRC: rc}})
+	lg := &fakeLogger{}
+	r.h.logger = lg
+	r.send(t, PtyCreate, `{"id":"conn1","workspaceID":"ws1"}`)
+	req := r.cql.connects[0]
+	if req.ConnectTimeoutSeconds != 7 || req.RequestTimeoutSeconds != 40 {
+		t.Fatalf("timeouts %+v", req)
+	}
+	if len(lg.entries) != 1 || lg.entries[0].Log != "cqlsh.rc options not applied: certfiles.global, ui.float_precision" {
+		t.Fatalf("log %+v", lg.entries)
+	}
+	if strings.Contains(lg.entries[0].Log, "/secret") || strings.Contains(lg.entries[0].Log, "ipc:") {
+		t.Fatalf("log leaks %q", lg.entries[0].Log)
+	}
+}
+
+func TestPtyCreate_AWorkingFileLogsNothingWhenAllOptionsAreApplied(t *testing.T) {
+	r := newCQLRig(t, fakeSource{conn: storedConnection{CQLSHRC: "[connection]\nhostname = " + cqlHost + "\n"}})
+	lg := &fakeLogger{}
+	r.h.logger = lg
+	r.send(t, PtyCreate, `{"id":"conn1","workspaceID":"ws1"}`)
+	if len(lg.entries) != 0 {
+		t.Fatalf("log %+v", lg.entries)
 	}
 }

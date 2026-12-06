@@ -155,6 +155,9 @@ func cqlGroup(d *Deps) []Entry {
 	if d.LegacyFiles != nil {
 		h.legacy = d.LegacyFiles
 	}
+	if d.Logging != nil {
+		h.logger = d.Logging
+	}
 	if d.Docker != nil {
 		h.store = sandboxSource{inner: h.store, projects: d.Docker}
 	}
@@ -199,6 +202,9 @@ type cqlHandlers struct {
 	// variable and a path saved by the Electron app is not read.
 	vars   variableLoader
 	legacy legacyReader
+	// logger is optional: it receives the names of the cqlsh.rc options that
+	// were not applied.
+	logger blobLogger
 
 	mu       sync.Mutex
 	sessions map[cqlKey]*cqlSession
@@ -615,6 +621,8 @@ func (h *cqlHandlers) runStoredTest(ctx context.Context, window string, p testPa
 		return cqlai.TestResult{}, err
 	}
 	req := cqlai.ConnectRequest{Host: target.Host, Port: target.Port, SSL: tlsRequest(target.TLS, target.Validate)}
+	applyRC(&req, target)
+	h.noteIgnored(ctx, target)
 	if req.Username, req.Password, err = h.credentials(ctx, sc); err != nil {
 		return cqlai.TestResult{}, err
 	}
@@ -867,6 +875,8 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		return fail(err)
 	}
 	req := cqlai.ConnectRequest{Host: target.Host, Port: target.Port, SSL: tlsRequest(target.TLS, target.Validate)}
+	applyRC(&req, target)
+	h.noteIgnored(cctx, target)
 	if req.Username, req.Password, err = h.credentials(cctx, sc); err != nil {
 		return fail(err)
 	}

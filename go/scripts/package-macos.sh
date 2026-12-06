@@ -10,7 +10,7 @@
 #     APPLE_SIGNING_IDENTITY     "Developer ID Application: ..." in the keychain
 #     APPLE_INSTALLER_IDENTITY   "Developer ID Installer: ..." (pkg; skipped if unset)
 #     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   notarytool (skipped if unset)
-# Names follow the Electron release: AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}.
+# Names follow the Electron release: AxonOps.Workbench-<ver>-mac-{arm64,x64,universal}.{zip,dmg,pkg}.
 set -euo pipefail
 
 rel=${1:?usage: package-macos.sh <release-dir> <out-dir>}
@@ -22,6 +22,7 @@ repo=$(cd .. && pwd)
 case "$(basename "$rel")" in
   workbench-darwin-arm64) arch=arm64;;
   workbench-darwin-amd64) arch=x64;;
+  workbench-darwin-universal) arch=universal;;
   *) echo "package-macos: $rel is not a workbench-darwin-<arch> release folder" >&2; exit 1;;
 esac
 for f in workbench data/credits.db; do

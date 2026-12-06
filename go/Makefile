@@ -44,7 +44,7 @@ BIN_CQLAI := bin/workbench-cqlai$(EXE)
 .DEFAULT_GOAL := help
 .PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
         fmt-check deps-linux clean deps-node stage-assets release-guard release-build \
-        release repro-check package-linux package-windows package-macos
+        release repro-check package-linux package-windows package-macos package-macos-universal sbom check-assets
 
 help: ## List the targets
 	@echo "Usage: make [target] [GO=go] [TAGS='$(TAGS)'] [ARGS='app flags']"
@@ -190,3 +190,21 @@ package-windows: ## NSIS installer of RELDIR into PKGDIR (needs makensis; run re
 
 package-macos: ## .app, zip and dmg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)
 	bash scripts/package-macos.sh '$(RELDIR)' '$(PKGDIR)'
+
+# macOS: build both architectures on one Mac (cgo cross-builds with the Xcode
+# toolchain), join them with lipo and package the result as mac-universal.
+package-macos-universal: ## universal .app, zip, dmg of an arm64 and an amd64 release (macOS only)
+	GOARCH=arm64 $(MAKE) release-build
+	GOARCH=amd64 $(MAKE) release-build
+	bash scripts/lipo-macos.sh '$(DIST)'
+	bash scripts/package-macos.sh '$(DIST)/workbench-darwin-universal' '$(PKGDIR)'
+
+# SBOM (SPDX and CycloneDX) from the go-modules.txt of every release folder in DIST.
+sbom: ## sbom.spdx.json and sbom.cyclonedx.json in PKGDIR (VERSION=x.y.z required)
+	@test -n "$(VERSION)" || { echo "sbom: set VERSION" >&2; exit 1; }
+	python3 scripts/gen-sbom.py '$(VERSION)' '$(PKGDIR)' $(wildcard $(DIST)/workbench-*/go-modules.txt)
+
+# Compare the files in PKGDIR with packaging/assets.txt (names the update dialog relies on).
+check-assets: ## fail if PKGDIR does not match packaging/assets.txt (VERSION=x.y.z required)
+	@test -n "$(VERSION)" || { echo "check-assets: set VERSION" >&2; exit 1; }
+	bash scripts/check-assets.sh '$(PKGDIR)' '$(VERSION)'

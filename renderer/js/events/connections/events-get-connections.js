@@ -7490,7 +7490,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                               properties: ['openFile', 'multiSelections', 'showHiddenFiles'],
                               filters: [{
                                   name: I18next.capitalize(I18next.t('supported text files')),
-                                  extensions: Modules.Consts.SupportedTextFilesExtenstions
+                                  // The Go build's dialog takes at most 16 extensions, and the list of text files has hundreds
+                                  extensions: window.__goIPC !== undefined ? ['cql', 'sql', 'txt'] : Modules.Consts.SupportedTextFilesExtenstions
                                 },
                                 {
                                   name: I18next.capitalize(I18next.t('all files')),

@@ -254,7 +254,6 @@ func (h *cqlHandlers) entries() []Entry {
 		"DESCRIBE is sent to the cluster as before. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +
 		"statements and run one by one as a job, with progress on cql:file:execute:data:<id> (statementsTotal/Run/Failed, the errors since the last event, " +
 		"isComplete, cancelled); without the transfer service it is refused with a fixed text on that channel, complete"
-	cmdSpec.Targets = append(cmdSpec.Targets, "cqlai.Transfer.Copy", "cqlai.Transfer.ReadSource")
 	metaSpec := spec(PtyMetadata, KindSend, metadataPayload, metadataTimeout,
 		[]string{"connection:metadata:*:*"}, "cqlai.Service.Metadata")
 	metaSpec.Note = "keyspaces and tables with columns and keys; views, indexes, types, functions, aggregates, roles and nodes are empty lists"

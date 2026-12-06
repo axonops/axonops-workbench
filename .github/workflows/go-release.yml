@@ -1,27 +1,22 @@
-# Release packages for the Go + Wails build (go/). Mirrors release.yml: runs on
-# v* tags, builds the same matrix (Linux x64 and arm64, macOS arm64 and x64,
-# Windows x64) and uploads the same file names to the release (zip, dmg, pkg,
-# deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus sbom.spdx.json and
-# sbom.cyclonedx.json). Signing (Developer ID, notarisation and stapling on
-# macOS; AzureSignTool on Windows) runs when the secrets are set, and is
-# verified after it (codesign, spctl, stapler, pkgutil, Get-AuthenticodeSignature).
-# A run that will publish fails at the start if any signing secret is empty;
-# the dry run and tag runs that do not publish may be unsigned.
+# Release packages for the Go + Wails build (go/): the only release workflow.
+# Runs on v* tags, builds the matrix (Linux x64 and arm64, macOS arm64 and x64,
+# Windows x64) and uploads the file names the update dialog expects to the
+# release (zip, dmg, pkg, deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus
+# sbom.spdx.json and sbom.cyclonedx.json). Signing (Developer ID, notarisation
+# and stapling on macOS; AzureSignTool on Windows) is verified after it
+# (codesign, spctl, stapler, pkgutil, Get-AuthenticodeSignature).
+# A tag push fails at the start if any signing secret is empty, so an unsigned
+# release is never published; the dry run is never signed.
 #
-# Publishing: only a tag push, and only when the repository variable
-# GO_RELEASE_PUBLISH is "true". The job creates the draft release when it does
-# not exist (as release.yml does), uploads, then publishes it. Until release.yml
-# is retired both run on the same tags and write the same names, so the variable
-# stays unset until the cut-over (docs/go-packaging.md).
+# Publishing: a tag push creates the draft release when it does not exist,
+# uploads, then publishes it.
 #
 # Dry run: Actions > Go release > Run workflow, on any branch. Builds everything
 # with a made-up version (default 0.0.0-dryrun.<run number>), never signs, never
 # touches a release, and leaves the files in the "release-files" artifact.
 #
-# Not in this workflow, on purpose: the Homebrew cask, the apt and yum
-# repository uploads (release.yml's release-brew and release-debian-redhat
-# write to other repositories) and the jest run. Secret names are the ones
-# release.yml uses.
+# Not in this workflow: the Homebrew cask and the apt and yum repository
+# uploads of the Electron release, which wrote to other repositories.
 name: Go release
 
 on:
@@ -66,14 +61,12 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION: ${{ inputs.version }}
           RUN_NUMBER: ${{ github.run_number }}
-          PUBLISH_VAR: ${{ vars.GO_RELEASE_PUBLISH }}
         run: |
           if [ "$EVENT" = push ]; then
             tag=$REF_NAME
             version=${tag#v}
             dry=false
-            publish=false
-            if [ "$PUBLISH_VAR" = true ]; then publish=true; fi
+            publish=true
           else
             version=${INPUT_VERSION:-0.0.0-dryrun.$RUN_NUMBER}
             version=${version#v}
@@ -90,7 +83,7 @@ jobs:
           echo "tag $tag, version $version, dry run $dry, publish $publish"
       # A release that is going to be published is never unsigned.
       - name: Signing secrets are present
-        if: github.event_name == 'push' && vars.GO_RELEASE_PUBLISH == 'true'
+        if: github.event_name == 'push'
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -111,7 +104,7 @@ jobs:
             if [ -z "${!n}" ]; then missing="$missing $n"; fi
           done
           if [ -n "$missing" ]; then
-            echo "GO_RELEASE_PUBLISH is set but these secrets are empty:$missing" >&2; exit 1
+            echo "a release is never published unsigned, these secrets are empty:$missing" >&2; exit 1
           fi
 
   build:
@@ -123,12 +116,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-24.04, not release.yml's newer image: the runner sets the
-          # glibc and WebKitGTK the packages are built against.
+          # ubuntu-24.04: the runner sets the glibc and WebKitGTK the packages are built against.
           - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
           - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
           - { name: macos-arm64, os: macos-15, kind: macos, goarch: arm64 }
-          # x64 is cross-compiled on the arm64 runner, as in release.yml.
+          # x64 is cross-compiled on the arm64 runner.
           - { name: macos-x64, os: macos-15, kind: macos, goarch: amd64 }
           - { name: windows-amd64, os: windows-latest, kind: windows }
     env:
@@ -371,8 +363,7 @@ jobs:
         with:
           name: release-files
           path: release
-      # release.yml creates the draft on the same tag push: use it when it is
-      # there, otherwise create it the same way (internal tags are pre-releases).
+      # Create the draft when it is not there (internal tags are pre-releases).
       - name: Draft release
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

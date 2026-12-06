@@ -78,7 +78,7 @@ A "BDD" or "Unit" row means the Go side is tested. It does not mean the renderer
 | 43 | Tray icon | None | By design none | Neither build has one. |
 | 44 | macOS dock badge | Yes | Works (unit) | `badge:update` is implemented; effective only on macOS; not run there. |
 | 45 | Quit, restart, fullscreen | Yes | Works (BDD) | `ipc-window-control.feature`, `terminate_test.go`. Close hook holds the first close until the page closes work areas. Not run on macOS (Cmd+Q, red button) or Windows. |
-| 46 | CLI mode (`--connect`, `--import-*`, list, per `docs/cli.md`) | Yes | Not working | All `cli:*` channels are `deferred` ("not part of the windowed app's first slice"); `cli:ready` is accepted and ignored; no argv handling in `cmd/workbench`. `docs/cli.md` describes a feature the Go build does not have. |
+| 46 | CLI mode (`--connect`, `--import-*`, list, per `docs/cli.md`) | Yes | Partly (unit tests; a built binary was run with no display) | `--version` and `--help` are answered by `cmd/workbench/cli.go` before any window; every other command exits with status 2 and a message. No Windows console output. The rest: All `cli:*` channels are `deferred` ("not part of the windowed app's first slice"); `cli:ready` is accepted and ignored; no other argv handling in `cmd/workbench`. `docs/cli.md` describes a feature the Go build does not have. |
 | 47 | Pre and post connection scripts (`script:run`) | Yes | Different (BDD, unit tests; programs run on Linux only; not tried on macOS or Windows) | The `cqlsh.rc` paths are not run (the page writes that file; a warning is shown). A saved connection has approved programs instead: picked in a file dialog from the connection card (terminal button), kept by Go in the config folder, switched on through a native confirmation, run directly with no arguments, no shell, a minimal environment, a 60 second limit and 64 KiB of output (`scripts:*`, `ipc-connection-scripts.feature`, design in the gap analysis section 7). Success is exit code 0 (Electron also failed on any stderr text). Unsaved connections skip scripts with a warning. Windows runs `.exe` and `.com` only. |
 | 48 | Public key retrieval and RSA flow in renderer | Yes | Removed | By design: no key material to the renderer; crypto moved to Go. Compatible with data from the Electron app (`crypto-previous-app-compatibility.feature`, BDD). Real Electron-made data directory not tried. |
 | 49 | Bash terminal | Commented out | Removed | Dead in the original. |
@@ -178,7 +178,7 @@ Priority P0 is release-blocking, P1 is should-fix, P2 is nice to have. Run P0 on
 | 49 | P1 | Fullscreen toggle, window resize and maximise, multi-monitor, HiDPI scaling | Layout holds | Screenshots |
 | 50 | P1 | Logging on: connect and run queries, open log viewer | Logs written, no secrets, rotation sane | Grep for passwords and tokens |
 | 51 | P2 | Dock badge on macOS | Count shows and clears | |
-| 52 | P2 | CLI mode: run a command from `docs/cli.md` | Record (expected unsupported) | |
+| 52 | P2 | CLI mode: run `--version`, `--help` and a command from `docs/cli.md`, from a terminal on each OS | Version and help print and the program ends; the command prints the refusal and ends with status 2; no window opens (Windows: expect no console text) | Exit status, output |
 | 53 | P2 | Drag a file onto the window | Record behaviour | |
 | 54 | P2 | Open About and the credits list | Record (expected empty or unavailable in a release without sqlite) | |
 | 55 | P2 | Offline start (no network) | App starts and works for local clusters | |

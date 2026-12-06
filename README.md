@@ -174,7 +174,7 @@ Not in the Go build:
 | Feature | State |
 |---------|-------|
 | Astra DB secure connection bundles | Refused with a message |
-| Command line mode ([docs/cli.md](docs/cli.md)) | Not available yet; the program always opens the window |
+| Command line mode ([docs/cli.md](docs/cli.md)) | `--version` and `--help` only; the other commands exit with status 2 and a message |
 | CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
 | Some `COPY` options (date format, separators, boolean style, encodings other than UTF-8, token ranges, error file) | Not applied |
 | Dropping workspace folders on the window | Use the folder dialog |

@@ -43,6 +43,11 @@ const singleInstanceID = "com.axonops.workbench.cassandra"
 const linuxProgramName = "axonops-workbench"
 
 func main() {
+	// Answered before anything else is made: no window, lock or service.
+	if res, ok := cliCheck(os.Args[1:], packageVersion); ok {
+		res.write(os.Stdout, os.Stderr)
+		os.Exit(res.code)
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

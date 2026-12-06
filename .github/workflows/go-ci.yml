@@ -70,6 +70,8 @@ jobs:
           if [ -n "$out" ]; then echo "not gofmt-formatted:"; echo "$out"; exit 1; fi
       - name: go vet (linux, gtk3)
         run: go vet -tags "$LINUX_TAGS bdd" ./...
+      - name: go vet (real CQL driver and its integration tests)
+        run: go vet -tags "cqlai_public cqlai_integration" ./internal/services/cqlai
       - name: go vet (linux, production tags)
         run: go vet -tags "$LINUX_TAGS production" ./...
       - name: go vet (windows)
@@ -191,6 +193,51 @@ jobs:
         run: go build -trimpath -tags "${{ matrix.tags }}" -o "${RUNNER_TEMP}/workbench-${{ matrix.name }}" ./cmd/workbench
       - name: go vet
         run: go vet -tags "${{ matrix.tags }}" ./...
+
+  # The real CQL driver (build tag cqlai_public) against a real Cassandra in a
+  # service container. The tests are behind the tag cqlai_integration and
+  # CQLAI_TEST_HOST, so the jobs above do not run them. The container has no
+  # password (the wrong-password test is skipped) and no TLS; both need a
+  # server with its own settings and are not covered here. Image tags are not
+  # pinned by digest: pin them when the job has run once.
+  cassandra:
+    name: cql driver against Cassandra ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['4.1', '5.0']
+    services:
+      cassandra:
+        image: cassandra:${{ matrix.version }}
+        ports:
+          - 9042:9042
+        env:
+          MAX_HEAP_SIZE: 512M
+          HEAP_NEWSIZE: 128M
+        # The job starts when the container reports healthy. The tests wait
+        # again, a bounded time, before they give up.
+        options: >-
+          --health-cmd "cqlsh -e 'describe keyspaces'"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 30
+          --health-start-period 60s
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: go test (cqlai_public, integration)
+        env:
+          CQLAI_TEST_HOST: 127.0.0.1
+          CQLAI_TEST_PORT: '9042'
+          CQLAI_TEST_WAIT: '240'
+        run: go test -race -count=1 -v -tags 'cqlai_public cqlai_integration' -run TestIntegration ./internal/services/cqlai
 
   security:
     name: govulncheck, staticcheck, gosec

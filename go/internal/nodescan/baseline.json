@@ -33,7 +33,7 @@
   },
   "renderer/js/libs.js": {
     "fs_sync": 1,
-    "require": 49
+    "require": 47
   },
   "renderer/js/utils/app.js": {
     "fs_sync": 1,

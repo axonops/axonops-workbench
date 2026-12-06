@@ -73,7 +73,6 @@ const OS = require('os'),
   // Fast, and flexible library for parsing and manipulating HTML and XML
   Cheerio = require('cheerio'),
   // Return the absolute system-dependant path for the place where the app should store its data for the current user
-  AppData = require('appdata-path'),
   /**
    * `JSON.stringify` with fixed maximum character width
    * It has been implemented within the function `beautifyJSON(object, ?sort)`
@@ -89,7 +88,6 @@ const OS = require('os'),
   // Generate interactive HTML table
   Tabulator = require('tabulator-tables'),
   // Promise based HTTP client for the browser and node.js
-  Axios = require('axios'),
   /**
    * An implementation of PHP `strip_tags` in Node.js
    * Used for stripping HTML tags from a given string

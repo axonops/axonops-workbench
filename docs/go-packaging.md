@@ -14,9 +14,10 @@ not been run.
 | `.github/workflows/go-ci.yml` | Parsed as YAML only; never run on GitHub |
 | Windows and macOS cross-compile (`go build`/`go vet`) | Verified from Linux (windows with cgo off, darwin with `-tags purego` and cgo off). The native macOS/cgo build and any run are not verified |
 | Linux deb, rpm, tar.gz (nfpm 2.43.1) | Built on linux/arm64; deb listed with `dpkg-deb -I/-c`, rpm headers and file list read; binary run from the extracted deb under Xvfb. x86_64 not built here |
-| macOS `.app`, zip, dmg, pkg, signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
+| macOS `.app`, zip, dmg, pkg (arm64 and x64), signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
 | Windows NSIS installer | Built with makensis 3.11 from a cross-built exe (no warnings). Not run on Windows; signing not run |
-| `.github/workflows/go-release.yml` | YAML parsed (js-yaml); actionlint not available offline; never run on GitHub |
+| Windows MSI (WiX 3) | `installer.wxs` is well-formed XML; never compiled (no WiX here), never run |
+| `.github/workflows/go-release.yml` | YAML parsed (js-yaml) and every bash step passed `bash -n`; actionlint not available offline; never run on GitHub |
 | SBOM (`scripts/gen-sbom.py`), asset-name check (`scripts/check-assets.sh`, `packaging/assets.txt`) | Run here on the linux/arm64 and windows module lists; tests in `go/tests/release` and `go/internal/services/updater/assets_test.go` |
 | Linux post-install and post-remove scripts | deb built, scripts listed with `dpkg-deb -I`; not installed |
 
@@ -101,38 +102,75 @@ Run `make -C go release` first, then the target for the platform you built on. A
 | Target | Output in `dist/packages` | Needs |
 |--------|---------------------------|-------|
 | `make -C go package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
-| `make -C go package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) | `makensis`; a release built with `GOOS=windows` (cgo off works from Linux) |
-| `make -C go package-macos` | `AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}`, `.sha256sum` each | macOS; unsigned unless the variables below are set |
-| `make -C go package-macos-universal` | `AxonOps.Workbench-<ver>-mac-universal.{zip,dmg,pkg}` | macOS; builds arm64 and amd64 (cgo cross-build), joins them with `scripts/lipo-macos.sh`; what the release workflow uses |
+| `make -C go package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) and `.msi` (WiX 3) | `makensis`; WiX 3 `candle` and `light` (`REQUIRE_MSI=1` fails without them, otherwise the MSI is skipped with a warning); a release built with `GOOS=windows` (cgo off works from Linux) |
+| `make -C go package-macos` | `AxonOps.Workbench-<ver>-mac-<arch>.{zip,dmg,pkg}`, `.sha256sum` each; `<arch>` is `arm64` or `x64` from the release folder | macOS; one run per architecture; unsigned (pkg included) unless the variables below are set |
 | `make -C go sbom VERSION=x.y.z` | `sbom.spdx.json`, `sbom.cyclonedx.json` in `dist/packages` | python3; reads every `dist/workbench-*/go-modules.txt` |
 | `make -C go check-assets VERSION=x.y.z` | none; fails when `dist/packages` differs from `packaging/assets.txt` | bash |
+
+macOS, the two architectures on one Apple silicon Mac (the x64 build is a cgo cross-build with the Xcode toolchain):
+
+```
+make -C go release && make -C go package-macos                                        # arm64
+make -C go deps-node bundle stage-assets
+GOARCH=amd64 CGO_ENABLED=1 make -C go release-build package-macos REQUIRE_CQLAI=1      # x64
+```
 
 Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
 symlink (the binary resolves its real path, so the data is found), `.desktop` file, hicolor
 icons (16, 64, 128, 256, 512), licence and NOTICE under `/usr/share/doc/axonops-workbench`.
+The tar.gz has one top-level folder named like the file without `.tar.gz`.
 macOS layout: `AxonOps Workbench.app/Contents/{MacOS/workbench, Resources/data/credits.db,
 Resources/axonops-icon-512x512.icns, Info.plist}`, bundle id `com.axonops.workbench.cassandra`;
 `creditsPath` reads `Contents/Resources/data` inside a bundle so no data file sits in `MacOS`.
 
 ### Release workflow (`.github/workflows/go-release.yml`)
 
-Runs on `v*` tag pushes and by `workflow_dispatch` (`tag`, `publish`). Jobs:
+Mirrors `release.yml`: same tag trigger (`v*`), same matrix, same file names, a draft release that is published
+after the upload. Jobs:
 
-- `build` (linux amd64 and arm64, macOS universal on `macos-15`, windows amd64): `make release REQUIRE_CQLAI=1`
-  (macOS: bundle and stage once, then `make package-macos-universal`), package, sign when the secrets exist,
-  upload `packages-<name>` and `modules-<name>` (the `go-modules.txt` lists).
-  The Wails CLI is not used: the shell is built with `go build` and the tags above.
+- `meta`: version and mode. A tag push gives the tag and `dry=false`; a manual run gives `0.0.0-dryrun.<run number>`
+  (or the `version` input) and `dry=true`.
+- `build` (Linux amd64 and arm64 on ubuntu-24.04, macOS arm64 and x64 on macos-15, Windows x64): `make release REQUIRE_CQLAI=1`
+  (macOS: bundle and stage, then `release-build` with `GOARCH` for the leg), package, sign when the secrets exist,
+  upload `packages-<name>` and `modules-<name>` (the `go-modules.txt` lists). The Wails CLI is not used: the shell is built
+  with `go build` and the tags above.
 - `assemble` (read-only): merges the module lists into `sbom.spdx.json` and `sbom.cyclonedx.json`, writes `SHA256SUMS`
   (over everything except the per-file `.sha256sum` and itself), and runs `scripts/check-assets.sh` against `packaging/assets.txt`.
   The per-file `.sha256sum` files stay because the Homebrew job reads them. Output artifact: `release-files`.
-- `publish` (the only job with `contents: write`): runs only when `github.ref_type == 'tag'` and either a tag push with the
-  repository variable `GO_RELEASE_PUBLISH=true`, or a manual run on that tag with `publish` ticked and `tag` equal to it.
-  It waits (up to 10 minutes) for the release to exist, then `gh release upload --clobber`. Branch runs, pull
-  requests and tag pushes without the variable never reach it.
+- `publish` (the only job with `contents: write`): runs only for a tag push with the repository variable
+  `GO_RELEASE_PUBLISH=true`. It creates the draft release when none exists (`--generate-notes`, `--prerelease` for tags
+  containing `internal`, as `release.yml`), uploads with `--clobber`, then publishes the release.
 
-`release.yml` (Electron) still runs on the same tags, creates the draft release and uses some of the same file names
-(the Linux ones, `win-x64.exe`), so `GO_RELEASE_PUBLISH` stays unset until the cut-over. Actions are SHA-pinned (by full commit SHA, resolved earlier with the GitHub API; no new action was added offline); secrets are passed
-through `env:` only; signing steps run only when the secrets exist, otherwise artifacts are unsigned.
+Dry run: Actions, "Go release", Run workflow, on any branch (the workflow file must be on the default branch for the button
+to appear). Everything is built unsigned (the Apple and Azure steps are skipped whatever secrets exist), nothing touches a
+release, and the files are in the `release-files` artifact for 30 days. Unsigned macOS files carry the quarantine flag after
+download: `xattr -dr com.apple.quarantine <file or app>`.
+
+`release.yml` (Electron) still runs on the same tags and now writes the same names for every platform, so the two would
+overwrite each other. Cut-over order: (1) dry run and the checklist below pass; (2) on a pre-release tag with
+`GO_RELEASE_PUBLISH` set and `release.yml` still active, expect the Go files to replace the Electron ones with `--clobber`
+(or disable `release.yml`'s tag trigger first); (3) port `release-brew`, `release-debian-redhat` and the SBOM job, which
+this workflow does not do (they write to other repositories, and the Homebrew job needs `mac-arm64.zip` and `mac-x64.zip`,
+which now exist under the same names); (4) remove the `release.yml` tag trigger and set the variable.
+Actions are SHA-pinned (resolved earlier with the GitHub API; none added offline); secrets are passed through `env:` only.
+
+### Signing
+
+Same tools and options as `release.yml` and `package.json`; no new secret or variable.
+
+| Platform | What is signed | How |
+|----------|----------------|-----|
+| macOS | the app | `codesign --options runtime --timestamp` (hardened runtime) with `resources/entitlements.mac.plist`, the Developer ID Application identity from `CSC_LINK`; `resources/workbenchcassandra.provisionprofile` embedded as `Contents/embedded.provisionprofile` (and copied to `Contents/`, as `extraFiles`); notarised with `notarytool` (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) and stapled before the zip and dmg are made |
+| macOS | dmg | signed, notarised and stapled (Electron left the dmg unsigned; this is stricter) |
+| macOS | pkg | `productbuild --sign` with the Developer ID Installer identity from `CSC_INSTALLER_LINK`, notarised and stapled |
+| Windows | `workbench.exe`, the uninstaller built into the NSIS installer, the installer exe, the msi | `azuresigntool sign ... -fd sha256 -tr http://timestamp.digicert.com` against the Key Vault certificate (`scripts/azsign.cmd`; makensis calls it on the uninstaller through `!uninstfinalize`) |
+
+When the run signs, the workflow then verifies it and fails on any problem: `scripts/verify-macos.sh` unpacks the zip, mounts the dmg and checks `codesign --verify --deep --strict`, the
+hardened-runtime flag, the keychain entitlement, `spctl -a -vv` (exec, open and install types), `xcrun stapler validate` for app, dmg and pkg, and `pkgutil --check-signature`; on Windows
+`Get-AuthenticodeSignature` must say `Valid` with a timestamp on `workbench.exe`, the installer, the msi and, after a silent install, the installed exe and the uninstaller.
+
+Policy: a tag push with `GO_RELEASE_PUBLISH=true` fails in the first job if any of the eleven signing secrets is empty, before anything is built, so an unsigned release is never published.
+The dry run and tag pushes that do not publish may be unsigned (a dry run never signs, even with the secrets set; a tag run signs whenever its secrets exist).
 
 ### Asset names and the update dialog
 
@@ -142,48 +180,111 @@ Consequences, all covered by `go/internal/services/updater/assets_test.go`:
 
 - Names stay `AxonOps.Workbench-<ver>-<linux|mac|win>-<arch>.<ext>` (`packaging/assets.txt` is the list; `check-assets.sh` enforces it in the workflow).
 - `SHA256SUMS` and the SBOMs carry no platform word, so they are never offered.
-- macOS files are `-mac-universal`: they match no architecture word, so the fallback lists them for both Intel and Apple silicon.
+- macOS files are `-mac-arm64` and `-mac-x64`: Apple silicon is offered the arm64 set, Intel the x64 set, as in the Electron release.
+- Windows is offered the `-win-x64.exe` and `-win-x64.msi`.
 - The rpm names (`x86_64`, `aarch64`) match neither architecture word, as in the Electron release: Linux users see the deb and the tar.gz only.
   Fixing that means changing the shared renderer rule.
 - The Go updater (`internal/services/updater`) lists release assets without choosing among them; it only checks that each name is safe.
 
-Secret names (as in `release.yml`):
+Secrets and variables (names as in `release.yml`; nothing new to create). Missing secrets mean unsigned files, except when the run is going to publish (below).
 
-| Purpose | Secrets |
-|---------|---------|
-| macOS app certificate | `CSC_LINK` (base64 p12), `CSC_KEY_PASSWORD` |
-| macOS installer certificate (pkg) | `CSC_INSTALLER_LINK`, `CSC_INSTALLER_KEY_PASSWORD` |
-| Notarisation | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` |
-| Windows (Azure Key Vault, AzureSignTool) | `AZURE_CREDENTIALS`, `AZURE_TENANT_ID`, `AZURE_KEY_VAULT_URI`, `AZURE_KEYVAULT_CERT_NAME` |
+| Purpose | Name | Used by |
+|---------|------|---------|
+| macOS app certificate (Developer ID Application, base64 p12) | secrets `CSC_LINK`, `CSC_KEY_PASSWORD` | app signing; both required or the macOS steps run unsigned |
+| macOS installer certificate (Developer ID Installer, base64 p12) | secrets `CSC_INSTALLER_LINK`, `CSC_INSTALLER_KEY_PASSWORD` | signed pkg (an unsigned pkg is built without them) |
+| Notarisation | secrets `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | app, dmg and pkg notarised and stapled (the app is stapled before it goes into the zip and the dmg) |
+| Windows signing (Azure Key Vault, AzureSignTool) | secrets `AZURE_CREDENTIALS`, `AZURE_TENANT_ID`, `AZURE_KEY_VAULT_URI`, `AZURE_KEYVAULT_CERT_NAME` | `workbench.exe`, the uninstaller inside the installer, the installer exe and the msi; all four required |
+| Publishing | variable `GO_RELEASE_PUBLISH` = `true`; the built-in `GITHUB_TOKEN` | the `publish` job |
 
-The signing identity names (`Developer ID Application/Installer: AXONOPS Limited (UJ776LUP23)`)
-are set in the workflow; the Installer one is copied from `release.yml`, the Application one
-is inferred from it and must be checked.
+The signing identity names are read from the imported certificates (`security find-identity`), so no name is set in the
+workflow. The team id `UJ776LUP23` is in the entitlements (keychain access group) and `Info.plist` (`ElectronTeamID`).
+Not ported because they belong to the other repositories' jobs: `BREW_SSH_KEY`, `SERVICE_ACCOUNT_KEY`.
 
 ## What needs secrets, a Mac or Windows (manual steps)
 
 Nothing below was run. The workflow skips each signing step when its secrets are absent and ships unsigned files.
 
-1. Add the secrets in the table above to the repository (Settings, Secrets and variables, Actions). The Apple ones are all-or-nothing per feature:
-   `CSC_LINK` and `CSC_KEY_PASSWORD` sign the app and dmg; `CSC_INSTALLER_LINK` and `CSC_INSTALLER_KEY_PASSWORD` also make the pkg;
-   `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` notarise and staple. The four `AZURE_*` secrets sign `workbench.exe` and the installer.
-2. Check the signing identity names in the workflow (`Developer ID Application: AXONOPS Limited (UJ776LUP23)` is inferred).
-3. On a Mac: `make -C go deps-node bundle stage-assets package-macos-universal REQUIRE_CQLAI=1 VERSION=x.y.z`, open the app, check
-   `lipo -archs`, `codesign --verify --deep --strict`, `spctl -a -vv`, `xcrun stapler validate`, and the keychain access group with the provisioning profile.
-4. On Windows: install the NSIS file on a clean machine, check WebView2 install, the Start menu entry, uninstall, and `signtool verify /pa`.
-   Add the exe icon, version resource and manifest (`.syso`) first.
-5. Push a test tag (for example `v0.0.1-test1`) with `GO_RELEASE_PUBLISH` unset; download the `release-files` artifact and check it.
-   Delete the tag afterwards. Then set the variable only when the Electron `release.yml` tag trigger is removed.
-6. Not done at all: apt/yum repository upload, Homebrew cask (needs the `mac-universal.zip` hash and a cask update), MSI, artifact attestations,
-   third-party notices, `modernc.org/sqlite` in `go.mod` (needs network).
+1. Add the secrets in the table above (Settings, Secrets and variables, Actions). `CSC_LINK` and `CSC_KEY_PASSWORD` sign the app;
+   `CSC_INSTALLER_LINK` and `CSC_INSTALLER_KEY_PASSWORD` sign the pkg; the three Apple ID ones notarise; the four `AZURE_*` ones sign Windows.
+2. Run the dry run, download `release-files`, and go through the checklist below.
+3. Push a test tag (for example `v0.0.1-test1`) with `GO_RELEASE_PUBLISH` unset, and check the signed artifacts of the run
+   (the signing steps do run on a tag push when the secrets exist). Delete the tag afterwards. Set the variable only for the cut-over above.
+4. Windows: the exe has no icon, version resource or manifest in the file itself (the installer and shortcuts carry the icon): add a `.syso`
+   (`go-winres` or `wails3 generate syso`) before release; not done because the tool could not be fetched to test it.
+5. Not done at all: apt/yum repository upload, Homebrew cask, artifact attestations, third-party notices, `modernc.org/sqlite` in `go.mod`
+   (needs network).
+
+## Test checklist (run on real machines)
+
+Install the Electron build of the previous release first (the one users have), create data in it, then go through each
+section. Record the data directory, the connections and their saved secrets before upgrading.
+
+Before any machine: take the files from the dry run (unsigned) or from a test tag (signed); verify
+`sha256sum -c SHA256SUMS` (`shasum -a 256 -c` on a Mac) and the matching `.sha256sum`.
+
+### macOS, arm64 and x64 (one Mac each; on Apple silicon the x64 build runs under Rosetta, which proves little: use an Intel Mac for x64 if one exists)
+
+1. `lipo -archs "AxonOps Workbench.app/Contents/MacOS/workbench"` prints `arm64` (arm64 file) or `x86_64` (x64 file).
+2. Signed builds: `codesign --verify --deep --strict -vv`, `codesign -d --entitlements - <app>` shows the keychain access groups
+   of `resources/entitlements.mac.plist`, `codesign -d -r- <app>` and the same command on the Electron app show the same team id
+   (`UJ776LUP23`), `spctl -a -vv <app>` says accepted (notarised), `xcrun stapler validate <app>`, `<dmg>`, `<pkg>`, and
+   `pkgutil --check-signature <pkg>` (the workflow ran these already; repeat them on the downloaded files).
+3. Install each of the three: dmg (drag to Applications), zip (unzip, move to Applications), pkg (double click; installs into
+   `/Applications`). Unsigned builds: `xattr -dr com.apple.quarantine` first.
+4. Launch; the first window appears; About shows the version.
+5. Upgrade over the Electron app (same name in `/Applications`, replace): the data directory is unchanged, the connections are listed,
+   saved secrets are still readable (open a connection that uses one) and no new keychain prompt for the old entries, or one
+   prompt that is accepted once. A refusal means the signing identity or the provisioning profile differs from the Electron app: compare step 2.
+6. Uninstall (drag to the bin): nothing in the home directory is removed.
+7. Update dialog: with the previous version installed, the dialog lists only `-mac-arm64.*` on Apple silicon, only `-mac-x64.*` on Intel, and no `sha256sum`, `sbom` or `SHA256SUMS`.
+
+### Windows (10 or 11, x64; a clean user account and one with the Electron app installed)
+
+1. Run `AxonOps.Workbench-<ver>-win-x64.exe`: licence page, then progress, no directory or finish page, nothing launches.
+   It installs to `%LOCALAPPDATA%\Programs\axonops-workbench\AxonOps Workbench.exe`, with `AxonOps Workbench` shortcuts on the desktop and in the
+   Start menu, and one entry in Settings, Apps (publisher AxonOps). Signed: `signtool verify /pa` on the installer, the msi, the installed exe and `Uninstall AxonOps Workbench.exe`.
+2. Upgrade over the Electron NSIS install: run the new exe with the Electron app installed (closed). The old files are replaced in the same
+   folder, the old entry becomes the new one (version changes, no second entry), and no "remove all application data" question appears.
+   `%USERPROFILE%\axonops-workbench` and `%APPDATA%\axonops-workbench` are untouched; connections and saved secrets are still there
+   (Windows Credential Manager entries still readable). With the app running, the installer offers Retry and Cancel.
+3. Launch from the Start menu shortcut. WebView2: on a machine without it the installer downloads and installs it.
+4. Silent: `AxonOps.Workbench-<ver>-win-x64.exe /S`, then `"%LOCALAPPDATA%\Programs\axonops-workbench\Uninstall AxonOps Workbench.exe" /currentuser /S`: no dialogs, the data directory stays.
+5. Uninstall from Apps: asks "Do you want to remove all application data?"; No keeps `%USERPROFILE%\axonops-workbench`, Yes removes it. Shortcuts and the registry keys
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\1c274e24-2280-5acd-86a6-6f8a4f8ebd28` and `HKCU\Software\1c274e24-2280-5acd-86a6-6f8a4f8ebd28` are gone.
+6. MSI: `msiexec /i AxonOps.Workbench-<ver>-win-x64.msi` installs per user to the same folder with the same shortcuts; over the Electron MSI it upgrades in place
+   (`msiexec /i ... /l*v msi.log`; the log shows `MajorUpgrade`/`FindRelatedProducts` removing the old product, upgrade code `3C9878B4-8A7F-5569-96A0-377644341AD6`).
+   An NSIS install and an MSI install of the same app are separate products: test each over its own Electron counterpart. `msiexec /x` removes it.
+   This file was never compiled before the dry run: if `light` fails, the log of the "Package (windows)" step has the error.
+7. Update dialog: lists `-win-x64.exe` and `-win-x64.msi`.
+
+### Ubuntu (24.04, and 22.04 if supported)
+
+1. `sudo apt install ./AxonOps.Workbench-<ver>-linux-amd64.deb` (with the Electron deb installed: it upgrades the same package name). Dependencies are
+   pulled in (`libwebkit2gtk-4.1-0`, `libgtk-3-0t64`, `libsoup-3.0-0`, `libsecret-1-0`, `libx11-6`).
+2. After an upgrade: `command -v axonops-workbench` prints `/usr/bin/axonops-workbench` and `readlink -f` of it is `/opt/axonops-workbench/workbench`
+   (the Electron removal script deletes the link; the postinst puts it back). `/opt/AxonOps Workbench` is gone.
+3. The launcher: Name "AxonOps Workbench", category Development, no terminal, icon shown (`gtk-update-icon-cache` ran). `grep -E 'Exec|Terminal|Keywords' /usr/share/applications/axonops-workbench.desktop`.
+   `--no-sandbox` is not passed on purpose (no Chromium).
+4. Launch from the menu and from `axonops-workbench`. Data directory, connections and saved secrets (libsecret, GNOME Keyring) from the Electron version are still there.
+5. `sudo apt remove axonops-workbench`: link, launcher and icons removed, home directory untouched. `sudo apt install` of the tar.gz is not applicable: unpack
+   `AxonOps.Workbench-<ver>-linux-x64.tar.gz` (one folder named like the file) and run `./workbench` from it.
+6. Update dialog: lists the `-linux-amd64.deb` and `-linux-x64.tar.gz` (the rpm names are not offered, as before).
+
+### RHEL 9
+
+1. First, before installing anything: `dnf repoquery --whatprovides 'libwebkit2gtk-4.1.so.0()(64bit)'` and the same for `libsoup-3.0.so.0()(64bit)`.
+   If nothing provides them (RHEL 9 ships `webkit2gtk3`, API 4.0), the rpm cannot be installed there: record that and stop; this is the open question in #1105.
+2. `sudo dnf install ./AxonOps.Workbench-<ver>-linux-x86_64.rpm` (and, with the Electron rpm installed, `sudo rpm -U`): dependencies resolve, `command -v axonops-workbench`
+   works after the upgrade (the rpm `posttrans` restores the link), the launcher appears, the app starts.
+3. Data, connections and saved secrets from the Electron version are still present. `sudo dnf remove axonops-workbench` cleans up.
 
 ## Distro support and documented changes
 
 | Target | Package | Depends on | Status |
 |--------|---------|------------|--------|
 | Debian 12/13, Ubuntu 22.04+ | deb | `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libsoup-3.0-0`, `libsecret-1-0`, `libx11-6`, `libc6 >= 2.34` | deb built and its binary ran on Debian 13 (arm64); other releases not tried |
-| Fedora | rpm | `webkit2gtk4.1`, `gtk3`, `libsoup3`, `libsecret`, `libX11` | package metadata read; not installed |
-| RHEL/CentOS/Rocky 9 | rpm | as above | Open (#1105): `webkit2gtk4.1` availability unchecked, so support may be lost |
+| Fedora | rpm | sonames: `libwebkit2gtk-4.1.so.0`, `libjavascriptcoregtk-4.1.so.0`, `libgtk-3.so.0`, `libsoup-3.0.so.0`, `libsecret-1.so.0`, `libX11.so.6` (Fedora packages: `webkit2gtk4.1`, `gtk3`, `libsoup3`, `libsecret`, `libX11`) | requirement list read in the built rpm; not installed |
+| RHEL/CentOS/Rocky 9 | rpm | as above | Open (#1105): whether a repository provides `libwebkit2gtk-4.1.so.0` is unchecked, so support may be lost (checklist, RHEL 9, step 1) |
 | Any glibc >= 2.34 with webkit2gtk-4.1 | tar.gz | libraries as above | not run |
 
 Direct libraries of the gtk3 build (`objdump -p`): `libwebkit2gtk-4.1`, `libjavascriptcoregtk-4.1`,
@@ -191,33 +292,45 @@ Direct libraries of the gtk3 build (`objdump -p`): `libwebkit2gtk-4.1`, `libjava
 (highest symbol GLIBC_2.34 as built here). `libsecret` is loaded at run time for the keychain.
 GTK4/webkitgtk-6.0 is the Wails default; revisit when those are the baseline.
 
-Changes against the Electron release (issue acceptance criterion "document the changes"):
+Changes against the Electron release. What now matches: file names and the set of files (including `.msi`, the three macOS
+files per architecture and a `.sha256sum` for each), per-architecture macOS builds with hardened runtime, the same entitlements
+file, provisioning profile (embedded and in `Contents`), team id, notarisation, pkg into `/Applications`; the NSIS
+installer's scope, folder, executable and shortcut names, registry keys, licence page, no launch at the end and the uninstall data
+prompt; the MSI's upgrade code, scope, folder and shortcuts; the deb package name, desktop name, keywords, terminal and category,
+the tar.gz folder name. What differs on purpose:
 
 - No AppImage: electron-builder did not produce one (`linux` target was `tar.gz deb rpm`).
-- The Windows MSI is dropped; only the NSIS installer is built.
-- The runtime dependency list changes from Chromium's (`libnss3`, `libcups2`, `libgbm1`, ...) to
-  webkit2gtk-4.1 and GTK3. Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
-  22.04) are no longer supported. The CI runner image sets the glibc floor (now ubuntu-24.04).
-- `--no-sandbox` is gone; the `.desktop` entry keeps name, keywords, icon and the Development category, and adds `StartupWMClass=axonops-workbench`, the program name the app sets, so the window groups with its launcher.
-- macOS keeps zip, dmg and pkg but as one universal build (`-mac-universal`) instead of `-mac-arm64` and `-mac-x64`; the Homebrew cask, when ported, must use the new name.
-- Windows arm64 is not built (Electron did not either); the scripts accept it.
+- The runtime dependency list changes from Chromium's (`libnss3`, `libcups2`, `libgbm1`, ...) to webkit2gtk-4.1 and GTK3
+  (the rpm names sonames, the deb names packages). Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
+  22.04) are no longer supported. The CI runner image sets the glibc floor (ubuntu-24.04, not `release.yml`'s newer image).
+- `--no-sandbox` is gone; the `.desktop` entry has `Exec=axonops-workbench` (no `%U`), `StartupWMClass=axonops-workbench`
+  (the program name the app sets) and an icon name instead of a path; hicolor icons in five sizes are installed.
+- Linux install folder is `/opt/axonops-workbench`, not `/opt/AxonOps Workbench`; `/usr/bin/axonops-workbench` is a package-owned
+  link, not an `update-alternatives` entry, and there is no AppArmor profile or `chrome-sandbox`.
+- Windows: the installed exe is named `AxonOps Workbench.exe` like Electron's, but there is no `resources\app.asar` tree; the old uninstaller is
+  not run for an upgrade (it would ask about deleting data), its files are deleted instead; the AppUserModelID is not set on the NSIS
+  shortcuts (it is on the MSI start menu one), so a taskbar pin made from the Electron shortcut may need re-pinning. An Electron install
+  made for all users (`/allusers`, not the default) is not replaced. The MSI is x64 only, as WiX 3 has no arm64.
+- macOS: no Mac App Store flavour (`mac:mas`); the dmg has no background or window layout.
+- The Homebrew, apt and yum publishing jobs of `release.yml` and the jest run are not in `go-release.yml`. `SHA256SUMS`, which `release.yml` does not write, is added.
+- Windows arm64 is not built (Electron did not either); the scripts accept it for the NSIS installer.
 
 ## Not verified here
 
 - Anything on macOS: app launch, codesign, notarisation, stapling, the keychain access group
-  with the embedded provisioning profile, the keychain import script.
-- Windows: running the installer, WebView2 install (downloaded at install time from Microsoft,
-  not hash-checked), signing. The exe has no icon, version resource or manifest: add a `.syso`
-  (`go-winres` or `wails3 generate syso`) before release; not done because the tool could not be
-  fetched to test it.
+  with the embedded provisioning profile, the keychain import script, the identity lookup by `security find-identity`,
+  the arm64 runner's cgo cross-build to x64.
+- Windows: running either installer, the replacement of an Electron install, WebView2 install (downloaded at install time from Microsoft,
+  not hash-checked), signing, and compiling the MSI (WiX 3.14.1 is installed with choco when the runner image lacks it; that version
+  and `choco install wixtoolset` were not tried). The NSIS script compiles without warnings with makensis 3.11 here.
 - Linux x86_64 packages, installing the rpm or the deb postinst on a real system.
-- `go-release.yml` on GitHub; `make` and `nsis` installation on `windows-latest` (installed with choco).
+- `go-release.yml` on GitHub, including the dry run; `make`, `nsis` and WiX installation on `windows-latest` (installed with choco).
 - Reproducibility of the packages (the tar.gz is normalised; deb/rpm timestamps are not checked).
 
 ## Left for #1109 and the epic
 
 - Run the workflow on a test tag with the secrets set and fix what breaks; check the signing identities.
-- Decide the cut-over from `release.yml` (tag trigger, brew cask, SBOM job) and the MSI.
+- Decide the cut-over from `release.yml` (tag trigger, brew cask, apt and yum jobs, SBOM job), order above.
 - Windows exe resources; Windows arm64 if wanted.
 - Artifact attestations (`id-token: write` and `attestations: write` on the publish job only). The SBOM lists Go modules only, without licence data.
 - `modernc.org/sqlite` is not in `go.mod` (the first start now writes its own `app-config.cfg`)

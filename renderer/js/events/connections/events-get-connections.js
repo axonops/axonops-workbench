@@ -229,7 +229,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                    <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" reference-id="${connectionID}" button-id="${folderBtnID}" action="folder" data-tippy="tooltip" data-mdb-placement="bottom" data-title data-mulang="open the connection folder" capitalize-first>
                      <ion-icon name="folder-open"></ion-icon>
                    </div>
-                   ${window.__goIPC === undefined ? '' : `<div class="action btn btn-tertiary" reference-id="${connectionID}" button-id="${scriptsBtnID}" data-mdb-ripple-color="dark" action="scripts" role="button" tabindex="0" aria-label="${I18next.capitalizeFirstLetter(I18next.t('connection programs'))}" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="connection programs" capitalize-first data-title>
+                   ${`<div class="action btn btn-tertiary" reference-id="${connectionID}" button-id="${scriptsBtnID}" data-mdb-ripple-color="dark" action="scripts" role="button" tabindex="0" aria-label="${I18next.capitalizeFirstLetter(I18next.t('connection programs'))}" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="connection programs" capitalize-first data-title>
                      <ion-icon name="terminal"></ion-icon>
                    </div>`}
                    <div class="action btn btn-tertiary" reference-id="${connectionID}" button-id="${settingsBtnID}" data-mdb-ripple-color="dark" action="settings" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="connection settings" capitalize-first data-title>
@@ -316,7 +316,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
         try {
           // A connection the main process listed was readable a moment ago; the watcher below keeps checking
-          inAccessible = window.__goIPC !== undefined ? false : !pathIsAccessible(Path.join(getWorkspaceFolderPath(workspaceID), getAttributes($(`div.connection[data-id="${connectionID}"][data-workspace-id="${workspaceID}"]`), 'data-folder')))
+          inAccessible = false
         } catch (e) {}
 
         // Connection UI element structure
@@ -464,12 +464,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   // By default, the credentials requirements process hasn't been passed yet
                   let pass = false,
                     // Get all attributes that hold the values of different secrets/credentials
-                    allSecrets = window.__goIPC !== undefined ? getPromptedCredentials(connectionID) : getAttributes(connectionElement, ['data-username', 'data-password', 'data-ssh-username', 'data-ssh-password', 'data-ssh-passphrase']),
+                    allSecrets = getPromptedCredentials(connectionID),
                     // A connection with Vault credentials asks for its Vault token instead of a username and password
                     isVault = getConnectionElementVaultSettings(connectionElement) != undefined
 
                   if (isVault)
-                    allSecrets[0] = allSecrets[1] = window.__goIPC !== undefined ? (promptedCredentials[connectionID] || {}).vaultToken : getAttributes(connectionElement, 'data-vault-token')
+                    allSecrets[0] = allSecrets[1] = (promptedCredentials[connectionID] || {}).vaultToken
 
                   toggleCredentialsSourceFields(connectionCredentialsDialog.find('div.modal-section[section="authentication"]'), isVault)
 
@@ -4068,51 +4068,15 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       } catch (e) {}
 
                                       // The Go build writes through a grant of the save dialog; no path reaches the page
-                                      if (window.__goIPC !== undefined)
-                                        return saveContentWithDialog(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, fileName, generateFn, (err, saved) => {
-                                          // The dialog was cancelled
-                                          if (saved == undefined && err == undefined)
-                                            return
+                                      return saveContentWithDialog(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, fileName, generateFn, (err, saved) => {
+                                        // The dialog was cancelled
+                                        if (saved == undefined && err == undefined)
+                                          return
 
-                                          if (err)
-                                            return showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the file')) + '.', 'failure')
+                                        if (err)
+                                          return showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the file')) + '.', 'failure')
 
-                                          showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('the file has been saved successfully')) + '.', 'success')
-                                        })
-
-                                      let dialogID = getRandom.id(5),
-                                        dialogData = {
-                                          id: dialogID,
-                                          title: I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`,
-                                          properties: ['showHiddenFiles', 'createDirectory', 'promptToCreate'],
-                                          defaultPath: fileName,
-                                          type: 'showSaveDialog'
-                                        }
-
-                                      IPCRenderer.send('dialog:create', dialogData)
-
-                                      IPCRenderer.on(`dialog:${dialogID}`, (_, path) => {
-                                        path = `${path}`
-
-                                        try {
-                                          IPCRenderer.removeAllListeners(`dialog:${dialogID}`)
-                                        } catch (e) {}
-
-                                        try {
-                                          if (path.length <= 0)
-                                            throw 0
-
-                                          generateFn((data) => {
-                                            let writeData = typeof data === 'string' ? data : Buffer.from(data)
-
-                                            FS.writeFile(path, writeData, (err) => {
-                                              if (err)
-                                                return showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the file')) + '.', 'failure')
-
-                                              showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('the file has been saved successfully')) + '.', 'success')
-                                            })
-                                          })
-                                        } catch (e) {}
+                                        showToast(I18next.capitalize(I18next.t('save as')) + ` ${extension.toUpperCase()}`, I18next.capitalizeFirstLetter(I18next.t('the file has been saved successfully')) + '.', 'success')
                                       })
                                     }
 
@@ -4661,7 +4625,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                     fileExecutionInfoID = getRandom.id(10),
                                     element = `
                                              <div class="sub-output info incomplete-statement">
-                                               <div class="sub-output-content">${fileIndex + 1}: Executing file '${window.__goIPC !== undefined ? `${(window.__goGrantNames || {})[filePath] || 'a file chosen earlier'}`.replace(/[<>&"']/g, '') : filePath}'</div>
+                                               <div class="sub-output-content">${fileIndex + 1}: Executing file '${`${(window.__goGrantNames || {})[filePath] || 'a file chosen earlier'}`.replace(/[<>&"']/g, '')}'</div>
                                              </div>
                                              <div class="sub-output" data-id="${fileExecutionInfoID}_executed" data-count="0" hidden>
                                                <div class="sub-output-content">-</div>
@@ -6249,19 +6213,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           // Open the snapshots' folder
                           workareaElement.find(`span.btn[data-id="${openSnapshotsFolderBtnID}"]`).click(() => {
                             // The Go build names the connection and Go finds its snapshots folder
-                            if (window.__goIPC !== undefined)
-                              return IPCRenderer.invoke('shell:open-folder', {
-                                kind: 'snapshots',
-                                workspaceId: workspaceID,
-                                folder: getAttributes(connectionElement, 'data-folder')
-                              }).catch(() => {})
-
-                            let workspacePath = getWorkspaceFolderPath(workspaceID),
-                              folderPath = Path.join(isSandbox ? Path.join(workspacePath, '..', '..', 'localclusters') : workspacePath, getAttributes(connectionElement, 'data-folder'), 'snapshots')
-
-                            try {
-                              Open(folderPath)
-                            } catch (e) {}
+                            return IPCRenderer.invoke('shell:open-folder', {
+                              kind: 'snapshots',
+                              workspaceId: workspaceID,
+                              folder: getAttributes(connectionElement, 'data-folder')
+                            }).catch(() => {})
                           })
 
                           // Change the editors view - vertical and horizontal -
@@ -6444,28 +6400,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       throw 0
 
                                     // Append the `webview` ElectronJS custom element; the Go build has a sandboxed frame instead, see `axonOpsFrame`
-                                    if (window.__goIPC !== undefined)
-                                      axonOpsFrame.localCluster(workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
-                                    else
-                                      workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
-                                      // Point at the webview element
-                                      let webView = $(this)[0]
-
-                                      // Reload it after 1s of creation
-                                      try {
-                                        setTimeout(() => webView.reloadIgnoringCache(), 1000)
-                                      } catch (e) {}
-
-                                      // Once the content inside the webview is ready/loaded
-                                      webView.addEventListener('dom-ready', () => {
-                                        // Once a message from the IPC is received
-                                        webView.addEventListener(`ipc-message`, (event) => {
-                                          // If it's a request to reload the webview then reload it
-                                          if (event.channel == 'reload-webview')
-                                            webView.reloadIgnoringCache()
-                                        })
-                                      })
-                                    }))
+                                    axonOpsFrame.localCluster(workareaElement.find(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
 
                                     // Clicks the globe icon in the connection's info
                                     workareaElement.find(`div[content="workarea"] div.workarea[connection-id="${connectionID}"]`).find('div.axonops-agent').click(() => {
@@ -6564,7 +6499,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                     throw 0
 
                                   // The Go build runs only the programs approved for a saved connection
-                                  if (window.__goIPC !== undefined && !scripts.go) {
+                                  if (!scripts.go) {
                                     Modules.Connections.warnScriptsSkipped('post')
 
                                     throw 0
@@ -6947,88 +6882,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           // Inner function to check the connectivity status
                           let checkConnectivity = () => {
                             return
-
-                            /**
-                             * Handle if the basic terminal is currently active
-                             * In this case, the app won't perform a connectivity check
-                             */
-                            try {
-                              // If the basic terminal is not active then skip this try-catch block
-                              if (workareaElement.find(`div[data-id="${terminalContainerID}"]`).css('display') == 'none')
-                                throw 0
-
-                              // Perform a new check process after 1 minute
-                              setTimeout(() => checkConnectivity(), 60000)
-
-                              // Skip the upcoming code
-                              return
-                            } catch (e) {}
-
-                            // Point at the connection status element in the UI
-                            let connectionStatusElement = $(`div.body div.right div.content div[content="workarea"] div.workarea[connection-id="${getAttributes(connectionElement, 'data-id')}"][workarea-id="${workareaID}"]`).find('div.connection-status')
-
-                            // If the connection status UI element is not exists then the work area has been closed and the check process should be terminated
-                            if (connectionStatusElement.length <= 0 || connectionStatusElement == null)
-                              return
-
-                            // Call the connectivity check function from the connections' module
-                            Modules.Connections.checkConnectivity(getAttributes(connectionElement, 'data-id'), (connected) => {
-                              // Show a `not-connected` class if the app is not connected with the connection
-                              connectionStatusElement.removeClass('show connected not-connected').toggleClass('show not-connected', !connected)
-
-                              // Perform a check process every 1 minute
-                              setTimeout(() => checkConnectivity(), 60000)
-
-                              // Update the associated flag
-                              isConnectionLost = !connected
-
-                              /**
-                               * Apply different effects on the work area UI
-                               * Update the connection's element in the connections' list
-                               */
-                              // connectionElement.attr('data-connected', connected ? 'true' : 'false')
-                              //   .children('div.status').addClass(connected ? 'success' : 'failure').removeClass(connected ? 'failure' : 'success')
-
-                              // Disable selected buttons
-                              workareaElement.find('.disableable').toggleClass('disabled', !connected)
-
-                              try {
-                                /**
-                                 * In case the app is not connected with the connection
-                                 * If the app is connected then skip this try-catch block
-                                 */
-                                if (connected)
-                                  throw 0
-
-                                // If the toast/feedback regards lost connection has been shown then skip the upcoming code
-                                if (isLostConnectionToastShown)
-                                  return
-
-                                // Show feedback to the user
-                                showToast(I18next.capitalize(I18next.replaceData(`connection $data lost`, [getAttributes(connectionElement, 'data-name')])), I18next.capitalizeFirstLetter(I18next.replaceData(`connection [b]$data[/b] in workspace [b]$data[/b] is lost. A toast will be shown when the connection is restored. Most of the work area processes are now non-functional`, [getAttributes(connectionElement, 'data-name'), getAttributes(workspaceElement, 'data-name')])) + '.', 'warning')
-
-                                // Update the associated flag in order to not show that feedback in this checking cycle
-                                isLostConnectionToastShown = true
-
-                                // Skip the upcoming code
-                                return
-                              } catch (e) {}
-
-                              try {
-                                /**
-                                 * Reaching here means the app is connected with the connection
-                                 * If the toast/feedback regards lost connection hasn't been shown already then there's no need to show the restore connection feedback, skip this try-catch block
-                                 */
-                                if (!isLostConnectionToastShown)
-                                  throw 0
-
-                                // Update the associated flag
-                                isLostConnectionToastShown = false
-
-                                // Show feedback to the user
-                                showToast(I18next.capitalize(I18next.replaceData(`connection $data restored`, [getAttributes(connectionElement, 'data-name')])), I18next.capitalizeFirstLetter(I18next.replaceData(`connection [b]$data[/b] in workspace [b]$data[/b] has been restored. All work area processes are now functional`, [getAttributes(connectionElement, 'data-name'), getAttributes(workspaceElement, 'data-name')])) + '.', 'success')
-                              } catch (e) {}
-                            })
                           }
 
                           // Start the checking process after 30 seoncds of creating the work area
@@ -7495,7 +7348,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                               filters: [{
                                   name: I18next.capitalize(I18next.t('supported text files')),
                                   // The Go build's dialog takes at most 16 extensions, and the list of text files has hundreds
-                                  extensions: window.__goIPC !== undefined ? ['cql', 'sql', 'txt'] : Modules.Consts.SupportedTextFilesExtenstions
+                                  extensions: ['cql', 'sql', 'txt']
                                 },
                                 {
                                   name: I18next.capitalize(I18next.t('all files')),
@@ -7510,20 +7363,18 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                              * The Go build answers with grants, not paths: each file is named 'grant:<token>' from here on, which the main process
                              * redeems when the file is run, and shown by its name
                              */
-                            if (window.__goIPC !== undefined) {
-                              window.__goGrantNames = window.__goGrantNames || {}
+                            window.__goGrantNames = window.__goGrantNames || {}
 
-                              filesPaths = filesPaths.filter((file) => typeof file == 'string' || (file != null && typeof file.token == 'string')).map((file) => {
-                                if (typeof file == 'string')
-                                  return file
+                            filesPaths = filesPaths.filter((file) => typeof file == 'string' || (file != null && typeof file.token == 'string')).map((file) => {
+                              if (typeof file == 'string')
+                                return file
 
-                                window.__goGrantNames[`grant:${file.token}`] = `${file.name}`
+                              window.__goGrantNames[`grant:${file.token}`] = `${file.name}`
 
-                                return `grant:${file.token}`
-                              })
-                            }
+                              return `grant:${file.token}`
+                            })
 
-                            let displayName = (filePath) => window.__goIPC !== undefined ? (window.__goGrantNames || {})[filePath] || '-' : filePath
+                            let displayName = (filePath) => (window.__goGrantNames || {})[filePath] || '-'
 
                             if (filesPaths.length <= 0)
                               return
@@ -7560,10 +7411,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                                 try {
                                   // The Go build asks the main process for the size of a granted file, below
-                                  if (window.__goIPC !== undefined)
-                                    throw 'grant'
-
-                                  fileStats = FS.statSync(filePath)
+                                  throw 'grant'
                                 } catch (e) {
                                   if (e == 'grant')
                                     fileStats = {
@@ -7577,9 +7425,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                                  <ion-icon name="sort" style="font-size: 130%;"></ion-icon>
                                                </div>
                                                <div class="file-info">
-                                                 <div class="path">${window.__goIPC !== undefined ? displayName(filePath).replace(/[<>&"']/g, '') : filePath.slice(1)}</div>
+                                                 <div class="path">${displayName(filePath).replace(/[<>&"']/g, '')}</div>
                                                  <div class="metadata">
-                                                   <span class="badge rounded-pill badge-secondary" ${fileStats.size <= 0 || window.__goIPC !== undefined ? 'hidden' : ''}><span mulang="size" capitalize></span>: ${Bytes(fileStats.size)}</span>
+                                                   <span class="badge rounded-pill badge-secondary" ${'hidden'}><span mulang="size" capitalize></span>: ${Bytes(fileStats.size)}</span>
                                                    <span class="badge rounded-pill badge-secondary" ${fileStats.size > 0 ? 'hidden' : ''}>The file is either missing or inaccessible</span>
                                                  </div>
                                                </div>
@@ -7594,7 +7442,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   cqlFileElement.data('path', filePath)
 
                                   // The Go build: the size of a granted file, which the grant keeps for the run
-                                  if (window.__goIPC !== undefined && `${filePath}`.startsWith('grant:'))
+                                  if (`${filePath}`.startsWith('grant:'))
                                     IPCRenderer.invoke('grant:stat', {
                                       token: `${filePath}`.slice(6)
                                     }).then((info) => {
@@ -7703,22 +7551,18 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                       {
                         // The Go build has a frame, and a button to open the page in a window, see `axonOpsFrame`
-                        if (window.__goIPC !== undefined)
-                          axonOpsFrame.addOpenButton(workareaElement.find('div.axonops-webview-actions'), axonOpsFrame.tab(workareaElement))
+                        axonOpsFrame.addOpenButton(workareaElement.find('div.axonops-webview-actions'), axonOpsFrame.tab(workareaElement))
 
                         let axonOpsIntegrationWebviewActionsBtns = workareaElement.find('div.axonops-webview-actions').children('div.webview-action.btn:not([action="open-window"])')
 
                         axonOpsIntegrationWebviewActionsBtns.click(function() {
                           let action = $(this).attr('action'),
-                            axonOpsIntegrationWebview = window.__goIPC !== undefined ? axonOpsFrame.tab(workareaElement) : workareaElement.find('div.tab-pane[tab="axonops-integration"]').find('webview')
+                            axonOpsIntegrationWebview = axonOpsFrame.tab(workareaElement)
 
                           switch (action) {
                             case 'home': {
                               try {
-                                if (window.__goIPC !== undefined)
-                                  axonOpsFrame.load(axonOpsIntegrationWebview, $(this).attr('home-url'))
-                                else
-                                  axonOpsIntegrationWebview.attr('src', $(this).attr('home-url'))
+                                axonOpsFrame.load(axonOpsIntegrationWebview, $(this).attr('home-url'))
                               } catch (e) {}
 
                               try {
@@ -7731,10 +7575,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             }
                             case 'refresh': {
                               try {
-                                if (window.__goIPC !== undefined)
-                                  axonOpsFrame.reload(axonOpsIntegrationWebview)
-                                else
-                                  axonOpsIntegrationWebview[0].reloadIgnoringCache()
+                                axonOpsFrame.reload(axonOpsIntegrationWebview)
                               } catch (e) {}
                               break
                             }
@@ -8136,28 +7977,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                         throw 0
 
                                       // Append the `webview`; the Go build has a sandboxed frame instead, see `axonOpsFrame`
-                                      if (window.__goIPC !== undefined)
-                                        axonOpsFrame.localCluster($(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
-                                      else
-                                        $(`div.tab-pane#_${localClustersAxonopsContentID}`).append($(`<webview src="${axonopsURL}" nodeIntegrationInSubFrames nodeintegration preload="${Path.join(__dirname, '..', 'js', 'axonops', 'agent-webview.js')}"></webview>`).show(function() {
-                                        // Point at the webview element
-                                        let webView = $(this)[0]
-
-                                        // Reload it after 1s of creation
-                                        try {
-                                          setTimeout(() => webView.reloadIgnoringCache(), 1000)
-                                        } catch (e) {}
-
-                                        // Once the content inside the webview is ready/loaded
-                                        webView.addEventListener('dom-ready', () => {
-                                          // Once a message from the IPC is received
-                                          webView.addEventListener(`ipc-message`, (event) => {
-                                            // If it's a request to reload the webview then reload it
-                                            if (event.channel == 'reload-webview')
-                                              webView.reloadIgnoringCache()
-                                          })
-                                        })
-                                      }))
+                                      axonOpsFrame.localCluster($(`div.tab-pane#_${localClustersAxonopsContentID}`), axonopsURL)
 
                                       // Clicks the globe icon in the connection's info
                                       $(`div[content="workarea"] div.workarea[connection-id="${connectionID}"]`).find('div.axonops-agent').click(() => {
@@ -8373,12 +8193,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                       })
 
                       // If we have a private key then show it to the user; the Go build shows that one is kept, as the page holds only its ciphertext
-                      stagedFileInput('ssh-privatekey').removeData('stagedRef').removeData('stagedName').data('saved', window.__goIPC !== undefined && ssh.privatekey != undefined)
+                      stagedFileInput('ssh-privatekey').removeData('stagedRef').removeData('stagedName').data('saved', ssh.privatekey != undefined)
 
                       inputs.push({
                         section: 'none',
                         key: 'ssh-privatekey',
-                        val: window.__goIPC !== undefined ? (ssh.privatekey != undefined ? I18next.capitalize(I18next.t('saved')) : '') : ((ssh.privatekey != undefined) ? ssh.privatekey : '')
+                        val: (ssh.privatekey != undefined ? I18next.capitalize(I18next.t('saved')) : '')
                       })
 
                       // If we have a passphrase then show it to the user
@@ -8476,178 +8296,67 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                       sshPassword = ''
 
                     // If there are saved secrets for the connection; the Go build never decrypts them in the page, it keeps them unless new ones are typed
-                    if (currentConnection.info.secrets != undefined && window.__goIPC === undefined) {
-                      try {
-                        // Get the private key; to decrypt secrets and show them in the dialog
-                        getRSAKey('private', (key) => {
-                          // If the key is empty then something is not correct with the generator tool
-                          if (key.length <= 0)
-                            return showToast(I18next.capitalize(I18next.t('secret keys')), I18next.capitalizeFirstLetter(I18next.t('an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system')) + '.', 'failure')
+                    /**
+                     * There are no saved secrets for the connection
+                     *
+                     * Empty the `inputs` array
+                     */
+                    inputs = []
 
-                          // Try to decrypt both; username and password
-                          username = decryptText(key, currentConnection.info.secrets.username)
-                          password = decryptText(key, currentConnection.info.secrets.password)
+                    // Push the secrets' input fields
+                    inputs.push({
+                      section: 'none',
+                      key: 'username',
+                    }, {
+                      section: 'none',
+                      key: 'password',
+                    }, {
+                      section: 'none',
+                      key: 'vault-token',
+                    }, {
+                      section: 'none',
+                      key: 'ssh-username',
+                    }, {
+                      section: 'none',
+                      key: 'ssh-password',
+                    }, {
+                      section: 'none',
+                      key: 'ssh-privatekey',
+                    }, {
+                      section: 'none',
+                      key: 'ssh-passphrase',
+                    })
 
-                          // Empty the `inputs` array
-                          inputs = []
+                    // The Go build marks a kept SSH key on its input, which must stay
+                    inputs = inputs.filter((input) => input.key != 'ssh-privatekey')
 
-                          // Push new secrets in the `inputs` array
-                          inputs.push({
-                            section: 'none',
-                            key: 'username',
-                            val: username
-                          }, {
-                            section: 'none',
-                            key: 'password',
-                            val: password
-                          }, {
-                            section: 'none',
-                            key: 'vault-token',
-                            val: decryptText(key, currentConnection.info.secrets.vaultToken)
-                          })
+                    // Loop through the input fields and empty them
+                    inputs.forEach((input) => {
+                      // Get the MDB object for the current input
+                      let object = getElementMDBObject($(`[info-section="${input.section}"][info-key="${input.key}"]`))
 
-                          // Check if SSH username is provided
-                          try {
-                            if (currentConnection.info.secrets.sshUsername == undefined)
-                              throw 0
+                      // Set its saved value
+                      $(object._element).find('input').val('')
 
-                            // Decrypt the SSH username
-                            sshUsername = decryptText(key, currentConnection.info.secrets.sshUsername)
+                      // Update the object
+                      object.update()
+                      setTimeout(() => object._deactivate())
 
-                            // Push it to the `inputs` array; to be shown in the dialog
-                            inputs.push({
-                              section: 'none',
-                              key: 'ssh-username',
-                              val: sshUsername
-                            })
-                          } catch (e) {
-                            try {
-                              errorLog(e, 'connections')
-                            } catch (e) {}
-                          }
+                      // If the current input is not a file selector then skip this try-catch block
+                      if ($(object._element).attr('file-name') == undefined)
+                        return
 
-                          // Check if SSH password is provided
-                          try {
-                            if (currentConnection.info.secrets.sshPassword == undefined)
-                              throw 0
-
-                            // Decrypt the SSHS password
-                            sshPassword = decryptText(key, currentConnection.info.secrets.sshPassword)
-
-                            // Push it to the `inputs` array
-                            inputs.push({
-                              section: 'none',
-                              key: 'ssh-password',
-                              val: sshPassword
-                            })
-                          } catch (e) {
-                            try {
-                              errorLog(e, 'connections')
-                            } catch (e) {}
-                          }
-
-                          // Check if SSH private key passphrase is provided
-                          try {
-                            if (currentConnection.info.secrets.sshPassphrase == undefined)
-                              throw 0
-
-                            // Decrypt the SSHS password
-                            sshPassphrase = decryptText(key, currentConnection.info.secrets.sshPassphrase)
-
-                            // Push it to the `inputs` array
-                            inputs.push({
-                              section: 'none',
-                              key: 'ssh-passphrase',
-                              val: sshPassphrase
-                            })
-                          } catch (e) {
-                            try {
-                              errorLog(e, 'connections')
-                            } catch (e) {}
-                          }
-
-                          // Loop through secrets' inputs and set their value
-                          inputs.forEach((input) => {
-                            // Get the MDB object for the current input
-                            let object = getElementMDBObject($(`[info-section="${input.section}"][info-key="${input.key}"]`))
-
-                            // Set its saved value
-                            $(object._element).find('input').val(input.val)
-
-                            // Update the object
-                            object.update()
-                            setTimeout(() => object._deactivate())
-                          })
-                        })
-                      } catch (e) {
-                        try {
-                          errorLog(e, 'connections')
-                        } catch (e) {}
-                      }
-                    } else {
                       /**
-                       * There are no saved secrets for the connection
-                       *
-                       * Empty the `inputs` array
+                       * Update the tooltip's content and state
+                       * Get the object
                        */
-                      inputs = []
+                      let tooltipObject = getElementMDBObject($(object._element).find('input'), 'Tooltip')
 
-                      // Push the secrets' input fields
-                      inputs.push({
-                        section: 'none',
-                        key: 'username',
-                      }, {
-                        section: 'none',
-                        key: 'password',
-                      }, {
-                        section: 'none',
-                        key: 'vault-token',
-                      }, {
-                        section: 'none',
-                        key: 'ssh-username',
-                      }, {
-                        section: 'none',
-                        key: 'ssh-password',
-                      }, {
-                        section: 'none',
-                        key: 'ssh-privatekey',
-                      }, {
-                        section: 'none',
-                        key: 'ssh-passphrase',
-                      })
-
-                      // The Go build marks a kept SSH key on its input, which must stay
-                      if (window.__goIPC !== undefined)
-                        inputs = inputs.filter((input) => input.key != 'ssh-privatekey')
-
-                      // Loop through the input fields and empty them
-                      inputs.forEach((input) => {
-                        // Get the MDB object for the current input
-                        let object = getElementMDBObject($(`[info-section="${input.section}"][info-key="${input.key}"]`))
-
-                        // Set its saved value
-                        $(object._element).find('input').val('')
-
-                        // Update the object
-                        object.update()
-                        setTimeout(() => object._deactivate())
-
-                        // If the current input is not a file selector then skip this try-catch block
-                        if ($(object._element).attr('file-name') == undefined)
-                          return
-
-                        /**
-                         * Update the tooltip's content and state
-                         * Get the object
-                         */
-                        let tooltipObject = getElementMDBObject($(object._element).find('input'), 'Tooltip')
-
-                        try {
-                          // Disable the tooltip
-                          tooltipObject.disable()
-                        } catch (e) {}
-                      })
-                    }
+                      try {
+                        // Disable the tooltip
+                        tooltipObject.disable()
+                      } catch (e) {}
+                    })
                   })
                 } catch (e) {}
 
@@ -8770,32 +8479,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
               // Clicks the folder button
               $(`div.btn[button-id="${folderBtnID}"]`).click(() => {
                 // The Go build names the connection and Go finds its folder
-                if (window.__goIPC !== undefined)
-                  return IPCRenderer.invoke('shell:open-folder', {
-                    kind: 'connection',
-                    workspaceId: getAttributes(connectionElement, 'data-workspace-id'),
-                    folder: getAttributes(connectionElement, 'data-folder')
-                  }).catch(() => {})
-
-                // Define the initial element's path variable
-                let elementPath = ''
-
-                try {
-                  // If the current workspace is the sandbox then skip this try-catch block
-                  if (isSandbox)
-                    throw 0
-
-                  // Get the connection's path
-                  elementPath = Path.join(getWorkspaceFolderPath(getAttributes(connectionElement, 'data-workspace-id')), getAttributes(connectionElement, 'data-folder'))
-                } catch (e) {
-                  // Get the sandbox project's path
-                  elementPath = Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'localclusters', getAttributes(connectionElement, 'data-folder'))
-                }
-
-                // Open the final path
-                try {
-                  Open(elementPath)
-                } catch (e) {}
+                return IPCRenderer.invoke('shell:open-folder', {
+                  kind: 'connection',
+                  workspaceId: getAttributes(connectionElement, 'data-workspace-id'),
+                  folder: getAttributes(connectionElement, 'data-folder')
+                }).catch(() => {})
               })
 
               $(`div.btn[button-id="${axonOpsIntegrationBtnID}"]`).click(function() {
@@ -8895,37 +8583,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 } catch (e) {}
 
                 // The Go/Wails build: one channel stops a test, and the main process closes the tunnel the test opened
-                if (window.__goIPC !== undefined) {
-                  IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
+                IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
 
-                  return showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process for the connection [b]$data[/b] in workspace [b]$data[/b] has been terminated with success', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)]) + '.'), 'success')
-                }
-
-                try {
-                  if (!isSSHTunnelNeeded)
-                    throw 0
-
-                  // Attempt to close the SSH tunnel if it has already been created
-                  try {
-                    IPCRenderer.send('ssh-tunnel:close', connectionID)
-                  } catch (e) {}
-
-                  // Send a request to terminate the SSH tunnel creation process
-                  IPCRenderer.send(`ssh-tunnel:terminate`, sshTunnelCreationRequestID)
-
-                  // Show success feedback to the user
-                  showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process for the connection [b]$data[/b] in workspace [b]$data[/b] has been terminated with success', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)]) + '.'), 'success')
-                } catch (e) {}
-
-                // Send request to the main thread to terminate the current ongoing connection test process
-                IPCRenderer.send(`process:terminate:${testConnectionProcessID}`)
-
-                // Make sure to remove all previous listeners to prevent duplication
-                IPCRenderer.removeAllListeners(`process:terminate:${testConnectionProcessID}:result`)
-
-                // Once the termination status is received
-                if (!isSSHTunnelNeeded)
-                  IPCRenderer.on(`process:terminate:${testConnectionProcessID}:result`, (_, status) => showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData(status ? 'the testing process for the connection [b]$data[/b] in workspace [b]$data[/b] has been terminated with success' : 'something went wrong, failed to terminate the testing process of connection [b]$data[/b] in workspace [b]$data[/b]', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)]) + '.'), status ? 'success' : 'failure'))
+                return showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process for the connection [b]$data[/b] in workspace [b]$data[/b] has been terminated with success', [getAttributes(connectionElement, 'data-name'), getWorkspaceName(workspaceID)]) + '.'), 'success')
               })
             })
             // End of handling the `click` events for actions buttons
@@ -8962,7 +8622,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                  */
                 try {
                   // Read the `cqlsh.rc` file
-                  let content = window.__goIPC !== undefined ? ((await Modules.Connections.getConnections(workspaceID)).find((_connection) => _connection.info.id == connectionID) || {}).cqlshrc : await FS.readFile(cqlshrcPath, 'utf8')
+                  let content = ((await Modules.Connections.getConnections(workspaceID)).find((_connection) => _connection.info.id == connectionID) || {}).cqlshrc
 
                   // Convert content to UTF-8 string
                   content = content.toString()
@@ -9039,30 +8699,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   let [username, password] = getAttributes(connectionElement, ['data-username', 'data-password'])
 
                   // Make sure both are defined, and not empty, and the credentials don't come from Vault
-                  if (window.__goIPC !== undefined || creationData.vault != undefined || [username, password].some((secret) => secret == undefined || secret.trim().length <= 0))
-                    throw 0
-
-                  // Add them in the `creationData.secrets`
-                  creationData.secrets = {
-                    username: username,
-                    password: password
-                  }
-
-                  // As username exists; decrypt it and check if it is `cassandra`; to give a warning to the user if it is `true`
-                  getRSAKey('private', (key) => {
-                    // If we didn't get the key, just stop this subprocess
-                    if (key.length <= 0)
-                      return
-
-                    // Decrypt the username
-                    let usernameDecrypted = decryptText(key, username)
-
-                    // If the username is `cassandra` then warn the user about that
-                    if (usernameDecrypted == 'cassandra') {
-                      // Show it in the interactive terminal
-                      addBlock($(`#_${info.cqlshSessionContentID}_container`), getRandom.id(10), 'This connection is using the default `cassandra` user.', null, true, 'warning', true)
-                    }
-                  })
+                  throw 0
                 } catch (e) {
                   try {
                     errorLog(e, 'connections')
@@ -9109,49 +8746,17 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 // Get variables manifest and values
                 try {
                   // The Go build passes no variables, and the session is created from the saved connection
-                  if (window.__goIPC !== undefined)
-                    throw 0
-
-                  // Define JSON object which will hold the names of the temporary files
-                  let files = {}
-
-                  // Loop through the names of the content
-                  for (let name of ['manifest', 'values']) {
-                    // Get the content from the OS keychain
-                    let content = name == 'manifest' ? await Keytar.findPassword(`AxonOpsWorkbenchVars${I18next.capitalize(name)}`) : JSON.stringify(await retrieveAllVariables(true))
-
-                    // Create a name for the temporary file
-                    files[name] = Path.join(OS.tmpdir(), Sanitize(`${getRandom.id(20)}.aocwtmp`))
-
-                    // Create the temporary file with related content
-                    await FS.writeFileSync(files[name], content || '')
-                  }
-
-                  // Update the creation data to adopt the variables' info
-                  creationData = {
-                    ...creationData,
-                    variables: {
-                      ...files
-                    }
-                  }
+                  throw 0
                 } catch (e) {}
 
                 // Send a request to create a pty instance and connect with the connection
-                if (window.__goIPC !== undefined) {
-                  // The Go/Wails build: the main process reads the saved connection and its credentials itself
-                  IPCRenderer.send('pty:create', {
-                    id: connectionID,
-                    workspaceID: getActiveWorkspaceID(),
-                    // Typed in the connect prompt, if the connection asked for them
-                    credentials: promptedCredentialsPayload(connectionID)
-                  })
-                } else {
-                  IPCRenderer.send('pty:create', {
-                    ...creationData,
-                    terminalID: info.terminalID,
-                    workspaceID: getActiveWorkspaceID()
-                  })
-                }
+                // The Go/Wails build: the main process reads the saved connection and its credentials itself
+                IPCRenderer.send('pty:create', {
+                  id: connectionID,
+                  workspaceID: getActiveWorkspaceID(),
+                  // Typed in the connect prompt, if the connection asked for them
+                  credentials: promptedCredentialsPayload(connectionID)
+                })
 
                 try {
                   IPCRenderer.removeAllListeners(`pty:connection-status:${connectionID}`)
@@ -9361,53 +8966,19 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
         // Get variables manifest and values
         try {
           // The Go build has no variables in cqlsh.rc files, and no temporary files to pass them in
-          if (isSCBConnection || window.__goIPC !== undefined)
-            throw 0
-
-          // Define JSON object which will hold the names of the temporary files
-          let files = {}
-
-          // Loop through the names of the content
-          for (let name of ['manifest', 'values']) {
-            // Get the content from the OS keychain
-            let content = name == 'manifest' ? await Keytar.findPassword(`AxonOpsWorkbenchVars${I18next.capitalize(name)}`) : JSON.stringify(await retrieveAllVariables(true))
-
-            // Create a name for the temporary file
-            files[name] = Path.join(OS.tmpdir(), Sanitize(`${getRandom.id(20)}.aocwtmp`))
-
-            // Create the temporary file with related content
-            await FS.writeFileSync(files[name], content || '')
-          }
-
-          // Update the creation data to adopt the variables' info
-          testData = {
-            ...testData,
-            variables: {
-              ...files
-            }
-          }
+          throw 0
         } catch (e) {}
 
         // Send test request to the main thread and pass the final `testData`
-        if (window.__goIPC !== undefined) {
-          // The Go/Wails build: the main process reads the saved connection and its credentials itself
-          IPCRenderer.send('pty:test-connection', {
-            workspaceID: getActiveWorkspaceID(),
-            processID: testConnectionProcessID,
-            requestID,
-            connectionID,
-            // Typed in the connect prompt, if the connection asked for them
-            credentials: promptedCredentialsPayload(connectionID)
-          })
-        } else {
-          IPCRenderer.send('pty:test-connection', {
-            workspaceID: getActiveWorkspaceID(),
-            processID: testConnectionProcessID,
-            requestID,
-            ...testData,
-            ...sshInfo
-          })
-        }
+        // The Go/Wails build: the main process reads the saved connection and its credentials itself
+        IPCRenderer.send('pty:test-connection', {
+          workspaceID: getActiveWorkspaceID(),
+          processID: testConnectionProcessID,
+          requestID,
+          connectionID,
+          // Typed in the connect prompt, if the connection asked for them
+          credentials: promptedCredentialsPayload(connectionID)
+        })
 
         // Once a response from the main thread has been received
         IPCRenderer.on(`pty:test-connection:${requestID}`, (_, result) => {
@@ -9542,7 +9113,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   throw 0
 
                 // The Go build runs only the programs approved for a saved connection
-                if (window.__goIPC !== undefined && !scripts.go) {
+                if (!scripts.go) {
                   Modules.Connections.warnScriptsSkipped('post')
 
                   throw 0
@@ -9666,7 +9237,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
             throw 0
 
           // The Go build runs only the programs approved for a saved connection
-          if (window.__goIPC !== undefined && !scripts.go) {
+          if (!scripts.go) {
             Modules.Connections.warnScriptsSkipped('pre')
 
             throw 0

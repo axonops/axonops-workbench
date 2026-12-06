@@ -33,9 +33,7 @@
     "webview": 4
   },
   "renderer/js/events/connections/events-get-connections.js": {
-    "fs_sync": 3,
-    "go_ipc": 35,
-    "webview": 6
+    "webview": 3
   },
   "renderer/js/init.js": {
     "fs_sync": 2,

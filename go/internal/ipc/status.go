@@ -115,7 +115,7 @@ var deferred = merge(
 // orphans lists channels with nothing to implement.
 var orphans = merge(
 	group("sent by the renderer, no handler in the main process", "pty:data", "pty:check-connection"),
-	group("listened on, never sent by the main process", "connection:check-connection:*:*", "process:terminate:*:result"),
+	group("listened on, never sent by the main process", "connection:check-connection:*:*"),
 	group("bash terminal: the code that creates the session is commented out",
 		"pty:*-bash-*:command:bash-session", "pty:*-bash-*:data:bash-session", "pty:create:bash-session"),
 	group("only the main process sends it, to its hidden window, as part of ssh-tunnel:terminate; no page sends it. "+

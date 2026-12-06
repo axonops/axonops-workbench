@@ -161,3 +161,28 @@ Columns: ID, area, Electron evidence, Go status and evidence, severity, fix size
 - Real `docker compose` and Podman runs; the local-cluster migration of older compose files (`custom_modules/renderer/docker-migration.js` against `go/internal/services/docker/migrate.go`).
 - Behaviour of old `containersManagementToolsPaths` values (D13).
 - CSV, JSON and PDF export through the save dialog (matrix row 26) and the blob preview round trip.
+
+## 7. Design: pre and post connection scripts (F6)
+
+Status: designed here, implemented in `go/internal/services/scripts` and the `scripts:*` channels.
+
+**What Electron did.** `[preconnect]` and `[postconnect]` in `cqlsh.rc` list script paths. Before a connect (or after a disconnect) the renderer sent each path to `script:run`, the main process ran it through a shell (`node-cmd`, the path in double quotes) and the connect went on only if the output parsed to 0 and stderr was empty.
+
+**Why the paths in `cqlsh.rc` are not run.** The file is written by the page, so those paths are raw renderer input. The Go build keeps showing the existing warning for them and continues the connect, as before. A script is set up again once, from a dialog.
+
+**Model.**
+
+| Part | Rule |
+|------|------|
+| Where a script comes from | An open-file dialog grant only. `files.Manager.TakeFile` (Go only, not on `files.Service`) redeems it and gives Go the resolved path. The page sends a grant, a phase and the workspace and connection IDs; it never sends or receives a path. |
+| Where it is kept | `connection-scripts.json` in the config folder (0600, atomic write), written by Go only. The config folder is not a files root, so the page cannot write it. It is per user and per machine, never inside a workspace, so a workspace received through source control cannot bring a script or an enabled flag with it. Keyed by workspace ID and connection ID; at most 8 scripts per phase. |
+| What is stored | Absolute path, SHA-256 of the content at pick time, base name. The page is given an opaque ID and the base name. |
+| Allowed files | Absolute, a regular file (not a link) when checked, at most 1 MiB, executable (Unix mode bits; on Windows `.exe` or `.com` only, because `.bat` and `.cmd` run through `cmd.exe`), and not inside a files root or the config folder (the same guard as the containers tool folders, `docker.InsideRoots`). Checked when picked and again at every run. |
+| Enabling | Off by default. A new pick, a removal or a changed list sets it off. Turning it on shows a native message box built in Go that names the connection's scripts by base name; the answer is the button, no answer (dismissed or timed out) is "no". A page cannot toggle it without that box. |
+| Running | `scripts:run {workspaceID, connectionID, phase}` runs the connection's scripts of that phase one after the other and stops at the first failure. Not enabled, a changed file (hash differs), a missing file or a file that no longer passes the checks refuse the run. Pre scripts failing stop the connect; post scripts failing show an error. One run per connection at a time. |
+| Process | `exec.Command(path)` with no arguments and no shell. The environment is built from an allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TZ`, `TMPDIR` on Unix; `PATH`, `PATHEXT`, `SystemRoot`, `SystemDrive`, `TEMP`, `TMP`, `USERPROFILE`, `USERNAME` on Windows); nothing else is passed, so no `*_TOKEN`, `AWS_*`, `SSH_AUTH_SOCK` or proxy variable. Working folder is the script's folder. Standard input is empty. Own process group on Unix, killed as a group on timeout. |
+| Limits | 60 seconds per script (the whole run is capped at 10 minutes), 64 KiB of combined output. Going over the output cap kills the script and fails the run; the output is never truncated and used. |
+| Result | Success is exit code 0. This differs from Electron, which also failed on any stderr text. The output is read only to count it; it is neither shown nor logged. The page gets `{ran}` or a fixed sentinel text with a code: `script-disabled`, `script-changed`, `script-missing`, `script-refused`, `script-start`, `script-failed` (with the 1-based index and the exit code), `script-timeout`, `script-output`, `script-busy`. No error text carries a path, an argument or script output. The log has one line with the phase, index and code. |
+| Scope | Saved connections. The unsaved connection dialog keeps the skip warning. |
+
+**Left out.** Arguments and environment settings per script; showing script output; reading the old `cqlsh.rc` paths as candidates for approval (they are listed as not applied, D5); running a script before a connection test.

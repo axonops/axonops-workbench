@@ -32,24 +32,10 @@
   "renderer/js/events/common/navigation.js": {
     "webview": 4
   },
-  "renderer/js/events/connections/events-connection-dialogs.js": {
-    "fs_sync": 4,
-    "go_ipc": 24
-  },
   "renderer/js/events/connections/events-get-connections.js": {
     "fs_sync": 3,
     "go_ipc": 35,
     "webview": 6
-  },
-  "renderer/js/events/connections/ipc-cql-operations.js": {
-    "go_ipc": 2
-  },
-  "renderer/js/events/connections/ipc-metadata-dialog.js": {
-    "go_ipc": 2
-  },
-  "renderer/js/events/connections/ipc-misc.js": {
-    "go_ipc": 2,
-    "webview": 1
   },
   "renderer/js/init.js": {
     "fs_sync": 2,

@@ -620,37 +620,21 @@
                * The Go build answers with a grant, not a path: the page keeps its token on the input, which shows the file's name,
                * and the COPY statement names the file as 'grant:<token>'; the main process redeems it when the statement runs
                */
-              if (window.__goIPC !== undefined) {
-                let grant = Array.isArray(filePath) && filePath.length > 0 ? filePath[0] : null
+              let grant = Array.isArray(filePath) && filePath.length > 0 ? filePath[0] : null
 
-                if (grant == null || typeof grant.token != 'string')
-                  return
-
-                $(this).val(`${grant.name}`).attr('data-grant-token', grant.token)
-                selectorDiv.attr('file-name', `${grant.name}`)
-
-                setTimeout(() => {
-                  try {
-                    updateActionStatusForCopyTable()
-                  } catch (e) {}
-                })
-
-                return
-              }
-
-              filePath = `${filePath || ''}`
-
-              if (filePath.length <= 0)
+              if (grant == null || typeof grant.token != 'string')
                 return
 
-              $(this).val(filePath)
-              selectorDiv.attr('file-name', Path.basename(filePath))
+              $(this).val(`${grant.name}`).attr('data-grant-token', grant.token)
+              selectorDiv.attr('file-name', `${grant.name}`)
 
               setTimeout(() => {
                 try {
                   updateActionStatusForCopyTable()
                 } catch (e) {}
               })
+
+              return
             })
           })
 
@@ -4701,7 +4685,7 @@
             let isCopyFrom = $('div[action="copy-table"] .types-of-transactions .btn.active').attr('section') == 'copy-from',
               fileInput = isCopyFrom ? $('input#copyTableFilePathFrom') : $('input#copyTableFilePathTo'),
               // The Go build names the file by the grant of the dialog's answer
-              filePath = window.__goIPC !== undefined ? (fileInput.attr('data-grant-token') ? `grant:${fileInput.attr('data-grant-token')}` : '') : fileInput.val().trim(),
+              filePath = (fileInput.attr('data-grant-token') ? `grant:${fileInput.attr('data-grant-token')}` : ''),
               header = $('input#copyTableHeader').prop('checked'),
               delimiter = $('input#copyTableDelimiter').val(),
               nullval = $('input#copyTableNullval').val(),

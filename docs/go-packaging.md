@@ -16,7 +16,9 @@ not been run.
 | Linux deb, rpm, tar.gz (nfpm 2.43.1) | Built on linux/arm64; deb listed with `dpkg-deb -I/-c`, rpm headers and file list read; binary run from the extracted deb under Xvfb. x86_64 not built here |
 | macOS `.app`, zip, dmg, pkg, signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
 | Windows NSIS installer | Built with makensis 3.11 from a cross-built exe (no warnings). Not run on Windows; signing not run |
-| `.github/workflows/go-release.yml` | actionlint clean; never run on GitHub |
+| `.github/workflows/go-release.yml` | YAML parsed (js-yaml); actionlint not available offline; never run on GitHub |
+| SBOM (`scripts/gen-sbom.py`), asset-name check (`scripts/check-assets.sh`, `packaging/assets.txt`) | Run here on the linux/arm64 and windows module lists; tests in `go/tests/release` and `go/internal/services/updater/assets_test.go` |
+| Linux post-install and post-remove scripts | deb built, scripts listed with `dpkg-deb -I`; not installed |
 
 ## Release build
 
@@ -101,6 +103,9 @@ Run `make -C go release` first, then the target for the platform you built on. A
 | `make -C go package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
 | `make -C go package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) | `makensis`; a release built with `GOOS=windows` (cgo off works from Linux) |
 | `make -C go package-macos` | `AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}`, `.sha256sum` each | macOS; unsigned unless the variables below are set |
+| `make -C go package-macos-universal` | `AxonOps.Workbench-<ver>-mac-universal.{zip,dmg,pkg}` | macOS; builds arm64 and amd64 (cgo cross-build), joins them with `scripts/lipo-macos.sh`; what the release workflow uses |
+| `make -C go sbom VERSION=x.y.z` | `sbom.spdx.json`, `sbom.cyclonedx.json` in `dist/packages` | python3; reads every `dist/workbench-*/go-modules.txt` |
+| `make -C go check-assets VERSION=x.y.z` | none; fails when `dist/packages` differs from `packaging/assets.txt` | bash |
 
 Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
 symlink (the binary resolves its real path, so the data is found), `.desktop` file, hicolor
@@ -111,13 +116,36 @@ Resources/axonops-icon-512x512.icns, Info.plist}`, bundle id `com.axonops.workbe
 
 ### Release workflow (`.github/workflows/go-release.yml`)
 
-Manual (`workflow_dispatch`: `tag`, `publish`) on purpose: `release.yml` still runs on `v*` tags
-and would publish to the same release. Cut over by removing that trigger. Jobs: `build`
-(linux amd64 and arm64, macOS arm64 and amd64, windows amd64; `make release REQUIRE_CQLAI=1`,
-package, sign, upload artifact) and `publish` (only with `publish: true`; the only job with
-`contents: write`; combined `SHA256SUMS`, per-file `.sha256sum` kept for the brew job,
-`gh release upload --clobber` to an existing release). Actions are SHA-pinned; secrets are
-passed through `env:` only; signing steps run only when the secrets exist.
+Runs on `v*` tag pushes and by `workflow_dispatch` (`tag`, `publish`). Jobs:
+
+- `build` (linux amd64 and arm64, macOS universal on `macos-15`, windows amd64): `make release REQUIRE_CQLAI=1`
+  (macOS: bundle and stage once, then `make package-macos-universal`), package, sign when the secrets exist,
+  upload `packages-<name>` and `modules-<name>` (the `go-modules.txt` lists).
+  The Wails CLI is not used: the shell is built with `go build` and the tags above.
+- `assemble` (read-only): merges the module lists into `sbom.spdx.json` and `sbom.cyclonedx.json`, writes `SHA256SUMS`
+  (over everything except the per-file `.sha256sum` and itself), and runs `scripts/check-assets.sh` against `packaging/assets.txt`.
+  The per-file `.sha256sum` files stay because the Homebrew job reads them. Output artifact: `release-files`.
+- `publish` (the only job with `contents: write`): runs only when `github.ref_type == 'tag'` and either a tag push with the
+  repository variable `GO_RELEASE_PUBLISH=true`, or a manual run on that tag with `publish` ticked and `tag` equal to it.
+  It waits (up to 10 minutes) for the release to exist, then `gh release upload --clobber`. Branch runs, pull
+  requests and tag pushes without the variable never reach it.
+
+`release.yml` (Electron) still runs on the same tags, creates the draft release and uses some of the same file names
+(the Linux ones, `win-x64.exe`), so `GO_RELEASE_PUBLISH` stays unset until the cut-over. Actions are SHA-pinned (by full commit SHA, resolved earlier with the GitHub API; no new action was added offline); secrets are passed
+through `env:` only; signing steps run only when the secrets exist, otherwise artifacts are unsigned.
+
+### Asset names and the update dialog
+
+The update dialog (`renderer/js/init.js`, "assetPlatform") lists release files whose lower-cased name contains `linux`, `mac` or `win`
+and not `sha256`, then keeps those containing `x64`/`amd64` or `arm64`; if that leaves none it lists all of the platform's files.
+Consequences, all covered by `go/internal/services/updater/assets_test.go`:
+
+- Names stay `AxonOps.Workbench-<ver>-<linux|mac|win>-<arch>.<ext>` (`packaging/assets.txt` is the list; `check-assets.sh` enforces it in the workflow).
+- `SHA256SUMS` and the SBOMs carry no platform word, so they are never offered.
+- macOS files are `-mac-universal`: they match no architecture word, so the fallback lists them for both Intel and Apple silicon.
+- The rpm names (`x86_64`, `aarch64`) match neither architecture word, as in the Electron release: Linux users see the deb and the tar.gz only.
+  Fixing that means changing the shared renderer rule.
+- The Go updater (`internal/services/updater`) lists release assets without choosing among them; it only checks that each name is safe.
 
 Secret names (as in `release.yml`):
 
@@ -131,6 +159,23 @@ Secret names (as in `release.yml`):
 The signing identity names (`Developer ID Application/Installer: AXONOPS Limited (UJ776LUP23)`)
 are set in the workflow; the Installer one is copied from `release.yml`, the Application one
 is inferred from it and must be checked.
+
+## What needs secrets, a Mac or Windows (manual steps)
+
+Nothing below was run. The workflow skips each signing step when its secrets are absent and ships unsigned files.
+
+1. Add the secrets in the table above to the repository (Settings, Secrets and variables, Actions). The Apple ones are all-or-nothing per feature:
+   `CSC_LINK` and `CSC_KEY_PASSWORD` sign the app and dmg; `CSC_INSTALLER_LINK` and `CSC_INSTALLER_KEY_PASSWORD` also make the pkg;
+   `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` notarise and staple. The four `AZURE_*` secrets sign `workbench.exe` and the installer.
+2. Check the signing identity names in the workflow (`Developer ID Application: AXONOPS Limited (UJ776LUP23)` is inferred).
+3. On a Mac: `make -C go deps-node bundle stage-assets package-macos-universal REQUIRE_CQLAI=1 VERSION=x.y.z`, open the app, check
+   `lipo -archs`, `codesign --verify --deep --strict`, `spctl -a -vv`, `xcrun stapler validate`, and the keychain access group with the provisioning profile.
+4. On Windows: install the NSIS file on a clean machine, check WebView2 install, the Start menu entry, uninstall, and `signtool verify /pa`.
+   Add the exe icon, version resource and manifest (`.syso`) first.
+5. Push a test tag (for example `v0.0.1-test1`) with `GO_RELEASE_PUBLISH` unset; download the `release-files` artifact and check it.
+   Delete the tag afterwards. Then set the variable only when the Electron `release.yml` tag trigger is removed.
+6. Not done at all: apt/yum repository upload, Homebrew cask (needs the `mac-universal.zip` hash and a cask update), MSI, artifact attestations,
+   third-party notices, `modernc.org/sqlite` in `go.mod` (needs network).
 
 ## Distro support and documented changes
 
@@ -154,7 +199,7 @@ Changes against the Electron release (issue acceptance criterion "document the c
   webkit2gtk-4.1 and GTK3. Distributions without `webkit2gtk-4.1` (older than Debian 12 / Ubuntu
   22.04) are no longer supported. The CI runner image sets the glibc floor (now ubuntu-24.04).
 - `--no-sandbox` is gone; the `.desktop` entry keeps name, keywords, icon and the Development category, and adds `StartupWMClass=axonops-workbench`, the program name the app sets, so the window groups with its launcher.
-- macOS keeps zip, dmg and pkg; the macOS x64 build runs on a native Intel runner, not Rosetta.
+- macOS keeps zip, dmg and pkg but as one universal build (`-mac-universal`) instead of `-mac-arm64` and `-mac-x64`; the Homebrew cask, when ported, must use the new name.
 - Windows arm64 is not built (Electron did not either); the scripts accept it.
 
 ## Not verified here
@@ -165,7 +210,7 @@ Changes against the Electron release (issue acceptance criterion "document the c
   not hash-checked), signing. The exe has no icon, version resource or manifest: add a `.syso`
   (`go-winres` or `wails3 generate syso`) before release; not done because the tool could not be
   fetched to test it.
-- Linux x86_64 packages, installing the rpm, the AppImage question for a future release.
+- Linux x86_64 packages, installing the rpm or the deb postinst on a real system.
 - `go-release.yml` on GitHub; `make` and `nsis` installation on `windows-latest` (installed with choco).
 - Reproducibility of the packages (the tar.gz is normalised; deb/rpm timestamps are not checked).
 
@@ -174,8 +219,7 @@ Changes against the Electron release (issue acceptance criterion "document the c
 - Run the workflow on a test tag with the secrets set and fix what breaks; check the signing identities.
 - Decide the cut-over from `release.yml` (tag trigger, brew cask, SBOM job) and the MSI.
 - Windows exe resources; Windows arm64 if wanted.
-- Artifact attestations (`id-token: write` and `attestations: write` on the publish job only) and a
-  CycloneDX SBOM; `go-modules.txt` stays the SBOM until then.
+- Artifact attestations (`id-token: write` and `attestations: write` on the publish job only). The SBOM lists Go modules only, without licence data.
 - `modernc.org/sqlite` is not in `go.mod` (the first start now writes its own `app-config.cfg`)
   (no About credits in a release until it is).
 - Binary size (79 MB) is above the 20-40 MB goal.

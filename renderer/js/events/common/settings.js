@@ -69,7 +69,6 @@
         // Get chosen display language and if it's from right to left
         [chosenDisplayLanguage, languageRTL] = getAttributes($('input#languageUI'), ['hidden-value', 'rtl']),
         containersManagementTool = 'none',
-        toolExtraPaths = $('input#toolExtraPaths').val(),
         savedShortcutsContainer = $(`div.modal-section[section="shortcuts"]`).find(`div.saved-shortcuts`)
 
       // Set RTL class if the language needs that
@@ -119,9 +118,7 @@
           config.set('updates', 'checkForUpdates', checkForUpdatesOnLanuch)
           config.set('updates', 'autoUpdate', autoUpdateWithNotification)
 
-          // The Go build changes these folders as they are picked (see the tool's extra folders below), not with the rest of the settings
-          if (containersManagementTool != 'none' && window.__goIPC === undefined)
-            config.set('containersManagementToolsPaths', containersManagementTool, toolExtraPaths)
+          // The tool's extra folders change as they are picked (see below), not with the rest of the settings
 
           // Set the updated settings
           Modules.Config.setConfig(config)
@@ -169,39 +166,6 @@
           errorLog(e, 'common')
         } catch (e) {}
       }
-    })
-  })
-
-  // Attempt to change the `content protection` checkbox status
-  $('input#contentProtection[type="checkbox"]').add($('input#enableAIAssistant[type="checkbox"]')).change(function(event) {
-    // The Go build has no system prompt to authenticate with, so the toggle applies as it is
-    if (window.__goIPC !== undefined)
-      return
-
-    // Get both; the initial status and whether or not the user has passed the authentication process
-    isAuthenticated = getAttributes($(this), ['data-authenticated'])
-
-    // Based on the given result the process may be skipped and no need for an authentication process
-    if (isAuthenticated != 'false')
-      return
-
-    // Get the new/updated status
-    let newStatus = $(this).prop('checked')
-
-    // Make sure it won't be applied till the authentication process is completed with success
-    $(this).prop('checked', !newStatus)
-
-    // Show sudo prompt
-    promptSudo((authenticated) => {
-      // If the authentication failed then stop the process and don't apply the new status
-      if (!authenticated)
-        return
-
-      // Apply the new status
-      $(this).prop('checked', newStatus)
-
-      // The authentication process result will be saved till the new settings applied
-      $(this).attr('data-authenticated', 'true')
     })
   })
 
@@ -423,61 +387,32 @@
     // Disable the proceed button
     $(this).attr('disabled', '')
 
-    // Get the public key; to be used for the credentials encryption process (the Go build has none: see `getSecretsKey`)
+    // Get the public key; to be used for the credentials encryption process (see `getSecretsKey`)
     getSecretsKey((key) => {
       /**
-       * The Go build keeps what was typed in memory, not in the connection's attributes
+       * What was typed is kept in memory, not in the connection's attributes
        * The test or connect request carries it to the main process, and it is forgotten once the request is done
        */
-      if (window.__goIPC !== undefined) {
-        let typed = (value) => value.trim().length <= 0 ? undefined : value,
-          credentials = {}
+      let typed = (value) => value.trim().length <= 0 ? undefined : value,
+        credentials = {}
 
-        if (onlyOneSection == 'auth' || onlyOneSection == '')
-          credentials = isVault ? {
-            vaultToken: typed(credentialsArray.vaulttoken.trim())
-          } : {
-            username: typed(credentialsArray.authusername),
-            password: typed(credentialsArray.authpassword)
-          }
-
-        if (onlyOneSection == 'ssh' || onlyOneSection == '')
-          credentials = {
-            ...credentials,
-            sshUsername: typed(credentialsArray.sshusername),
-            sshPassword: typed(credentialsArray.sshpassword),
-            sshPassphrase: typed(credentialsArray.sshpassphrase)
-          }
-
-        setPromptedCredentials(connectionID, credentials)
-      }
-
-      try {
-        // If the `DB authentication` section is not required then skip this try-catch block
-        if (window.__goIPC !== undefined || onlyOneSection != 'auth' && onlyOneSection != '')
-          throw 0
-
-        // Set the DB auth credentials
-        connectionElement.attr(isVault ? {
-          'data-vault-token': credentialsArray.vaulttoken.trim().length <= 0 ? null : encryptText(key, credentialsArray.vaulttoken.trim())
+      if (onlyOneSection == 'auth' || onlyOneSection == '')
+        credentials = isVault ? {
+          vaultToken: typed(credentialsArray.vaulttoken.trim())
         } : {
-          'data-username': credentialsArray.authusername.trim().length <= 0 ? null : encryptText(key, credentialsArray.authusername),
-          'data-password': credentialsArray.authpassword.trim().length <= 0 ? null : encryptText(key, credentialsArray.authpassword)
-        })
-      } catch (e) {}
+          username: typed(credentialsArray.authusername),
+          password: typed(credentialsArray.authpassword)
+        }
 
-      try {
-        // If the `SSH authentication` section is not required then skip this try-catch block
-        if (window.__goIPC !== undefined || onlyOneSection != 'ssh' && onlyOneSection != '')
-          throw 0
+      if (onlyOneSection == 'ssh' || onlyOneSection == '')
+        credentials = {
+          ...credentials,
+          sshUsername: typed(credentialsArray.sshusername),
+          sshPassword: typed(credentialsArray.sshpassword),
+          sshPassphrase: typed(credentialsArray.sshpassphrase)
+        }
 
-        // Set the SSH credentials
-        connectionElement.attr({
-          'data-ssh-username': credentialsArray.sshusername.trim().length <= 0 ? null : encryptText(key, credentialsArray.sshusername),
-          'data-ssh-password': credentialsArray.sshpassword.trim().length <= 0 ? null : encryptText(key, credentialsArray.sshpassword),
-          'data-ssh-passphrase': credentialsArray.sshpassphrase.trim().length <= 0 ? null : encryptText(key, credentialsArray.sshpassphrase)
-        })
-      } catch (e) {}
+      setPromptedCredentials(connectionID, credentials)
 
       // Check if the user wants to save any of the given credentials
       try {
@@ -672,13 +607,11 @@
     pathIsAbsolute = OS.platform() == 'win32' ? Path.win32.isAbsolute : Path.isAbsolute
 
   /**
-   * The Go build
    * The page cannot look at a folder, so the folders are picked in a native dialog, which gives the page a grant and not a path
    * The main process checks the folder, keeps it, and answers with the lists and the status of each folder
    * Adding and removing take effect at once; they are not part of what the save button saves
    */
-  let isGoBuild = window.__goIPC !== undefined,
-    toolPathsBox = toolExtraPathsDivElement.find('div.tool-paths'),
+  let toolPathsBox = toolExtraPathsDivElement.find('div.tool-paths'),
     toolPathsList = toolPathsBox.find('div.tool-paths-list'),
     shownTool = ''
 
@@ -713,60 +646,58 @@
     }, () => toolPathsToast('the folders could not be read'))
   }
 
-  if (isGoBuild) {
-    toolExtraPathsDivElement.find('div.form-outline').hide()
-    toolPathsBox.prop('hidden', false)
+  toolExtraPathsDivElement.find('div.form-outline').hide()
+  toolPathsBox.prop('hidden', false)
 
-    toolPathsBox.find('button.tool-paths-add').click(function() {
-      let tool = shownTool,
-        requestID = getRandom.id(10)
+  toolPathsBox.find('button.tool-paths-add').click(function() {
+    let tool = shownTool,
+      requestID = getRandom.id(10)
 
-      if (tool.length <= 0)
+    if (tool.length <= 0)
+      return
+
+    IPCRenderer.on(`dialog:${requestID}`, (_, grants) => {
+      try {
+        IPCRenderer.removeAllListeners(`dialog:${requestID}`)
+      } catch (e) {}
+
+      // The dialog was cancelled
+      if (!Array.isArray(grants) || grants.length <= 0 || typeof grants[0].token != 'string')
         return
 
-      IPCRenderer.on(`dialog:${requestID}`, (_, grants) => {
-        try {
-          IPCRenderer.removeAllListeners(`dialog:${requestID}`)
-        } catch (e) {}
-
-        // The dialog was cancelled
-        if (!Array.isArray(grants) || grants.length <= 0 || typeof grants[0].token != 'string')
-          return
-
-        IPCRenderer.invoke('settings:tool-paths:add', {
-          tool,
-          grant: grants[0].token
-        }).then((result) => {
-          if (tool == shownTool && result != null)
-            drawToolPaths(result.tools)
-
-          let messageKey = toolPathAddMessageKey(result != null ? `${result.status}` : '')
-
-          if (messageKey.length > 0)
-            toolPathsToast(messageKey)
-        }, () => toolPathsToast(toolPathAddMessageKey('')))
-      })
-
-      IPCRenderer.send('dialog:create', {
-        id: requestID,
-        title: I18next.capitalizeFirstLetter(I18next.t('select the folder that contains the containers tool')),
-        properties: ['openDirectory', 'showHiddenFiles']
-      })
-    })
-
-    toolPathsList.on('click', 'button.remove', function() {
-      let tool = shownTool,
-        id = `${$(this).closest('div.tool-path').attr('data-id')}`
-
-      IPCRenderer.invoke('settings:tool-paths:remove', {
+      IPCRenderer.invoke('settings:tool-paths:add', {
         tool,
-        id
-      }).then((tools) => {
-        if (tool == shownTool)
-          drawToolPaths(tools)
-      }, () => toolPathsToast('the folder could not be removed'))
+        grant: grants[0].token
+      }).then((result) => {
+        if (tool == shownTool && result != null)
+          drawToolPaths(result.tools)
+
+        let messageKey = toolPathAddMessageKey(result != null ? `${result.status}` : '')
+
+        if (messageKey.length > 0)
+          toolPathsToast(messageKey)
+      }, () => toolPathsToast(toolPathAddMessageKey('')))
     })
-  }
+
+    IPCRenderer.send('dialog:create', {
+      id: requestID,
+      title: I18next.capitalizeFirstLetter(I18next.t('select the folder that contains the containers tool')),
+      properties: ['openDirectory', 'showHiddenFiles']
+    })
+  })
+
+  toolPathsList.on('click', 'button.remove', function() {
+    let tool = shownTool,
+      id = `${$(this).closest('div.tool-path').attr('data-id')}`
+
+    IPCRenderer.invoke('settings:tool-paths:remove', {
+      tool,
+      id
+    }).then((tools) => {
+      if (tool == shownTool)
+        drawToolPaths(tools)
+    }, () => toolPathsToast('the folder could not be removed'))
+  })
 
   $('div.management-tools.settings-dialog div.tool[tool]').click(function() {
     $('div.management-tools.settings-dialog div.tool').removeClass('selected')
@@ -779,20 +710,7 @@
 
       let selectedTool = $(this).attr('tool')
 
-      if (isGoBuild)
-        return showToolPaths(selectedTool)
-
-      Modules.Config.getConfig((config) => {
-        let extraPaths = config.get('containersManagementToolsPaths', selectedTool) || ''
-
-        toolExtraPathsInput.val(`${extraPaths}`).trigger('input')
-
-        setTimeout(() => {
-          try {
-            getElementMDBObject(toolExtraPathsInput).update()
-          } catch (e) {}
-        })
-      })
+      return showToolPaths(selectedTool)
     }
   })
 

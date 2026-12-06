@@ -1,10 +1,10 @@
 {
   "rendererVerbs": {
-    "invoke": 62,
+    "invoke": 59,
     "on": 85,
     "push": 37,
     "removeAllListeners": 35,
-    "send": 87,
+    "send": 86,
     "sendToHost": 1
   },
   "maxSendArgs": 1,
@@ -92,40 +92,13 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 58,
-          "side": "renderer",
-          "window": "main",
-          "verb": "invoke",
-          "channel": "app-path:get",
-          "args": 0
-        },
-        {
-          "file": "renderer/js/init.js",
-          "line": 164,
-          "side": "renderer",
-          "window": "main",
-          "verb": "invoke",
-          "channel": "app-path:get",
-          "args": 0
-        },
-        {
-          "file": "renderer/js/init.js",
-          "line": 1471,
+          "line": 1320,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
           "channel": "app-path:get",
           "args": 0,
           "commented": true
-        },
-        {
-          "file": "renderer/js/init.js",
-          "line": 1554,
-          "side": "renderer",
-          "window": "main",
-          "verb": "invoke",
-          "channel": "app-path:get",
-          "args": 0
         }
       ]
     },
@@ -143,7 +116,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1441,
+          "line": 1290,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -157,7 +130,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1766,
+          "line": 1765,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -166,7 +139,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1756,
+          "line": 1589,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -362,7 +335,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 882,
+          "line": 800,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -704,7 +677,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1841,
+          "line": 1673,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -876,7 +849,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 2072,
+          "line": 1904,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1034,7 +1007,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 83,
+          "line": 82,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1204,7 +1177,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1352,
+          "line": 1351,
           "side": "renderer",
           "window": "main",
           "verb": "push",
@@ -1218,7 +1191,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1358,
+          "line": 1357,
           "side": "renderer",
           "window": "main",
           "verb": "push",
@@ -1402,7 +1375,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1550,
+          "line": 1398,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1416,7 +1389,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1550,
+          "line": 1398,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1480,7 +1453,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 593,
+          "line": 511,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1512,7 +1485,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 600,
+          "line": 518,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1521,7 +1494,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 605,
+          "line": 523,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1562,7 +1535,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 727,
+          "line": 659,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1571,7 +1544,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 729,
+          "line": 661,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1697,7 +1670,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1508,
+          "line": 1484,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1706,7 +1679,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1512,
+          "line": 1488,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1715,7 +1688,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 928,
+          "line": 846,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1724,7 +1697,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 930,
+          "line": 848,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1756,7 +1729,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 750,
+          "line": 682,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1828,7 +1801,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1505,
+          "line": 1481,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1837,7 +1810,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 946,
+          "line": 864,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2091,7 +2064,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 96,
+          "line": 59,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -2119,7 +2092,7 @@
       "sites": [
         {
           "file": "renderer/js/utils/app.js",
-          "line": 442,
+          "line": 420,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2170,7 +2143,7 @@
       "sites": [
         {
           "file": "renderer/js/utils/app.js",
-          "line": 926,
+          "line": 844,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2193,7 +2166,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1727,
+          "line": 1561,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2312,7 +2285,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 857,
+          "line": 775,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2335,7 +2308,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 207,
+          "line": 140,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2358,7 +2331,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 259,
+          "line": 189,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2372,7 +2345,7 @@
       "sites": [
         {
           "file": "renderer/js/utils/app.js",
-          "line": 151,
+          "line": 150,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2395,7 +2368,7 @@
         },
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1949,
+          "line": 1948,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2441,7 +2414,7 @@
         },
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1940,
+          "line": 1939,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2464,7 +2437,7 @@
         },
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1926,
+          "line": 1925,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2825,7 +2798,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1738,
+          "line": 1572,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2840,7 +2813,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 1740,
+          "line": 1574,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2850,7 +2823,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1744,
+          "line": 1578,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -3635,7 +3608,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 736,
+          "line": 668,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3649,7 +3622,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 710,
+          "line": 643,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3663,7 +3636,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 761,
+          "line": 693,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3677,7 +3650,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1462,
+          "line": 1461,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3704,7 +3677,7 @@
         },
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 685,
+          "line": 684,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3713,7 +3686,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 244,
+          "line": 176,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3736,16 +3709,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 351,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "show-context-menu",
-          "args": 1
-        },
-        {
-          "file": "renderer/js/utils/app.js",
-          "line": 353,
+          "line": 331,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4198,7 +4162,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 896,
+          "line": 814,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -4207,7 +4171,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 898,
+          "line": 816,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4290,7 +4254,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1432,
+          "line": 1281,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4299,7 +4263,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 1436,
+          "line": 1285,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -4313,7 +4277,7 @@
       "sites": [
         {
           "file": "renderer/js/init.js",
-          "line": 295,
+          "line": 224,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4322,7 +4286,7 @@
         },
         {
           "file": "renderer/js/utils/app.js",
-          "line": 1000,
+          "line": 918,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4368,7 +4332,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 2058,
+          "line": 1890,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -4377,7 +4341,7 @@
         },
         {
           "file": "renderer/js/init.js",
-          "line": 2062,
+          "line": 1894,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -4470,7 +4434,7 @@
       "sites": [
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 2138,
+          "line": 1959,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4484,7 +4448,7 @@
       "sites": [
         {
           "file": "renderer/js/events/workspaces.js",
-          "line": 1606,
+          "line": 1540,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

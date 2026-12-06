@@ -30,11 +30,7 @@
     "require": 15
   },
   "renderer/js/events/common/navigation.js": {
-    "go_ipc": 2,
     "webview": 4
-  },
-  "renderer/js/events/common/settings.js": {
-    "go_ipc": 6
   },
   "renderer/js/events/connections/events-connection-dialogs.js": {
     "fs_sync": 4,
@@ -55,16 +51,8 @@
     "go_ipc": 2,
     "webview": 1
   },
-  "renderer/js/events/variables.js": {
-    "go_ipc": 2
-  },
-  "renderer/js/events/workspaces.js": {
-    "fs_sync": 4,
-    "go_ipc": 9
-  },
   "renderer/js/init.js": {
     "fs_sync": 2,
-    "go_ipc": 11,
     "require": 11
   },
   "renderer/js/intro.js": {
@@ -75,13 +63,9 @@
     "require": 49
   },
   "renderer/js/utils/app.js": {
-    "fs_sync": 3,
-    "go_ipc": 4,
+    "fs_sync": 1,
     "require": 1,
     "webview": 1
-  },
-  "renderer/js/utils/crypto.js": {
-    "go_ipc": 2
   },
   "renderer/views/index.html": {
     "webview": 2

@@ -283,7 +283,7 @@
 
       // Tell the function to update the editor's content by passing `true`
       // This must complete before calling the callback so the UI only sees success after files are written
-      await updateVariablesInData(true)
+      await updateVariablesInData()
 
       // Update the process' status
       status = true
@@ -709,54 +709,10 @@
 
   /**
    * Update variables in all related files - like config files, SSH tunnel files, etc... -
-   *
-   * @Parameters:
-   * {object} `?updateEditor` update the editor's content as well taking into account the currently active workspace
    */
-  let updateVariablesInData = async (updateEditor = false) => {
-    // Get all saved workspaces
-    let savedWorkspaces = await Modules.Workspaces.getWorkspaces(),
-      // Get the currently active workspace ID
-      workspaceID = getActiveWorkspaceID(),
-      // Get all saved/updated variables
-      updatedVariables = await retrieveAllVariables(true)
-
-    // Process all workspaces in parallel
-    await Promise.all(savedWorkspaces.map(async (workspace) => {
-      // Get the connections of the current workspace
-      let connections = await Modules.Connections.getConnections(workspace.id)
-
-      // Map the connections; keep only their `cqlsh.rc` file's path and content
-      connections = connections.map((connection) => {
-        return {
-          content: connection.cqlshrc,
-          path: connection.cqlshrcPath
-        }
-      })
-
-      // Update all connections' `cqlsh.rc` files in parallel; the Go build does not expand variables in saved files, so it keeps them as they are
-      await Promise.all(window.__goIPC !== undefined ? [] : connections.map((connection) =>
-        Modules.Connections.updateFilesVariables(workspace.id, connection.content, connection.path, removedVariables, changedVariables, {
-          before: variablesBeforeUpdate,
-          after: updatedVariables
-        })
-      ))
-
-      // If the current workspace is not the active one, or there's no need to update the editor's content then skip the upcoming code; the Go build would save the placeholders unexpanded
-      if (workspace.id != workspaceID || !updateEditor || window.__goIPC !== undefined)
-        return
-
-      // Get the editor's content
-      let editorContent = addEditConnectionEditor.getValue(),
-        // New content will be manipulated after updating values to variables
-        newContent = await Modules.Connections.updateFilesVariables(workspace.id, editorContent, null, removedVariables, changedVariables, {
-          before: variablesBeforeUpdate,
-          after: updatedVariables
-        })
-
-      // Set the new content
-      addEditConnectionEditor.setValue(newContent)
-    }))
+  let updateVariablesInData = async () => {
+    // The saved connections keep their variables as placeholders, so no file needs an update; the main process expands them when it connects
+    await retrieveAllVariables(true)
 
     // Reset arrays
     removedVariables = null

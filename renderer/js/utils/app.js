@@ -146,34 +146,15 @@ let getMachineID = async () => {
   let machineID = ''
 
   // The Go build answers with a hash of the machine's ID; the raw ID never reaches the page
-  if (window.__goIPC !== undefined) {
-    try {
-      machineID = await IPCRenderer.invoke('machine:id')
-    } catch (e) {
-      try {
-        errorLog(e, 'functions')
-      } catch (e) {}
-    }
-
-    return machineID || ''
-  }
-
-  /**
-   * Get the unique machine's ID
-   * Set the `original` property to `true` to avoid getting a hashed value (sha-256)
-   */
   try {
-    machineID = await MachineID({
-      original: true // Set to `true`; to return the original ID value of the machine rather than a hashed value (SHA-256)
-    })
+    machineID = await IPCRenderer.invoke('machine:id')
   } catch (e) {
     try {
       errorLog(e, 'functions')
     } catch (e) {}
   }
 
-  // Return the machine ID
-  return machineID
+  return machineID || ''
 }
 
 /**
@@ -347,9 +328,6 @@ let toGoMenuItem = (item) => {
  * {object} `items` the menu items
  */
 let showContextMenu = (items) => {
-  if (window.__goIPC === undefined)
-    return IPCRenderer.send('show-context-menu', JSON.stringify(items))
-
   IPCRenderer.send('show-context-menu', {
     items: items.map(toGoMenuItem).filter((item) => item != null),
     x: lastPointer.x,
@@ -445,66 +423,6 @@ let releaseStagedFile = (input) => {
 }
 
 let releaseStagedFiles = () => Object.keys(stagedFileKinds).forEach((infoKey) => releaseStagedFile(stagedFileInput(infoKey)))
-
-/**
- * Clear the temporary files and folders created by the app and its binaries
- * It is called only once in the initialization process of the app
- */
-let clearTemp = () => {
-  // The Go build sweeps its own temporary files
-  if (window.__goIPC !== undefined)
-    return
-
-  // Define the OS temp folder
-  let tempFolder = OS.tmpdir()
-
-  // Add log about this process
-  try {
-    addLog(`Clear temporary files from the last session`, 'process')
-  } catch (e) {}
-
-  // Read the temp folder and get all items (files and folders) in it
-  FS.readdir(tempFolder, (err, items) => {
-    // If any error has occurred then end this process
-    if (err) {
-      try {
-        errorLog(err, 'functions')
-      } catch (e) {}
-
-      return
-    }
-
-    // Loop through detected items in the temp folder
-    for (let item of items) {
-      /**
-       * Check if the item ends with the `.cwb` or `.metadata` extensions
-       * The `.cwb` item is a `cqlsh.rc` config file created for test connection and it should be removed
-       */
-      if (['cwb', 'metadata', 'tmp', 'cqldesc', 'checkconn', 'aocwtmp', '_wb.txt'].some((extension) => item.endsWith(`.${extension}`)) || item.startsWith('preview_item_')) {
-        // Remove that temporary config file
-        try {
-          FS.removeSync(Path.join(tempFolder, item))
-        } catch (e) {}
-
-        // Skip the upcoming code and move to the next item
-        continue
-      }
-
-      // Deal with the item as a folder and get all items in it
-      FS.readdir(Path.join(tempFolder, item), (err, items) => {
-        // If an error has occurred then skip the upcoming code and move to the next item
-        if (err)
-          return
-
-        // If the current folder contains any of the defined names then remove that folder and all its content
-        if (items.some((item) => ['cassandra', 'secretstorage', 'pytz'].some((name) => item.toLowerCase().indexOf(name) != -1)))
-          try {
-            FS.removeSync(Path.join(tempFolder, item))
-          } catch (e) {}
-      })
-    }
-  })
-}
 
 /**
  * Excape special characters `. ? * + ^ $ [ ] \ ( ) { } | -` in Regex concept
@@ -1047,10 +965,6 @@ let closeAllWorkareas = () => {
   try {
     addLog(`Close all active work areas, count is '${workareas.length}' work area(s)`, 'process')
   } catch (e) {}
-
-  // Loop through each docker/sandbox project and attempt to close it; the Go build stops the projects it started when it exits
-  if (window.__goIPC === undefined)
-    Modules.Docker.getProjects().then((projects) => projects.forEach((project) => Modules.Docker.getDockerInstance(project.folder).stopDockerCompose(undefined, () => {})))
 
   // Loop through all work areas
   workareas.each(function() {

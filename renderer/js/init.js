@@ -52,45 +52,8 @@ $(document).ready(() => IPCRenderer.on('extra-resources-path', async (_, path) =
   // Adopt the set path
   extraResourcesPath = path
 
-  // Make sure resources are exist in the correct place
-  try {
-    // Get the app's path
-    let appPath = await IPCRenderer.invoke('app-path:get'),
-      // Define the process type and the associated folders and files
-      processTypes = {
-        // Those files will be checked and created if not exist
-        ensureFile: [
-          ['config', 'app-config.cfg'],
-          ['data', 'localclusters', 'localclusters.json'],
-          ['data', 'logging', 'log.tmp'],
-          ['data', 'workspaces', 'workspaces.json']
-        ]
-      }
-
-    try {
-      /**
-       * For the process `ensureFile`
-       *
-       * Ensure all files exist in parallel
-       */
-      await Promise.all(processTypes.ensureFile.map(async (file) => {
-        // The Go build creates and owns the config and data files
-        if (window.__goIPC !== undefined)
-          return
-
-        try {
-          let basePath = (file[1] == 'logging') ? appPath : (extraResourcesPath || appPath)
-          await FS.ensureFile(Path.join(basePath, ...file))
-        } catch (e) {}
-      }))
-    } catch (e) {} finally {
-      // Now call the `pre-initialize` event for `document`
-      setTimeout(() => $(document).trigger('pre-initialize'))
-    }
-  } catch (e) {
-    // Now call the `pre-initialize` event for `document`
-    setTimeout(() => $(document).trigger('pre-initialize'))
-  }
+  // The main process creates and owns the config and data files
+  setTimeout(() => $(document).trigger('pre-initialize'))
 
   try {
     IPCRenderer.removeAllListeners('extra-resources-path')
@@ -156,40 +119,10 @@ $(document).on('pre-initialize', async () => {
     loadScript(Path.join(__dirname, '..', 'js', `${file}.js`))
 
   /**
-   * Extra checking process
-   * Merge the shipped new config file with the old
-   *
-   * Get the app's path
+   * Now call the `initialization` event for `document`
+   * This event will load and initialize the entire app; the main process owns the config file, so there is no old file to merge
    */
-  let appPath = await IPCRenderer.invoke('app-path:get'),
-    // Define the old config file's path
-    oldConfigFilePath = Path.join((extraResourcesPath || appPath), 'config', 'app-config.cfg'),
-    // Define the new config file's path
-    newConfigFilePath = Path.join(appPath, 'config', 'app-config.cfg')
-
-  try {
-    // If the old and new config files' paths' are not the same then skip this try-catch block; the Go build owns the config file, so there is no old file to merge
-    if (window.__goIPC === undefined && oldConfigFilePath != newConfigFilePath)
-      throw 0
-
-    /**
-     * Now call the `initialization` event for `document`
-     * This event will load and initialize the entire app after getting the path of the extra resources
-     */
-    setTimeout(() => $(document).trigger('initialize'))
-
-    // Skip the upcoming code
-    return
-  } catch (e) {}
-
-  // Merge the two config files, and wait for the callback function to be triggerd
-  Modules.Config.mergeConfigFiles(oldConfigFilePath, newConfigFilePath, () => {
-    /**
-     * Now call the `initialization` event for `document`
-     * This event will load and initialize the entire app after getting the path of the extra resources
-     */
-    setTimeout(() => $(document).trigger('initialize'))
-  })
+  setTimeout(() => $(document).trigger('initialize'))
 })
 
 // Initialize the logging system
@@ -239,13 +172,10 @@ $(document).on('initialize', () => {
 
         $(`div.row.for-logging-info div.logs-info button`).click(function() {
           try {
-            // The Go build names the folder by kind and Go finds it
-            if (window.__goIPC !== undefined)
-              return IPCRenderer.invoke('shell:open-folder', {
-                kind: 'logs'
-              }).catch(() => {})
-
-            Open($(this).data('path'))
+            // The folder is named by kind and the main process finds it
+            return IPCRenderer.invoke('shell:open-folder', {
+              kind: 'logs'
+            }).catch(() => {})
           } catch (e) {}
         })
       })
@@ -290,93 +220,13 @@ $(document).on('initialize', () => {
         return
 
       // The Go build has no tag for remote pages: the assistant is shown in a window of its own, which Go allows for the assistant's server only
-      if (window.__goIPC !== undefined) {
-        $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).click(() => {
-          IPCRenderer.invoke('webview:open', {
-            url: Modules.Consts.URLS.AIAssistantServer
-          }).catch(() => showToast(I18next.capitalize(I18next.t('open in window')), I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
-        })
-
-        return
-      }
-
-      // Point at the hidden area
-      let hiddenAreaElement = $('div.main.hidden-area'),
-        // Point at the web view element
-        webviewAIAssistant = $('webview#ai_assistant_webview'),
-        // Point at the web view's navigation's container
-        webviewNavigationContainer = hiddenAreaElement.find('div.webview-navigation'),
-        // Point at the container of the extra actions
-        webviewMoreActionsContainer = hiddenAreaElement.find('div.webview-more-actions'),
-        // Point at the loading element
-        loadingPage = hiddenAreaElement.find('div.loading-page')
-
-      // Point at different buttons related to the hidden area
-      let buttons = {}; // This semicolon is critical here
-
-      // Define the names, loop and point at the buttons
-      ['back', 'forward', 'more', 'refresh', 'logout'].forEach((button) => {
-        buttons[button] = webviewNavigationContainer.add(webviewMoreActionsContainer).find(`div.nav[action="${button}"] button`)
+      $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).click(() => {
+        IPCRenderer.invoke('webview:open', {
+          url: Modules.Consts.URLS.AIAssistantServer
+        }).catch(() => showToast(I18next.capitalize(I18next.t('open in window')), I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
       })
 
-      // Update the web view element `src` with the AI Assistant's server URL
-      // webviewAIAssistant.attr('src', Modules.Consts.URLS.AIAssistantServer)
-
-      // Show/hide the loading spinner based on the status
-      webviewAIAssistant
-        .on('did-start-loading', () => loadingPage.addClass('show'))
-        .on('did-stop-loading', () => loadingPage.removeClass('show'))
-
-      // Go back one page
-      buttons.back.click(() => {
-        try {
-          webviewAIAssistant[0].goBack()
-        } catch (e) {}
-      })
-
-      // Go forward one page
-      buttons.forward.click(() => {
-        try {
-          webviewAIAssistant[0].goForward()
-        } catch (e) {}
-      })
-
-      // Click the `more` button
-      buttons.more.click(() => {
-        // Show/hide the more actions container
-        $(webviewMoreActionsContainer).toggleClass('show')
-
-        // Show the transparent background which prevent interacting with the webview
-        $('div.body div.hidden-area div.content div.more-list-bg').toggle()
-
-        // When clicking outside the more actions container
-        $(webviewMoreActionsContainer).oneClickOutside({
-          callback: () => {
-            // Hide the container
-            $(webviewMoreActionsContainer).removeClass('show')
-
-            // Hide the transparent background
-            $('div.body div.hidden-area div.content div.more-list-bg').hide()
-          },
-          calledFromClickInsideHandler: true
-        })
-      })
-
-      // Refresh the entire webview
-      buttons.refresh.click(() => {
-        try {
-          webviewAIAssistant[0].reloadIgnoringCache()()
-        } catch (e) {}
-      })
-
-      // Logout from the AxonOps AI Chat
-      // buttons.logout.click(() => webviewAIAssistant.attr('src', `${(new URL(Modules.Consts.URLS.AIAssistantServer)).origin}/logout`))
-
-      // Check and enable/disable the back/forward buttons based on the status
-      globalTrackers.intervals.webviewButtonCheck = setInterval(() => {
-        buttons.back.toggleClass('disabled', !webviewAIAssistant[0].canGoBack())
-        buttons.forward.toggleClass('disabled', !webviewAIAssistant[0].canGoForward())
-      }, 500)
+      return
     })
   } catch (e) {}
 })
@@ -992,7 +842,7 @@ $(document).on('initialize', () => {
                     input = $(`[info-section="${_section}"][info-key="${_key}"]`)
 
                   // A file picked in the Go build is held in the main process and shown by name only, so the config's value must not replace it
-                  if (window.__goIPC !== undefined && typeof input.data('stagedRef') == 'string')
+                  if (typeof input.data('stagedRef') == 'string')
                     continue
 
                   // Try to set the value using the `setValue` method
@@ -1025,7 +875,7 @@ $(document).on('initialize', () => {
                     let tooltipObject = tooltipLookup ? [{ object: tooltipLookup }] : []
 
                     // If the path to the file is invalid or inaccessible then don't adopt it; the Go build cannot check a saved path, so only an empty one is treated as unset
-                    if (window.__goIPC !== undefined ? `${optionValue}`.length <= 0 : !pathIsAccessible(optionValue)) {
+                    if (`${optionValue}`.length <= 0) {
                       // Clear the input's value
                       input.val('')
 
@@ -1081,7 +931,7 @@ $(document).on('initialize', () => {
                   return
 
                 // A picked file of the Go build is kept as it is
-                if (window.__goIPC !== undefined && typeof $(this).data('stagedRef') == 'string')
+                if (typeof $(this).data('stagedRef') == 'string')
                   return
 
                 try {
@@ -1426,7 +1276,6 @@ $(document).on('initialize', () => {
 })
 
 // Clear the temporary files and folders created by the app and its binaries
-$(document).on('initialize', () => clearTemp())
 
 // Get the view content's ID from the main thread
 $(document).on('initialize', () => IPCRenderer.on('view-content-id', (_, contentID) => {
@@ -1546,22 +1395,10 @@ $(document).on('initialize', () => {
    * Get the app's path
    */
   // The Go build has no file system or SQLite here; its service answers the same rows
-  let loadCredits = window.__goIPC !== undefined ?
-    Promise.all([IPCRenderer.invoke('credits:list'), IPCRenderer.invoke('credits:licenses')]).then(([credits, licenses]) => ({
+  let loadCredits = Promise.all([IPCRenderer.invoke('credits:list'), IPCRenderer.invoke('credits:licenses')]).then(([credits, licenses]) => ({
       credits,
       licenses
-    })) :
-    IPCRenderer.invoke('app-path:get').then((appPath) => {
-      // Connect with the associated database
-      let database = new SQLite3(Path.join(appPath, 'data', 'credits.db'))
-
-      return {
-        // Get all records inside the `credits` table
-        credits: database.prepare('SELECT * FROM credits ORDER BY license ASC, name ASC').all(),
-        // Get all records inside the `licenses` table
-        licenses: database.prepare('SELECT * FROM licenses').all()
-      }
-    })
+    }))
 
   loadCredits.then(({
     credits,
@@ -1655,9 +1492,6 @@ $(document).on('initialize', () => {
     // NOTE: In case we've faced the multi-selection bug on Linux we can enable this line
     setTimeout(() => {
       $('span[selection-feature]').hide()
-      // The Go build's dialog is the only way to give a folder, so the click stays
-      if (window.__goIPC === undefined)
-        $('div.modal-section div.drag-drop-workspaces').unbind('click').css('cursor', 'default')
     }, 1000)
   } catch (e) {}
 })
@@ -1752,12 +1586,10 @@ $(document).on('initialize', () => {
 // Send the `loaded` event to the main thread, and show the `About` dialog/modal
 $(document).on('initialize', () => {
   // The Go build reports its own runtime and framework, not Electron's
-  let loadVersions = window.__goIPC !== undefined ?
-    IPCRenderer.invoke('app:info').then((info) => ({
+  let loadVersions = IPCRenderer.invoke('app:info').then((info) => ({
       go: info.go,
       wails: info.wails
-    })) :
-    Promise.resolve(process.versions)
+    }))
 
   loadVersions.catch(() => ({})).then((versions) => {
     $('div#moreAbout').children('div[data-version]:not([data-version="binaries"])').each(function() {
@@ -1865,7 +1697,7 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
       Modules.Update.checkForUpdates((result) => {
         // The Go build reports a failed check; otherwise it would read as having the latest version
         try {
-          if (window.__goIPC === undefined || !manualCheck || !result.error)
+          if (!manualCheck || !result.error)
             throw 0
 
           showToast(I18next.capitalize(I18next.t('check for updates')), I18next.capitalizeFirstLetter(I18next.t('failed to check for updates')) + '.', 'failure')

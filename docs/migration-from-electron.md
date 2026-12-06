@@ -31,7 +31,7 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 | AxonOps and the AI assistant | They open in a sandboxed frame inside the app, or in their own window with the "Open in window" button. |
 | Pre and post connection scripts | The paths in `cqlsh.rc` are not run any more. Add the program again from the terminal button of the connection card and approve it once. |
 | SSH host keys | A host key is trusted the first time it is seen and the connection is refused when it changes later. |
-| Vault and OpenBao | The token is the one you type or save with the connection; it is never read from `VAULT_TOKEN`, `BAO_TOKEN` or `~/.vault-token`. Plain `http` is accepted for local addresses only. |
+| Vault and OpenBao | The token is the one you give the app; it is never read from `VAULT_TOKEN`, `BAO_TOKEN` or `~/.vault-token`. Plain `http` is accepted for local addresses only. |
 | Content protection and AI assistant switches | They apply at once; the operating system password prompt is gone. |
 | Linux launcher | The window class is `axonops-workbench`. There is no AppImage (there was none before) and no `--no-sandbox` flag. |
 | Windows installer | Per-user install as before; the Windows arm64 build is not published. |

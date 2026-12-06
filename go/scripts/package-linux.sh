@@ -40,16 +40,18 @@ $nfpm package -f packaging/linux/nfpm.yaml -p deb -t "$out/AxonOps.Workbench-$VE
 # shellcheck disable=SC2086
 $nfpm package -f packaging/linux/nfpm.yaml -p rpm -t "$out/AxonOps.Workbench-$VERSION-linux-$rpm_arch.rpm"
 
-# A tarball of the same tree, as the Electron release had.
-tarname=AxonOps.Workbench-$VERSION-linux-$tar_arch.tar.gz
+# A tarball of the same tree. Like electron-builder's, its one top-level folder
+# is the file name without .tar.gz.
+top=AxonOps.Workbench-$VERSION-linux-$tar_arch
+tarname=$top.tar.gz
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/AxonOps.Workbench-$VERSION/data"
-cp "$rel/workbench" "$tmp/AxonOps.Workbench-$VERSION/"
-cp "$rel/data/credits.db" "$tmp/AxonOps.Workbench-$VERSION/data/"
-cp ../LICENSE ../NOTICE ../renderer/assets/images/axonops-icon-256x256.png packaging/linux/axonops-workbench.desktop "$tmp/AxonOps.Workbench-$VERSION/"
+mkdir -p "$tmp/$top/data"
+cp "$rel/workbench" "$tmp/$top/"
+cp "$rel/data/credits.db" "$tmp/$top/data/"
+cp ../LICENSE ../NOTICE ../renderer/assets/images/axonops-icon-256x256.png packaging/linux/axonops-workbench.desktop "$tmp/$top/"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00Z' \
-  -C "$tmp" -czf "$out/$tarname" "AxonOps.Workbench-$VERSION"
+  -C "$tmp" -czf "$out/$tarname" "$top"
 
 cd "$out"
 for f in AxonOps.Workbench-"$VERSION"-linux-*; do

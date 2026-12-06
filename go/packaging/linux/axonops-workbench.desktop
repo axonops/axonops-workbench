@@ -2,7 +2,7 @@
 Type=Application
 Name=AxonOps Workbench
 GenericName=AxonOps Workbench
-Comment=Developer workbench for Apache Cassandra
+Comment=AxonOps Workbench
 Exec=axonops-workbench
 Icon=axonops-workbench
 Terminal=false

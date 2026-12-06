@@ -14,6 +14,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
+	"github.com/axonops/axonops-workbench/go/internal/services/scripts"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
@@ -151,6 +152,9 @@ type Deps struct {
 	// ToolPaths keeps the extra folders of the containers tool; without it the
 	// settings:tool-paths channels fail.
 	ToolPaths *toolpaths.Service
+	// Scripts keeps and runs the programs a person approved for a saved
+	// connection; without it the scripts channels fail.
+	Scripts   *scripts.Service
 	MachineID *machineid.Service
 	// Updater answers updater:check; without it the channel fails.
 	Updater *updater.Service

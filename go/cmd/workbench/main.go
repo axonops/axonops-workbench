@@ -23,6 +23,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/legacyfile"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
+	"github.com/axonops/axonops-workbench/go/internal/services/scripts"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
@@ -250,6 +251,19 @@ func run() error {
 	// the services above and made last because it needs all of them.
 	host := &wailsHost{app: app}
 	watchTheme(app, host)
+	// Programs a person approved to run before and after a saved connection
+	// (see internal/services/scripts). They are picked with a dialog grant,
+	// kept in the config folder, which the page cannot write, and refused
+	// inside any folder the webview can write to.
+	scriptsSvc := scripts.NewService(scripts.NewManager(
+		scripts.WithDir(filepath.Dir(cfgPath)),
+		scripts.WithFiles(fileMgr),
+		scripts.WithGuard(func(dir string) bool {
+			return docker.InsideRoots(runtime.GOOS, append(fileMgr.RootDirs(), filepath.Dir(cfgPath)), dir)
+		}),
+		scripts.WithConfirm(ipc.NewConfirmer(host)),
+		scripts.WithLogger(logMgr),
+	))
 	deps := &ipc.Deps{
 		Host:            host,
 		MinimiseOnClose: runtime.GOOS == "darwin",
@@ -272,6 +286,7 @@ func run() error {
 		Docker:      dockerSvc,
 		Transform:   transformSvc,
 		ToolPaths:   toolPathsSvc,
+		Scripts:     scriptsSvc,
 		MachineID:   machineid.NewService(),
 		Updater:     updater.NewService(updater.New()),
 		Webviews:    &wailsWebviews{app: app, ext: external},

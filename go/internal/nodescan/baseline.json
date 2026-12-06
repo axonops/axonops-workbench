@@ -7,7 +7,7 @@
   },
   "custom_modules/renderer/connections.js": {
     "fs_sync": 24,
-    "go_ipc": 1,
+    "go_ipc": 3,
     "require": 2
   },
   "custom_modules/renderer/consts.js": {
@@ -61,7 +61,7 @@
   },
   "renderer/js/events/connections/events-get-connections.js": {
     "fs_sync": 3,
-    "go_ipc": 34,
+    "go_ipc": 35,
     "webview": 6
   },
   "renderer/js/events/connections/ipc-cql-operations.js": {

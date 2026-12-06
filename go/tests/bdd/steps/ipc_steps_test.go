@@ -28,6 +28,7 @@ import (
 	"github.com/axonops/axonops-workbench/go/internal/services/keychain"
 	"github.com/axonops/axonops-workbench/go/internal/services/logging"
 	"github.com/axonops/axonops-workbench/go/internal/services/machineid"
+	"github.com/axonops/axonops-workbench/go/internal/services/scripts"
 	"github.com/axonops/axonops-workbench/go/internal/services/sshtunnel"
 	"github.com/axonops/axonops-workbench/go/internal/services/toolpaths"
 	"github.com/axonops/axonops-workbench/go/internal/services/transform"
@@ -411,6 +412,7 @@ func boundServiceTypes() map[string]reflect.Type {
 		"docker":    reflect.TypeFor[*docker.Service](),
 		"transform": reflect.TypeFor[*transform.Service](),
 		"toolpaths": reflect.TypeFor[*toolpaths.Service](),
+		"scripts":   reflect.TypeFor[*scripts.Service](),
 		"machineid": reflect.TypeFor[*machineid.Service](),
 		"updater":   reflect.TypeFor[*updater.Service](),
 	}

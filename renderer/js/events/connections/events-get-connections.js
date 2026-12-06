@@ -86,8 +86,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
             folderBtnID,
             settingsBtnID,
             deleteBtnID,
-            axonOpsIntegrationBtnID
-          ] = getRandom.id(15, 9),
+            axonOpsIntegrationBtnID,
+            scriptsBtnID
+          ] = getRandom.id(15, 10),
           /**
            * Define the variable which holds the ID for the connection test process of the connection
            * The value will be updated with every test connection process
@@ -228,6 +229,9 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                    <div class="action btn btn-tertiary" data-mdb-ripple-color="dark" reference-id="${connectionID}" button-id="${folderBtnID}" action="folder" data-tippy="tooltip" data-mdb-placement="bottom" data-title data-mulang="open the connection folder" capitalize-first>
                      <ion-icon name="folder-open"></ion-icon>
                    </div>
+                   ${window.__goIPC === undefined ? '' : `<div class="action btn btn-tertiary" reference-id="${connectionID}" button-id="${scriptsBtnID}" data-mdb-ripple-color="dark" action="scripts" role="button" tabindex="0" aria-label="${I18next.capitalizeFirstLetter(I18next.t('connection programs'))}" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="connection programs" capitalize-first data-title>
+                     <ion-icon name="terminal"></ion-icon>
+                   </div>`}
                    <div class="action btn btn-tertiary" reference-id="${connectionID}" button-id="${settingsBtnID}" data-mdb-ripple-color="dark" action="settings" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="connection settings" capitalize-first data-title>
                      <ion-icon name="cog"></ion-icon>
                    </div>
@@ -404,7 +408,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
               setTimeout(() => $(this).addClass(`show-${(currentIndex + 1) > 300 ? 300 : (currentIndex + 1)}`))
 
               // Enable tooltip for the actions buttons
-              setTimeout(() => ([settingsBtnID, deleteBtnID, folderBtnID]).forEach((btn) => getElementMDBObject($(`div[button-id="${btn}"]`), 'Tooltip')))
+              setTimeout(() => ([settingsBtnID, deleteBtnID, folderBtnID, scriptsBtnID]).forEach((btn) => getElementMDBObject($(`div[button-id="${btn}"]`), 'Tooltip')))
 
               // Apply the chosen language on the UI element after being fully loaded
               setTimeout(() => Modules.Localization.applyLanguageSpecific($(this).find('span[mulang], [data-mulang]')))
@@ -6559,8 +6563,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   if (scripts.post.length <= 0)
                                     throw 0
 
-                                  // The Go build does not run scripts: warn and carry on
-                                  if (window.__goIPC !== undefined) {
+                                  // The Go build runs only the programs approved for a saved connection
+                                  if (window.__goIPC !== undefined && !scripts.go) {
                                     Modules.Connections.warnScriptsSkipped('post')
 
                                     throw 0
@@ -8753,6 +8757,16 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 }, false, 'keep the associated files in the system')
               })
 
+              // Clicks the programs button (the Go build)
+              $(`div.btn[button-id="${scriptsBtnID}"]`).on('click keydown', function(e) {
+                if (e.type == 'keydown' && ![13, 32].includes(e.which))
+                  return
+
+                e.preventDefault()
+
+                Modules.Connections.openScriptsDialog(getAttributes(connectionElement, 'data-workspace-id'), connectionID, getAttributes(connectionElement, 'data-name'))
+              })
+
               // Clicks the folder button
               $(`div.btn[button-id="${folderBtnID}"]`).click(() => {
                 // The Go build names the connection and Go finds its folder
@@ -9527,8 +9541,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 if (scripts.post.length <= 0)
                   throw 0
 
-                // The Go build does not run scripts: warn and carry on
-                if (window.__goIPC !== undefined) {
+                // The Go build runs only the programs approved for a saved connection
+                if (window.__goIPC !== undefined && !scripts.go) {
                   Modules.Connections.warnScriptsSkipped('post')
 
                   throw 0
@@ -9651,8 +9665,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
           if (scripts.pre.length <= 0)
             throw 0
 
-          // The Go build does not run scripts: warn and carry on
-          if (window.__goIPC !== undefined) {
+          // The Go build runs only the programs approved for a saved connection
+          if (window.__goIPC !== undefined && !scripts.go) {
             Modules.Connections.warnScriptsSkipped('pre')
 
             throw 0

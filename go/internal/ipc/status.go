@@ -102,7 +102,7 @@ var deferred = merge(
 	group("by design: no public key or key material is handed to the renderer; the call sites that fetch a key "+
 		"are removed with the crypto call sites",
 		"public-key:get", "public-key:*"),
-	group("no Go home: runs an arbitrary user script through a shell", "script:run", "script:result:*"),
+	group("no Go home, by design: runs a path from cqlsh.rc through a shell. The Go build sends the scripts:* channels instead (approved programs, no shell)", "script:run", "script:result:*"),
 	group("CLI mode (custom_modules/main/argv.js) is not part of the windowed app's first slice",
 		"cli:connect", "cli:connect:result", "cli:connect:ssh:handle", "cli:connect:variables:get",
 		"cli:connect:variables:get:result", "cli:import-connection", "cli:import-connection:found-sens-data",

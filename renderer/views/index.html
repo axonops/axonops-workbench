@@ -4301,6 +4301,39 @@
       </div>
     </div>
 
+    <!-- Programs of a saved connection (the Go build) -->
+    <div class="modal top fade" id="connectionScriptsDialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="connectionScriptsTitle" data-mdb-backdrop="true" data-mdb-keyboard="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-body">
+            <h5 id="connectionScriptsTitle"><span mulang="connection programs" capitalize></span>: <span class="scripts-connection"></span></h5>
+            <p><span mulang="these programs run with your user rights, without further questions, and only while enabled. Choose only programs you trust" capitalize-first></span>.</p>
+            <div class="scripts-phase" data-phase="pre" role="group" aria-labelledby="connectionScriptsPre">
+              <div>
+                <strong id="connectionScriptsPre" mulang="before connecting" capitalize-first></strong>
+                <button type="button" class="btn btn-tertiary btn-sm scripts-add" data-phase="pre"><span mulang="add a program" capitalize-first></span></button>
+              </div>
+              <div class="scripts-list" role="list"></div>
+            </div>
+            <div class="scripts-phase" data-phase="post" role="group" aria-labelledby="connectionScriptsPost">
+              <div>
+                <strong id="connectionScriptsPost" mulang="after disconnecting" capitalize-first></strong>
+                <button type="button" class="btn btn-tertiary btn-sm scripts-add" data-phase="post"><span mulang="add a program" capitalize-first></span></button>
+              </div>
+              <div class="scripts-list" role="list"></div>
+            </div>
+            <p class="scripts-state-line" role="status"><span class="scripts-state"></span></p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm scripts-toggle"></button>
+            <button type="button" class="btn btn-primary btn-sm changed-bg changed-color" data-mdb-dismiss="modal">
+              <span mulang="close" capitalize-first></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal top fade" id="searchConnections" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
       <div class="modal-dialog">
         <div class="modal-content">

@@ -78,6 +78,7 @@ type world struct {
 	upd updaterState
 	cu  customState
 	tp  toolPathsState
+	sx  scriptsState
 	sf  stagedState
 	win windowWorld
 	lbl *labelRecorder

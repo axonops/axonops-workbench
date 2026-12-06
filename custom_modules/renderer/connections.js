@@ -1973,6 +1973,175 @@ let warnScriptsSkipped = (type) => {
 }
 
 /**
+ * Text for the reason a program of a connection did not run, by the code Go answers with
+ *
+ * @Parameters:
+ * {string} `code` the code, for instance `script-timeout`
+ */
+let scriptFailureText = (code) => {
+  let texts = {
+    'script-disabled': 'the programs of this connection are not enabled',
+    'script-changed': 'the program changed since it was added, add it again',
+    'script-missing': 'the program was not found',
+    'script-refused': 'the program can no longer be used',
+    'script-start': 'the program could not be started',
+    'script-timeout': 'the program ran too long and was stopped',
+    'script-output': 'the program printed too much and was stopped',
+    'script-busy': 'the programs of this connection are already running'
+  }
+
+  return texts[code] != undefined ? I18next.t(texts[code]) : I18next.t('the program could not be run')
+}
+
+/**
+ * Run the approved programs of a saved connection in the Go build
+ * The answer has the shape of `executeScript`'s: the status is `0`, the exit status of the program that failed, or a text
+ *
+ * @Parameters:
+ * {object} `target` `workspaceID`, `connectionID` and `phase` (`pre` or `post`)
+ * {object} `names` the names of the programs, for the feedback
+ * {object} `callback` function that will be triggered with passing the final result
+ */
+let runConnectionPrograms = (target, names, callback) => {
+  IPCRenderer.invoke('scripts:run', {
+    workspaceID: target.workspaceID,
+    connectionID: target.connectionID,
+    phase: target.phase
+  }).then((result) => {
+    if (result != null && result.ok === true)
+      return callback({
+        scriptID: 0,
+        scripts: names,
+        status: 0
+      })
+
+    let failed = result != null && result.code == 'script-failed' && Number.isInteger(result.status) && result.status != 0
+
+    callback({
+      scriptID: result != null && Number.isInteger(result.index) && result.index > 0 ? result.index - 1 : 0,
+      scripts: names,
+      status: failed ? result.status : scriptFailureText(result != null ? result.code : '')
+    })
+  }, () => callback({
+    scriptID: 0,
+    scripts: names,
+    status: scriptFailureText('')
+  }))
+}
+
+/**
+ * Open the dialog of the programs a saved connection runs before it connects and after it disconnects (the Go build)
+ * A program is picked in a file dialog and kept by Go; this side holds only names, IDs and statuses
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the workspace
+ * {string} `connectionID` the ID of the connection
+ * {string} `connectionName` the connection's name, shown as text
+ */
+let openScriptsDialog = (workspaceID, connectionID, connectionName) => {
+  let dialog = $('div#connectionScriptsDialog'),
+    dialogObject = getElementMDBObject(dialog, 'Modal'),
+    base = {
+      workspaceID,
+      connectionID
+    },
+    current = {
+      enabled: false,
+      pre: [],
+      post: []
+    },
+    statusTexts = {
+      ok: 'ready',
+      missing: 'the program was not found',
+      changed: 'the program changed since it was added, add it again',
+      refused: 'the program can no longer be used'
+    },
+    toast = (text, type = 'failure') => showToast(I18next.capitalize(I18next.t('connection programs')), I18next.capitalizeFirstLetter(I18next.t(text)) + '.', type)
+
+  let draw = (config) => {
+    current = config
+
+    dialog.find('span.scripts-connection').text(connectionName)
+
+    for (let phase of ['pre', 'post']) {
+      let list = dialog.find(`div.scripts-phase[data-phase="${phase}"] div.scripts-list`)
+
+      list.empty()
+
+      if (config[phase].length <= 0)
+        list.append($('<div class="scripts-empty"></div>').text(I18next.capitalizeFirstLetter(I18next.t('no programs'))))
+
+      for (let item of config[phase])
+        list.append($('<div class="scripts-item" role="listitem"></div>').attr('data-id', item.id).append(
+          $('<span class="scripts-name"></span>').text(item.name),
+          $('<span class="scripts-status"></span>').text(I18next.capitalizeFirstLetter(I18next.t(statusTexts[item.status] || statusTexts.refused))),
+          $('<button type="button" class="btn btn-tertiary btn-sm scripts-remove"></button>').attr('data-phase', phase).text(I18next.capitalizeFirstLetter(I18next.t('remove')))
+        ))
+    }
+
+    let any = config.pre.length + config.post.length > 0
+
+    dialog.find('span.scripts-state').text(I18next.capitalizeFirstLetter(I18next.t(config.enabled ? 'the programs are enabled' : 'the programs are not enabled')))
+    dialog.find('button.scripts-toggle').prop('disabled', !any).text(I18next.capitalizeFirstLetter(I18next.t(config.enabled ? 'disable' : 'enable')))
+  }
+
+  dialog.off('.scripts')
+
+  dialog.on('click.scripts', 'button.scripts-add', function() {
+    let phase = `${$(this).attr('data-phase')}`,
+      requestID = getRandom.id(10)
+
+    IPCRenderer.on(`dialog:${requestID}`, (_, grants) => {
+      try {
+        IPCRenderer.removeAllListeners(`dialog:${requestID}`)
+      } catch (e) {}
+
+      if (!Array.isArray(grants) || grants.length <= 0 || typeof grants[0].token != 'string')
+        return
+
+      IPCRenderer.invoke('scripts:add', {
+        ...base,
+        phase,
+        grant: grants[0].token
+      }).then(draw, () => toast('the file cannot be used as a program, it must be an executable file outside the application\'s folders'))
+    })
+
+    IPCRenderer.send('dialog:create', {
+      id: requestID,
+      title: I18next.capitalizeFirstLetter(I18next.t('select the program to run')),
+      properties: ['openFile', 'showHiddenFiles']
+    })
+  })
+
+  dialog.on('click.scripts', 'button.scripts-remove', function() {
+    IPCRenderer.invoke('scripts:remove', {
+      ...base,
+      phase: `${$(this).attr('data-phase')}`,
+      id: `${$(this).closest('div.scripts-item').attr('data-id')}`
+    }).then(draw, () => toast('the program could not be removed'))
+  })
+
+  dialog.on('click.scripts', 'button.scripts-toggle', function() {
+    let wantOn = !current.enabled
+
+    // Switching on is confirmed in a native box that Go shows, naming the programs
+    IPCRenderer.invoke('scripts:enable', {
+      ...base,
+      enabled: wantOn
+    }).then((config) => {
+      draw(config)
+
+      if (wantOn && !config.enabled)
+        toast('the programs have not been enabled', 'warning')
+    }, () => toast('the programs have not been enabled'))
+  })
+
+  IPCRenderer.invoke('scripts:list', base).then(draw, () => toast('the programs of this connection are not available'))
+
+  dialogObject.show()
+}
+
+/**
  * Execute a given array of scripts
  *
  * @Parameters:
@@ -1985,6 +2154,10 @@ let warnScriptsSkipped = (type) => {
  * If `status` is not `0`, then the last executed script didn't return the success code `0`, otherwise, all scripts have been successfully executed
  */
 let executeScript = (scriptID, scripts, callback) => {
+  // The Go build runs the programs approved for a saved connection, by the connection's IDs
+  if (window.__goIPC !== undefined && scripts.goTarget != null)
+    return runConnectionPrograms(scripts.goTarget, scripts, callback)
+
   // Get a random ID for the execution request
   let requestID = getRandom.id(20)
 
@@ -2137,6 +2310,47 @@ let getPrePostScripts = async (workspaceID, connectionID = null) => {
     } catch (e) {}
   }
 
+  /**
+   * The Go build does not run the paths of `cqlsh.rc`, which the page can write
+   * The programs of a saved connection are the ones approved through the scripts dialog
+   */
+  if (window.__goIPC !== undefined && connectionID != null) {
+    let found = {
+      pre: scripts.pre.length,
+      post: scripts.post.length
+    }
+
+    scripts.pre = []
+    scripts.post = []
+    scripts.go = true
+
+    try {
+      let config = await IPCRenderer.invoke('scripts:list', {
+        workspaceID,
+        connectionID
+      })
+
+      scripts.pre = config.pre.map((item) => item.name)
+      scripts.post = config.post.map((item) => item.name)
+      scripts.pre.goTarget = {
+        workspaceID,
+        connectionID,
+        phase: 'pre'
+      }
+      scripts.post.goTarget = {
+        workspaceID,
+        connectionID,
+        phase: 'post'
+      }
+    } catch (e) {}
+
+    if (found.pre > 0 && scripts.pre.length <= 0)
+      warnScriptsSkipped('pre')
+
+    if (found.post > 0 && scripts.post.length <= 0)
+      warnScriptsSkipped('post')
+  }
+
   // Add log if scripts have been found
   if (scripts.length != 0)
     try {
@@ -2224,6 +2438,7 @@ module.exports = {
   removeSnapshot,
   getNewestSnapshot,
   executeScript,
+  openScriptsDialog,
   warnScriptsSkipped,
   getPrePostScripts,
   ignoredConnections,

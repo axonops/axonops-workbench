@@ -308,6 +308,9 @@ func (m *Manager) save(s *store) error {
 	if err != nil {
 		return ErrUnavailable
 	}
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return ErrUnavailable
+	}
 	tmp, err := os.CreateTemp(m.dir, storeFile+".*.tmp")
 	if err != nil {
 		return ErrUnavailable

@@ -43,16 +43,18 @@ https://docs.github.com/en/authentication/managing-commit-signature-verification
    https://pre-commit.com/
 4. **Run the test suite** before submitting your PR:
    ```sh
-   # Run all tests
-   pnpm test
-   
-   # Run tests with coverage
-   pnpm run test:coverage
+   # Go unit tests and the Gherkin scenarios
+   make -C go test
+   make -C go bdd
 
-   # Fix any linting issues
-   pnpm run lint
+   # Formatting and vet (also for Windows and macOS)
+   make -C go fmt-check
+   make -C go vet
+
+   # jest tests of the renderer helpers
+   npm test
    ```
-   See our comprehensive [Testing Guide](TESTING.md) for more details on writing and running tests.
+   See the [Testing Guide](TESTING.md) for more details on writing and running tests.
 5. When creating a PR, the target branch should always be `main`
 6. All tests must pass in CI before the PR can be merged
 

@@ -1,8 +1,8 @@
 # AxonOps Workbench, Go + Wails shell
 
-The Go module behind the Wails build (epic #1104). The renderer is the existing web UI
-in `renderer/`, served to the system webview; the Go services replace the Electron
-main process. Build orchestration notes are in `GO_MIGRATION.md`, packaging and CI
+The Go module behind AxonOps Workbench (epic #1104). The renderer is the web UI
+in `renderer/`, served to the system webview; the Go services are the main process.
+The Electron app is retired: see `docs/migration-from-electron.md`. Build orchestration notes are in `GO_MIGRATION.md`, packaging and CI
 status in `docs/go-packaging.md`.
 
 ## Build and run (development)
@@ -45,8 +45,8 @@ Writes `go/dist/workbench-<os>-<arch>/` (binary, `data/credits.db`, `go-modules.
 It ignores `AXONOPS_WORKBENCH_ROOT` and refuses to run with the web inspector on.
 `REQUIRE_CQLAI=1 REQUIRE_SQLITE=1` fail the build when the CQL driver or the SQLite driver
 (`modernc.org/sqlite`, for the About credits; add it to `go.mod`) cannot be linked,
-instead of dropping them with a warning. Signing, installers and the release workflow
-are not done: see `docs/go-packaging.md`.
+instead of dropping them with a warning. Installers, signing and the release workflow
+(`.github/workflows/go-release.yml`) are described in `docs/go-packaging.md`.
 
 ## Upgrading from the Electron build
 

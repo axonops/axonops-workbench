@@ -62,7 +62,6 @@
 | 🔒 **SSH Tunneling** | Secure remote connections without external tools |
 | 📁 **Workspaces** | Organize and share cluster configurations via source control |
 | 🌍 **Multi-Language** | Available in English, Spanish, French, Arabic, Chinese, and more |
-| ⌨️ **Command Line Interface** | Powerful CLI for automation and launching CQLSH on the command line using workspace connections |
 
 </div>
 
@@ -83,7 +82,7 @@ You can download a specific release from project [releases](https://github.com/a
 
 ### 🍺 Homebrew (macOS)
 
-For macOS users, you can also install AxonOps Workbench using [Homebrew](https://brew.sh/):
+The Homebrew cask is not updated for the Go release; install from the [releases](https://github.com/axonops/axonops-workbench/releases) page. Earlier releases of AxonOps Workbench can still be installed using [Homebrew](https://brew.sh/):
 
 ```sh
 # Optional: set applications directory to your $HOME
@@ -145,11 +144,6 @@ Connect securely to remote clusters through SSH tunnels without external tools o
 
 <img width="981" alt="Screenshot 2024-08-23 at 07 50 46" src="https://github.com/user-attachments/assets/d26aee76-c34a-4495-a89b-85896e2590e5">
 
-### ⌨️ Command Line Interface
-Automate your workflow with powerful CLI commands for workspace and connection management, perfect for CI/CD pipelines and server environments.
-
-[📚 View Complete CLI Documentation](docs/cli.md)
-
 ### 🚀 Additional Features
 
 - **🔐 Secure Credential Management** - Store and manage connection credentials securely in your system keychain
@@ -165,11 +159,11 @@ Automate your workflow with powerful CLI commands for workspace and connection m
 - **📁 Data Import/Export** - Bulk data operations with progress tracking
 - **🔍 Full-text Search** - Search across your entire cluster metadata
 
-## Go build (preview): what differs
+## Moving from the Electron release
 
-The branch `feat/port-to-wails` replaces Electron with a Go program and the system web view. The same screens and saved data are used. Build and test notes are in [go/README.md](go/README.md); the full comparison is in [docs/go-gap-analysis.md](docs/go-gap-analysis.md).
+AxonOps Workbench is a Go program that uses the web view of the operating system; Electron is gone. The same screens and saved data are used, and a new release installs over the old one. See [docs/migration-from-electron.md](docs/migration-from-electron.md) for the upgrade steps and [docs/go-gap-analysis.md](docs/go-gap-analysis.md) for the full comparison.
 
-Not in the Go build:
+Not carried over:
 
 | Feature | State |
 |---------|-------|
@@ -181,9 +175,9 @@ Not in the Go build:
 | Password prompt on the content protection and AI assistant switches | Removed |
 | Query history, custom shortcuts and zoom saved by the Electron build | Not carried over; kept again from the first run |
 | Built-in developer tools in packaged builds | Removed |
-| apt/yum repositories, Homebrew cask, MSI | Not published for the Go build |
+| apt/yum repositories and the Homebrew cask | Not published; install from the releases page |
 
-Different in the Go build:
+Different:
 
 | Feature | What changes |
 |---------|--------------|
@@ -224,9 +218,9 @@ Want to contribute or run AxonOps Workbench in development mode? Follow these in
 
 ### 📋 Requirements
 
-- Node.js >= 20.15.0
-- pnpm >= 10.7.0
-- Python >= 3.12
+- Go (the version in [go/go.mod](go/go.mod))
+- Node.js >= 20.15.0 and npm (esbuild and the renderer's packages)
+- Linux: a C toolchain, `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (`make -C go deps-linux` lists the packages). macOS and Windows need nothing extra.
 
 ### 🚀 Installation & Running
 
@@ -236,25 +230,16 @@ Want to contribute or run AxonOps Workbench in development mode? Follow these in
    cd axonops-workbench
    ```
 
-2. Install Python dependencies
+2. Install the renderer's packages
    ```sh
-   pip3 install -r requirements.txt
+   npm ci --ignore-scripts
    ```
 
-3. Install required tools (downloads CQLSH binaries from [axonops-workbench-cqlsh](https://github.com/axonops/axonops-workbench-cqlsh/releases/latest))
+3. Build and run with a throwaway data folder
    ```sh
-   ./tools/install_tools.sh
+   make -C go run-clean
    ```
-
-4. Install Node.js dependencies
-   ```sh
-   pnpm i
-   ```
-
-5. Run in development mode
-   ```sh
-   pnpm start
-   ```
+   `make -C go run` uses the repository's own `config/` and `data/` folders instead. More targets: `make -C go help`. The notes in [go/README.md](go/README.md) cover testing and the release build.
 
 ### 🧪 Testing
 
@@ -267,14 +252,10 @@ AxonOps Workbench includes a comprehensive test suite. See our [Testing Guide](T
 
 Quick test commands:
 ```sh
-# Run all tests
-pnpm test
-
-# Run tests with coverage report
-pnpm run test:coverage
-
-# Run tests in watch mode (for development)
-pnpm run test:watch
+make -C go test      # Go unit tests
+make -C go bdd       # Gherkin scenarios
+make -C go probe     # smoke test of the real app under Xvfb (Linux)
+npm test             # jest tests of the renderer helpers
 ```
 
 ### 🤝 Contributing
@@ -298,23 +279,16 @@ Key points for contributors:
 
 ### 🐛 Debugging
 
-- Set `AXONOPS_DEV_TOOLS=true` environment variable to open developer tools on startup
-- In VSCode, use the `Main + Renderer` compound launch configuration to debug both processes simultaneously
+A development build (`make -C go run`) opens the web inspector. Packaged builds do not have it.
 
 ### 📦 Packaging
 
-If you'd like to create your own distribution package, you will need to install `electron-builder` and then run the following:
-
 ```sh
-# builds linux deb, rpm and tar.gz
-pnpm run linux
-# OSX dmg and zip
-pnpm run mac
-# windows
-pnpm run win
+make -C go release          # the packaged binary in go/dist/workbench-<os>-<arch>/
+make -C go package-linux    # deb, rpm and tar.gz (package-windows, package-macos on those systems)
 ```
 
-See the `packages.json` for other build options.
+See [docs/go-packaging.md](docs/go-packaging.md).
 
 ### 🧹 Cleaning Up Between Development Builds
 

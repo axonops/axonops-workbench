@@ -2,7 +2,7 @@
 
 The AxonOps Workbench CLI provides a powerful command-line interface that can be enabled by passing supported arguments while calling the workbench from CMD/Terminal.
 
-> The Go build (branch `feat/port-to-wails`) has no command line mode yet: only `--version` and `--help` work, and every other command below exits with status 2 and a message. See [go-gap-analysis.md](go-gap-analysis.md), F7.
+> This release has no command line mode: only `--version` and `--help` work, and every other command below exits with status 2 and a message. See [go-gap-analysis.md](go-gap-analysis.md), F7.
 
 ## 🚀 Getting Started
 

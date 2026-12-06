@@ -312,6 +312,81 @@
     add('release-notes.markup-shown-as-text', el.textContent.indexOf('<img') >= 0, 'the tag stays visible as text')
   }
 
+  // ---- keyboard and accessibility checks ----
+  // A script cannot press Tab (a synthetic key does not move the focus), so the
+  // order is read from the page: what can take focus, in document order, with a
+  // name. What the engines do with a real Tab key, a screen reader or high
+  // contrast is for a person to try (docs/go-qa-matrix.md, accessibility rows).
+  var FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,[tabindex],[role=button]'
+  function visible(el) {
+    var b = el.getBoundingClientRect()
+    var st = window.getComputedStyle(el)
+    return b.width > 0 && b.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && !el.closest('[hidden],[aria-hidden=true]')
+  }
+  function ids(el, attr) {
+    return (el.getAttribute(attr) || '').split(/\s+/).filter(Boolean).map(function (id) {
+      var t = document.getElementById(id)
+      return t ? t.textContent.trim() : ''
+    }).join(' ').trim()
+  }
+  function nameOf(el) {
+    var n = (el.getAttribute('aria-label') || '').trim() || ids(el, 'aria-labelledby')
+    if (!n && el.labels && el.labels.length) n = Array.prototype.map.call(el.labels, function (l) { return l.textContent.trim() }).join(' ').trim()
+    if (!n) n = (el.textContent || '').trim()
+    if (!n) { var c = el.querySelector('[aria-label],img[alt]'); n = c ? (c.getAttribute('aria-label') || c.getAttribute('alt') || '').trim() : '' }
+    if (!n) n = (el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('data-title') || '').trim()
+    if (!n && el.tagName === 'INPUT' && /^(button|submit|reset)$/.test(el.type)) n = (el.value || '').trim()
+    return n
+  }
+  function focusables(root) {
+    return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (el) {
+      return !el.disabled && el.getAttribute('tabindex') !== '-1' && visible(el)
+    })
+  }
+  function pathOf(el) {
+    return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '')
+  }
+  // What is known to lack a name of its own: the dialogs that have no title.
+  var UNTITLED_DIALOGS = ['extraDataActions', 'generalPurposeDialog', 'searchConnections']
+
+  async function a11yProbe() {
+    var modals = Array.prototype.slice.call(document.querySelectorAll('div.modal'))
+    var unnamed = modals.filter(function (m) {
+      return !(m.getAttribute('role') === 'dialog' && m.getAttribute('aria-modal') === 'true' && nameOf(m).length > 0)
+    }).map(function (m) { return m.id })
+    var unexpected = unnamed.filter(function (id) { return UNTITLED_DIALOGS.indexOf(id) < 0 })
+    add('a11y.dialogs-have-role-and-name', modals.length > 10 && unexpected.length === 0, modals.length + ' dialogs, unexpected without a name: ' + unexpected.join(','))
+    info('a11y.dialogs-without-name', unnamed.join(','))
+
+    var all = focusables(document.body)
+    var positive = all.filter(function (el) { return parseInt(el.getAttribute('tabindex'), 10) > 0 })
+    add('a11y.no-positive-tabindex', positive.length === 0, positive.slice(0, 5).map(pathOf).join(' '))
+    var nameless = all.filter(function (el) { return nameOf(el).length === 0 })
+    info('a11y.controls-without-name', nameless.length + ' of ' + all.length + ': ' + nameless.slice(0, 8).map(pathOf).join(' '))
+    var stuck = all.filter(function (el) { el.focus(); return document.activeElement !== el })
+    info('a11y.visible-controls-that-refuse-focus', stuck.length + ' of ' + all.length + ': ' + stuck.slice(0, 8).map(pathOf).join(' '))
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+
+    // The dialog of a connection's programs: opened for a connection that has none.
+    if (typeof Modules === 'undefined' || !Modules.Connections || !Modules.Connections.openScriptsDialog) { add('a11y.scripts-dialog-opens', false, 'the function is missing'); return }
+    var dlg = document.getElementById('connectionScriptsDialog')
+    Modules.Connections.openScriptsDialog('probews', 'probeconn', 'Probe connection')
+    var shown = await waitFor(function () { return dlg.classList.contains('show') && visible(dlg) }, 10000)
+    add('a11y.scripts-dialog-opens', shown, '')
+    if (!shown) return
+    await waitFor(function () { return dlg.querySelector('span.scripts-state').textContent.length > 0 }, 10000)
+    await sleep(500)
+    add('a11y.scripts-dialog-focus-moves-inside', dlg.contains(document.activeElement), 'active=' + (document.activeElement ? pathOf(document.activeElement) : 'none'))
+    var inside = focusables(dlg)
+    add('a11y.scripts-dialog-controls-named', inside.length >= 3 && inside.every(function (el) { return nameOf(el).length > 0 }), inside.map(function (el) { return pathOf(el) + '=' + nameOf(el).slice(0, 20) }).join(' | '))
+    var order = inside.map(function (el) { return el.classList.contains('scripts-add') ? 'add-' + el.getAttribute('data-phase') : el.classList.contains('scripts-toggle') ? 'toggle' : el.classList.contains('btn-primary') ? 'close' : '?' })
+    add('a11y.scripts-dialog-tab-order', order.join(',') === 'add-pre,add-post,close', order.join(',') + ' (the toggle is disabled with nothing to enable)')
+    add('a11y.scripts-dialog-state-is-announced', dlg.querySelector('p[role=status]') !== null && nameOf(dlg.querySelector('p[role=status]')).length > 0, '')
+    dlg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }))
+    var closed = await waitFor(function () { return !dlg.classList.contains('show') }, 5000)
+    add('a11y.scripts-dialog-closes-on-escape', closed, '')
+  }
+
   // ---- main window ----
   async function mainProbe() {
     var diag = window.__ipcDiag
@@ -402,6 +477,7 @@
     add('intro-only-channel-refused', refusedIntroOnly, '')
     await editMenuProbe()
     releaseNotesProbe()
+    await a11yProbe()
     await securityProbe()
     if (scenario === 'webview') await webviewProbe()
     await report()

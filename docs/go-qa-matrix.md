@@ -97,6 +97,7 @@ A "BDD" or "Unit" row means the Go side is tested. It does not mean the renderer
 | 62 | macOS keychain items made by Electron (D8) | Yes | Not verified | Needs a Mac; see the keychain notes in the gap analysis. |
 | 63 | Second launch focuses the first window (W1); window size, background, icon (W2); Linux window identity (W3) | Yes | Works under Xvfb (Linux only) | W4 (Windows exe icon and manifest) is missing. |
 | 64 | Distribution channels: apt/yum, Homebrew, MSI, SBOM (P3, P2) | Yes | Missing | Gap analysis P2, P3. |
+| 65 | Keyboard and accessibility basics | n/a | Partly works (Xvfb probe, Linux only) | Dialog roles and names, no positive tab index, the connection programs dialog (focus, order, Escape). Real Tab walks, screen readers, IME and high contrast are manual (gap analysis V3, V4); the untitled dialogs `extraDataActions`, `generalPurposeDialog`, `searchConnections` have no name. |
 
 ### 1.2 Channel status summary (from `ipc.StatusRows`)
 
@@ -209,7 +210,7 @@ Ordered by likely impact. "Covered" below means that a test runs it in CI or in 
 | R14 | Packaging: no installer exists, so nothing tests the installed layout (data folder next to the binary for `credits.db`, config seed `config/app-config.cfg`, icons, `.desktop` file, WebView2 bootstrapper, macOS `.app` paths, signing, notarisation). `modernc.org/sqlite` is missing from `go.mod`, so a release has no credits. RHEL and CentOS 9 `webkit2gtk4.1` availability is unresolved. | Release cannot be shipped. | Finish #1109; add an install-and-start smoke test per package. |
 | R15 | Reproducible build claims are verified only on one machine (`repro-check`); the release workflow, checksum signing and provenance do not exist. | Supply-chain claims are unproven. | Reproduce on two CI runners; add attestations when the release workflow is written. |
 | R16 | Performance and memory: no benchmark or soak run compares Electron and Go builds; large results (100k rows), long sessions and many tabs are untested; the binary is about 79 MB uncompressed, which misses the 20-40 MB goal. | Acceptance criterion of #1110 (size and memory) is unmeasured. | Steps 57 to 59, recorded on the epic. |
-| R17 | Accessibility, IME and non-Latin input, high contrast, screen readers: untested in both builds' comparison. | Possible regressions from the system webview. | Manual checks on each OS. |
+| R17 | Accessibility, IME and non-Latin input, high contrast, screen readers: dialog names, tab index and one dialog's keyboard use are probed (row 65); the rest is untested in both builds' comparison. | Possible regressions from the system webview. | Manual checks on each OS. |
 | R18 | Web inspector and `AXONOPS_WORKBENCH_ROOT` are refused in production builds (tested at compile and unit level); the packaged binary has not been checked for developer-tool shortcuts (F12, Ctrl+Shift+I) on macOS and Windows. | Hardening claim not verified per OS. | Manual: try the shortcuts in a production build. |
 
 ## 4. Items that could not be verified here

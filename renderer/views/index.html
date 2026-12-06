@@ -540,11 +540,11 @@
 
     <!-- All dialogs/modals in the app
     Workspace's dialog; used for adding and editing -->
-    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="addEditWorkspaceDialogTitle">
               <span mulang="add workspace" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal"></button>
@@ -621,11 +621,11 @@
     </div>
 
     <!-- Connection's dialog; used for adding and editing -->
-    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra">
+    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra" role="dialog" aria-modal="true" aria-labelledby="addEditConnectionDialogTitle">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content" style="transition: height 0.2s ease-in-out;">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="addEditConnectionDialogTitle">
               <span mulang="add connection" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -1226,11 +1226,11 @@
     </div>
 
     <!-- Sandbox's dialog; used for creating a docker project -->
-    <div class="modal top fade" id="createSandboxProjectDialog" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="createSandboxProjectDialog" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="createSandboxProjectDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="createSandboxProjectDialogTitle">
               <span mulang="create local cluster" capitalize></span>
             </h5>
             <span class="badge badge-secondary"></span>
@@ -1326,11 +1326,11 @@
     </div>
 
     <!-- App's settings dialog -->
-    <div class="modal top fade fullscreen-mode" id="appSettings" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="appSettings" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appSettingsTitle">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appSettingsTitle">
               <span mulang="app settings" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -1831,11 +1831,11 @@
     </div>
 
     <!-- Load Snaptshot's dialog for the current active cluster - if there is an active one - -->
-    <div class="modal top fade" id="loadSnapshot" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="loadSnapshot" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="loadSnapshotTitle">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="loadSnapshotTitle">
               <span mulang="load schema snapshot" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close"></button>
@@ -1866,11 +1866,11 @@
     <button type="button" data-mdb-toggle="modal" data-mdb-target="#loadSnapshot" id="showLoadSnapshotDialog" hidden></button>
 
     <!-- Ask for connection's credentials -->
-    <div class="modal top fade" id="connectionCredentials" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade" id="connectionCredentials" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="connectionCredentialsTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title" style="font-size: 1.15rem;"><span mulang="connection" capitalize></span>
+            <h5 class="modal-title" id="connectionCredentialsTitle" style="font-size: 1.15rem;"><span mulang="connection" capitalize></span>
               <connection-name></connection-name>
               <credentials-info></credentials-info> <span mulang="credentials" capitalize></span>
             </h5>
@@ -1991,11 +1991,11 @@
     <button type="button" data-mdb-toggle="modal" data-mdb-target="#connectionCredentials" id="showConnectionCredentialsDialog" hidden></button>
 
     <!-- App's about dialog -->
-    <div class="modal top fade fullscreen-mode" id="appAbout" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="appAbout" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appAboutTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appAboutTitle">
               <span mulang="about" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -2127,11 +2127,11 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="importWorkspaces" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="importWorkspaces" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="importWorkspacesTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="importWorkspacesTitle">
               <span mulang="import workspaces" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -2215,11 +2215,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="appUpdate" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="appUpdate" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appUpdateTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appUpdateTitle">
               <div class="icon">
                 <ion-icon name="arrow-up-circle"></ion-icon>
               </div>
@@ -2284,11 +2284,11 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="rightClickActionsMetadata" aria-hidden="true" data-mdb-backdrop="static" data-mdb-focus="false" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="rightClickActionsMetadata" aria-hidden="true" data-mdb-backdrop="static" data-mdb-focus="false" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="rightClickActionsMetadataTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="rightClickActionsMetadataTitle">
               <span mulang="create keyspace" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -3989,11 +3989,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="executeCQLFiles" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="executeCQLFiles" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="executeCQLFilesTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="executeCQLFilesTitle">
               <span mulang="execute CQL files" capitalize></span>
             </h5>
             <span class="badge badge-secondary"></span>
@@ -4026,11 +4026,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="generateInsertStatements" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="generateInsertStatements" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="generateInsertStatementsTitle">
       <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="generateInsertStatementsTitle">
               <span mulang="generate insert statements" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close"></button>
@@ -4077,12 +4077,12 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="cqlSnippets" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="cqlSnippets" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="cqlSnippetsTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
             <div class="left-side-header">
-              <h5 class="modal-title">
+              <h5 class="modal-title" id="cqlSnippetsTitle">
                 CQL <span mulang="snippets" capitalize></span>
               </h5>
               <span class="badge badge-secondary current-scope"></span>

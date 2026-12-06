@@ -27,7 +27,7 @@ Feature: COPY FROM loads a CSV file into a table
       22222222-2222-3333-4444-555555555555,"with,comma ""q""",null,[],null,False
       """
     And the user will choose the outside file "in.csv"
-    When I run the COPY "COPY shop.items FROM FILE WITH HEADER = true AND MAXBATCHSIZE = 1"
+    When I run the COPY "COPY shop.items (id, name, n, tags, attrs, ok) FROM FILE WITH HEADER = true AND MAXBATCHSIZE = 1"
     Then the COPY imported 2 rows
     And the COPY skipped 0 rows
     And the cluster ran 2 INSERT statements
@@ -47,7 +47,7 @@ Feature: COPY FROM loads a CSV file into a table
       22222222-2222-3333-4444-555555555555,x,null,null,null,null
       """
     And the user will choose the outside file "in.csv"
-    When I run the COPY "COPY shop.items FROM FILE WITH MAXBATCHSIZE = 1"
+    When I run the COPY "COPY shop.items (id, name, n, tags, attrs, ok) FROM FILE WITH MAXBATCHSIZE = 1"
     Then the COPY imported 1 rows
     And the cluster ran a statement holding:
       """
@@ -175,6 +175,15 @@ Feature: COPY FROM loads a CSV file into a table
       | content |
       |         |
       | id,name |
+
+  Scenario: A row too large for one statement is skipped, the rest go on
+    Given the outside file "in.csv" holds a quoted field of 300000 bytes
+    And the user will choose the outside file "in.csv"
+    When I run the COPY "COPY shop.items (id, name) FROM FILE WITH MAXBATCHSIZE = 1"
+    Then the COPY imported 0 rows
+    And the COPY skipped 1 rows
+    And the COPY message mentions "too large to send as one statement"
+    And the cluster ran 0 INSERT statements
 
   Scenario: A record over the limit stops the run, even when it is one open quote
     Given the COPY record limit is 1000 bytes

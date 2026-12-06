@@ -269,7 +269,7 @@ func sampleRows() []map[string]any {
 func TestCopyTo_WritesCSV(t *testing.T) {
 	e := newCopyEnv(t, TransferLimits{})
 	e.rows = sampleRows()
-	res, data, err := e.copyTo("COPY items TO FILE WITH HEADER = true")
+	res, data, err := e.copyTo("COPY items (id, name, n, tags, attrs, ts, flag, b) TO FILE WITH HEADER = true")
 	if err != nil {
 		t.Fatal(msg(err))
 	}
@@ -451,7 +451,7 @@ func TestCopyFrom_ImportsRowsByType(t *testing.T) {
 		u1 + ",plain,1,\"['a', 'b c']\",\"{'a': 2, 'z': 1}\",2024-03-05 10:20:30.123+0000,True,0xcafe\n" +
 		u2 + ",\"with,comma \"\"quote\"\"\nnewline\",null,[],null,null,False,null\n" +
 		"33333333-2222-3333-4444-555555555555,\"it's; ok\",-7,\"['it''s']\",{},1700000000000,null,0x\n"
-	res, err := e.copyFrom("COPY items FROM FILE WITH HEADER = true AND MAXBATCHSIZE = 1", csv)
+	res, err := e.copyFrom("COPY items (id, name, n, tags, attrs, ts, flag, b) FROM FILE WITH HEADER = true AND MAXBATCHSIZE = 1", csv)
 	if err != nil {
 		t.Fatal(msg(err))
 	}
@@ -729,5 +729,42 @@ func TestReadSource(t *testing.T) {
 		if _, ok := GrantRef(s); ok {
 			t.Errorf("GrantRef(%q) accepted", s)
 		}
+	}
+}
+
+func TestCopyFrom_RowTooLargeForOneStatementIsSkipped(t *testing.T) {
+	e := newCopyEnv(t, TransferLimits{})
+	csv := u1 + ",ok\n" +
+		u1 + "," + strings.Repeat("x", 300<<10) + "\n" + // under the record cap, over the statement cap
+		u1 + ",a\x00b\n" + // a NUL cannot be sent
+		u2 + ",last\n"
+	res, err := e.copyFrom("COPY shop.items (id, name) FROM FILE WITH MAXBATCHSIZE = 1", csv)
+	if err != nil {
+		t.Fatal(msg(err))
+	}
+	if res.Rows != 2 || res.Skipped != 2 {
+		t.Fatalf("rows %d skipped %d: %v", res.Rows, res.Skipped, res.Errors)
+	}
+	if m := res.Message(); !strings.Contains(m, "line 2: the row is too large") || !strings.Contains(m, `line 3: a value of column "name"`) {
+		t.Fatalf("message %q", m)
+	}
+}
+
+func TestCopy_ColumnsWithoutAListAreInTheOrderOfCqlsh(t *testing.T) {
+	e := newCopyEnv(t, TransferLimits{})
+	e.cols = []ColumnInfo{
+		{Name: "zeta", Type: "text", Kind: "regular"},
+		{Name: "ck2", Type: "int", Kind: "clustering", Position: 1},
+		{Name: "alpha", Type: "text", Kind: "static"},
+		{Name: "pk2", Type: "int", Kind: "partition_key", Position: 1},
+		{Name: "ck1", Type: "int", Kind: "clustering", Position: 0},
+		{Name: "pk1", Type: "int", Kind: "partition_key", Position: 0},
+	}
+	_, data, err := e.copyTo("COPY shop.items TO FILE WITH HEADER = true")
+	if err != nil {
+		t.Fatal(msg(err))
+	}
+	if want := "pk1,pk2,ck1,ck2,alpha,zeta\n"; data != want {
+		t.Fatalf("header %q, want %q", data, want)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/axonops/axonops-workbench/go/internal/services/cqlai"
@@ -25,10 +26,14 @@ const (
 	// statements do; each statement has the service's own timeout too.
 	copyTimeout   = 35 * time.Minute
 	sourceTimeout = time.Hour
-	// stopWait is how long the stop button waits for a job to end.
-	stopWait = 10 * time.Second
-	// maxProgressEvents bounds the progress lines of one COPY.
-	maxProgressEvents = 60
+	// stopWait is how long the stop button waits for a job to end: less than
+	// the channel's own timeout, so the page always gets its answer.
+	stopWait = 5 * time.Second
+	// progressEvery, after progressDense lines, is how many progress lines of
+	// a COPY are skipped for each one shown, so a long run goes on showing
+	// a line now and then without filling the block.
+	progressDense = 30
+	progressEvery = 10
 	// sourcePushEvery is the pause between progress events of a file run.
 	sourcePushEvery = 200 * time.Millisecond
 	// maxSourceErrors bounds the error list of one file run.
@@ -61,14 +66,17 @@ func (h *cqlHandlers) startJob(key cqlKey, timeout time.Duration) (context.Conte
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	j := &cqlJob{cancel: cancel, done: make(chan struct{})}
 	h.jobs[key] = j
+	var once sync.Once
 	return ctx, func() {
-		h.mu.Lock()
-		if h.jobs[key] == j {
-			delete(h.jobs, key)
-		}
-		h.mu.Unlock()
-		cancel()
-		close(j.done)
+		once.Do(func() {
+			h.mu.Lock()
+			if h.jobs[key] == j {
+				delete(h.jobs, key)
+			}
+			h.mu.Unlock()
+			cancel()
+			close(j.done)
+		})
 	}, true
 }
 
@@ -134,7 +142,8 @@ func (h *cqlHandlers) copyCommand(c Call, p commandPayload, stmt string) (Result
 	}
 	// A statement that is not a COPY this build reads is answered before a job
 	// is made, with the same fixed texts.
-	if _, err := cqlai.ParseCopy(stmt); err != nil {
+	spec, err := cqlai.ParseCopy(stmt)
+	if err != nil {
 		out := copyOutput(stmt)
 		out.Error, out.Code, out.AllCompleted = transferText(err), invalidCode, true
 		return reply(out)
@@ -157,7 +166,7 @@ func (h *cqlHandlers) copyCommand(c Call, p commandPayload, stmt string) (Result
 		}()
 		pushed := 0
 		progress := func(line string) {
-			if pushed++; pushed > maxProgressEvents {
+			if pushed++; pushed > progressDense && pushed%progressEvery != 0 {
 				return
 			}
 			out := copyOutput(stmt)
@@ -165,6 +174,14 @@ func (h *cqlHandlers) copyCommand(c Call, p commandPayload, stmt string) (Result
 			out.Data = &cqlOutData{Rows: []orderedRow{}, Message: line}
 			h.push(c.Window, "pty:data:"+p.ID, dataReply{Output: out, BlockID: p.BlockID})
 		}
+		// The page greys the work area out when a statement has said nothing for
+		// a second and a half and only releases it after a paged result, so a
+		// COPY says something at once, as cqlsh does.
+		ks := spec.Keyspace
+		if ks == "" {
+			ks = s.keyspace
+		}
+		progress("Starting copy of " + ks + "." + spec.Table + ".")
 		res, err := h.xfer.Copy(ctx, s.id, cqlai.CopyRequest{
 			Statement: stmt, Keyspace: s.keyspace, Consistency: s.consistency, Progress: progress,
 		})
@@ -174,6 +191,9 @@ func (h *cqlHandlers) copyCommand(c Call, p commandPayload, stmt string) (Result
 		if err != nil {
 			out.Error, out.Code = transferText(err), invalidCode
 		} else {
+			// The page puts a message in the block as HTML, and the output of
+			// COPY TO STDOUT is the table's own text.
+			res.Output = html.EscapeString(res.Output)
 			out.Success = true
 			out.Data = &cqlOutData{Rows: []orderedRow{}, Message: res.Message()}
 		}

@@ -12,9 +12,10 @@ import (
 //
 // TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING change what is sent with
 // the statements of the session that follow, and answer in the words of
-// cqlsh. The commands that need cqlsh itself (COPY, CAPTURE, SHOW, LOGIN,
-// CLEAR, EXPAND, SOURCE, HELP) are answered with a fixed text instead of
-// reaching the server as a syntax error. DESCRIBE and USE need the schema and
+// cqlsh. COPY is run here (group_cql_transfer.go) when the transfer service is
+// there. The commands that need cqlsh itself (CAPTURE, SHOW, LOGIN, CLEAR,
+// EXPAND, SOURCE, HELP, and COPY without the transfer service) are answered
+// with a fixed text instead of reaching the server as a syntax error. DESCRIBE and USE need the schema and
 // are in group_cql_describe.go.
 
 const (

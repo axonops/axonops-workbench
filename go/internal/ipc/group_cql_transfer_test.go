@@ -118,13 +118,16 @@ func TestCopyCommand_RunsAsAJobAndAnswersOnPtyData(t *testing.T) {
 	if len(rep) != 0 {
 		t.Fatalf("the call answered: %+v", rep)
 	}
-	got := waitPushes(t, r, "pty:data:conn1", 2)
-	if !strings.Contains(got[0], `"message":"Processed: 3 rows`) || !strings.Contains(got[0], `"allCompleted":false`) || !strings.Contains(got[0], `"identifier":"COPY"`) {
-		t.Fatalf("progress %s", got[0])
+	got := waitPushes(t, r, "pty:data:conn1", 3)
+	if !strings.Contains(got[0], `"message":"Starting copy of shop.items."`) || !strings.Contains(got[0], `"allCompleted":false`) {
+		t.Fatalf("first push %s", got[0])
+	}
+	if !strings.Contains(got[1], `"message":"Processed: 3 rows`) || !strings.Contains(got[1], `"allCompleted":false`) || !strings.Contains(got[1], `"identifier":"COPY"`) {
+		t.Fatalf("progress %s", got[1])
 	}
 	want := `{"output":{"success":true,"identifier":"COPY","allCompleted":true,"data":{"rows":[],"message":"3 rows exported to 1 files in 1.500 seconds."}},"blockID":"b"}`
-	if got[1] != want {
-		t.Fatalf("\n got %s\nwant %s", got[1], want)
+	if got[2] != want {
+		t.Fatalf("\n got %s\nwant %s", got[2], want)
 	}
 	if strings.Contains(strings.Join(got, ""), tokA) {
 		t.Fatal("the token is echoed")
@@ -188,9 +191,9 @@ func TestCopyCommand_FailureTextsAndOneJobAtATime(t *testing.T) {
 		t.Fatalf("source during copy: %v", p)
 	}
 	close(release)
-	got := waitPushes(t, r, "pty:data:conn1", 1)
-	if !strings.Contains(got[0], "does not support in this build") || !strings.Contains(got[0], `"allCompleted":true`) {
-		t.Fatalf("%s", got[0])
+	got := waitPushes(t, r, "pty:data:conn1", 2)
+	if last := got[len(got)-1]; !strings.Contains(last, "does not support in this build") || !strings.Contains(last, `"allCompleted":true`) {
+		t.Fatalf("%s", last)
 	}
 	waitNoJob(t, r)
 }
@@ -209,9 +212,9 @@ func TestPtyStopSource_StopsACopy(t *testing.T) {
 	if got := asJSON(t, rep[0].Payload); got != `{"output":{"success":true,"cancelled":true}}` {
 		t.Fatalf("stop answer %s", got)
 	}
-	got := waitPushes(t, r, "pty:data:conn1", 1)
-	if !strings.Contains(got[0], "COPY stopped after 7 rows") {
-		t.Fatalf("%s", got[0])
+	got := waitPushes(t, r, "pty:data:conn1", 2)
+	if last := got[len(got)-1]; !strings.Contains(last, "COPY stopped after 7 rows") {
+		t.Fatalf("%s", last)
 	}
 	waitNoJob(t, r)
 }
@@ -446,4 +449,32 @@ func TestSource_AnotherWindowsJobIsNotReachable(t *testing.T) {
 	}
 	r.send(t, PtyStopSource, `"conn1"`)
 	waitNoJob(t, r)
+}
+
+func TestCopyCommand_TheTextOfCopyToStdoutIsEscaped(t *testing.T) {
+	r, x := xferRig(t)
+	x.copyFn = func(context.Context, string, cqlai.CopyRequest) (cqlai.CopyResult, error) {
+		return cqlai.CopyResult{Direction: "exported", Rows: 1, Output: "<img src=x onerror=alert(1)>,\"q\"\n"}, nil
+	}
+	sendCmd(t, r, "COPY ks.t TO STDOUT", false, false)
+	got := waitPushes(t, r, "pty:data:conn1", 2)
+	last := got[len(got)-1]
+	if strings.Contains(last, "<img") || !strings.Contains(last, "\\u0026lt;img") && !strings.Contains(last, "&lt;img") {
+		t.Fatalf("output not escaped: %s", last)
+	}
+}
+
+func TestStartJob_FinishMayBeCalledTwice(t *testing.T) {
+	h := &cqlHandlers{}
+	_, finish, ok := h.startJob(cqlKey{WindowMain, "c1"}, time.Minute)
+	if !ok {
+		t.Fatal("no job")
+	}
+	finish()
+	finish()
+	if _, f2, ok := h.startJob(cqlKey{WindowMain, "c1"}, time.Minute); !ok {
+		t.Fatal("the session is still busy")
+	} else {
+		f2()
+	}
 }

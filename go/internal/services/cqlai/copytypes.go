@@ -371,6 +371,9 @@ func fieldLiteral(t *cqlType, s string) (string, error) {
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 func scalarLiteral(t *cqlType, s string) (string, error) {
+	if strings.IndexByte(s, 0) >= 0 { // a NUL cannot be sent in a statement
+		return "", ErrCopyValue
+	}
 	switch t.base {
 	case "text", "varchar":
 		return quote(s), nil

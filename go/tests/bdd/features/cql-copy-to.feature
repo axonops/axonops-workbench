@@ -25,7 +25,7 @@ Feature: COPY TO writes a table to a CSV file
 
   Scenario: Every column is written, with a header, in cqlsh's value formats
     Given the user will save to the new outside file "out.csv"
-    When I run the COPY "COPY shop.items TO FILE WITH HEADER = true"
+    When I run the COPY "COPY shop.items (id, name, n, tags, attrs, ok) TO FILE WITH HEADER = true"
     Then the COPY exported 3 rows
     And the outside file "out.csv" holds exactly:
       """
@@ -37,6 +37,16 @@ Feature: COPY TO writes a table to a CSV file
       """
     And the COPY message mentions "3 rows exported to 1 files"
     And no temporary file is left behind
+
+  Scenario: Without a column list the columns are the key first, then the rest by name
+    Given the user will save to the new outside file "out.csv"
+    When I run the COPY "COPY shop.items TO FILE WITH HEADER = true AND MAXROWS = 1"
+    Then the COPY exported 1 rows
+    And the outside file "out.csv" holds exactly:
+      """
+      id,attrs,n,name,ok,tags
+      11111111-2222-3333-4444-555555555555,"{'x': 1, 'y': 2}",1,plain,True,"['a', 'b c']"
+      """
 
   Scenario: The file is created for its owner only
     Given the user will save to the new outside file "out.csv"

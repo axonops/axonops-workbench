@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -628,7 +629,28 @@ func pickColumns(d TableDetail, want []string) ([]copyCol, error) {
 	isKey := func(c ColumnInfo) bool { return c.Kind == "partition_key" || c.Kind == "clustering" }
 	var out []copyCol
 	if want == nil {
-		for _, c := range d.Columns {
+		// Partition key, clustering columns, then the rest by name: the order
+		// cqlsh uses, whatever order the driver listed them in.
+		cols := append([]ColumnInfo(nil), d.Columns...)
+		rank := func(c ColumnInfo) int {
+			switch c.Kind {
+			case "partition_key":
+				return 0
+			case "clustering":
+				return 1
+			}
+			return 2
+		}
+		sort.SliceStable(cols, func(i, j int) bool {
+			if ri, rj := rank(cols[i]), rank(cols[j]); ri != rj {
+				return ri < rj
+			}
+			if rank(cols[i]) < 2 && cols[i].Position != cols[j].Position {
+				return cols[i].Position < cols[j].Position
+			}
+			return cols[i].Name < cols[j].Name
+		})
+		for _, c := range cols {
 			t, err := parseType(c.Type)
 			if err != nil {
 				return nil, copyFail("column %s has a type that COPY does not support in this build, name the columns to copy", safeName(c.Name))
@@ -1041,6 +1063,17 @@ func (r *copyRun) from(ctx context.Context) error {
 		stmt := head + colList(used) + ") VALUES (" + strings.Join(vals, ", ") + ")"
 		if r.opts.ttl >= 0 {
 			stmt += " USING TTL " + strconv.Itoa(r.opts.ttl)
+		}
+		if len(stmt) > r.t.m.limits.MaxStatementBytes {
+			// A row that cannot go in one statement is a bad row, not the end
+			// of the run.
+			parseErrs++
+			r.res.Skipped++
+			note(fmt.Sprintf("Failed to import 1 rows: ParseError - line %d: the row is too large to send as one statement", line))
+			if parseErrs > r.opts.maxParseErrors {
+				return copyFail("too many rows could not be read, stopped")
+			}
+			continue
 		}
 		if len(stmt) > batchBytes {
 			// Too big to share a batch: send it alone.

@@ -1,9 +1,9 @@
-# Running a file of CQL statements (SOURCE) is not possible with what cqlai
-# makes public: its statement splitter and file runner are internal. The page
-# is still answered on every channel it waits on, with a fixed text and never
-# with the file's path, so no work area is left busy. The stop button of a file
-# run stops the statement the session is running. The trace button of a traced
-# statement reads its trace session from the cluster.
+# Without the transfer service (a layer built with no COPY and file runs, see
+# ipc-cql-file-run.feature for the one that has it) running a file of CQL
+# statements is refused. The page is still answered on every channel it waits
+# on, with a fixed text and never with the file's path, so no work area is left
+# busy. The stop button stops the statement the session is running. The trace
+# button of a traced statement reads its trace session from the cluster.
 #
 # Isolation: each scenario works in its own temporary workbench folder, with
 # its own fake cluster, removed in the After hook. Scenarios are parallel-safe.

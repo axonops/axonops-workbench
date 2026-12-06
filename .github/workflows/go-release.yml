@@ -1,16 +1,24 @@
-# Release packages for the Go + Wails build (go/). Runs on v* tags and by hand.
-# Builds linux (deb, rpm, tar.gz; amd64 and arm64), macOS (universal zip, dmg,
-# pkg) and Windows (NSIS, amd64), then writes SHA256SUMS and the SBOMs and
-# checks the file names against go/packaging/assets.txt. Signing and
-# notarisation run only when their secrets are set; without them the
-# artifacts are unsigned.
+# Release packages for the Go + Wails build (go/). Mirrors release.yml: runs on
+# v* tags, builds the same matrix (Linux x64 and arm64, macOS arm64 and x64,
+# Windows x64) and uploads the same file names to the release (zip, dmg, pkg,
+# deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus sbom.spdx.json and
+# sbom.cyclonedx.json). Signing and notarisation run only when their secrets
+# are set; without them the files are unsigned.
 #
-# Nothing is published unless the run is on a tag AND either the tag push was
-# opted in (repository variable GO_RELEASE_PUBLISH = true) or the manual run
-# on that tag has publish ticked. Until the Electron release.yml is retired it
-# runs on the same tags and creates the release this one uploads into, with
-# some of the same file names, so the opt-in stays off until the cut-over.
-# Secret names are the ones release.yml uses. See docs/go-packaging.md.
+# Publishing: only a tag push, and only when the repository variable
+# GO_RELEASE_PUBLISH is "true". The job creates the draft release when it does
+# not exist (as release.yml does), uploads, then publishes it. Until release.yml
+# is retired both run on the same tags and write the same names, so the variable
+# stays unset until the cut-over (docs/go-packaging.md).
+#
+# Dry run: Actions > Go release > Run workflow, on any branch. Builds everything
+# with a made-up version (default 0.0.0-dryrun.<run number>), never signs, never
+# touches a release, and leaves the files in the "release-files" artifact.
+#
+# Not in this workflow, on purpose: the Homebrew cask, the apt and yum
+# repository uploads (release.yml's release-brew and release-debian-redhat
+# write to other repositories) and the jest run. Secret names are the ones
+# release.yml uses.
 name: Go release
 
 on:
@@ -19,15 +27,10 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Version to build, e.g. v2.0.0. To publish, run this workflow on that tag.'
-        required: true
-        type: string
-      publish:
-        description: 'Upload to the release (only when run on a tag)'
+      version:
+        description: 'Dry run version label, x.y.z or x.y.z-suffix (default 0.0.0-dryrun.<run number>)'
         required: false
-        type: boolean
-        default: false
+        type: string
 
 permissions:
   contents: read
@@ -41,33 +44,73 @@ defaults:
     working-directory: go
 
 jobs:
+  meta:
+    name: version and mode
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      dry: ${{ steps.v.outputs.dry }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+          PUBLISH_VAR: ${{ vars.GO_RELEASE_PUBLISH }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            tag=$REF_NAME
+            version=${tag#v}
+            dry=false
+            publish=false
+            if [ "$PUBLISH_VAR" = true ]; then publish=true; fi
+          else
+            version=${INPUT_VERSION:-0.0.0-dryrun.$RUN_NUMBER}
+            version=${version#v}
+            tag=v$version
+            dry=true
+            publish=false
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "$tag is not vX.Y.Z[-suffix]" >&2; exit 1
+          fi
+          {
+            echo "tag=$tag"; echo "version=$version"; echo "dry=$dry"; echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag $tag, version $version, dry run $dry, publish $publish"
+
   build:
     name: package (${{ matrix.name }})
+    needs: [meta]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
+          # ubuntu-24.04, not release.yml's newer image: the runner sets the
+          # glibc and WebKitGTK the packages are built against.
           - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
           - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
-          - { name: macos-universal, os: macos-15, kind: macos }
+          - { name: macos-arm64, os: macos-15, kind: macos, goarch: arm64 }
+          # x64 is cross-compiled on the arm64 runner, as in release.yml.
+          - { name: macos-x64, os: macos-15, kind: macos, goarch: amd64 }
           - { name: windows-amd64, os: windows-latest, kind: windows }
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
-      HAVE_APPLE: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
-      HAVE_AZURE: ${{ secrets.AZURE_CREDENTIALS != '' && secrets.AZURE_KEY_VAULT_URI != '' && secrets.AZURE_KEYVAULT_CERT_NAME != '' && secrets.AZURE_TENANT_ID != '' }}
+      VERSION: ${{ needs.meta.outputs.version }}
+      HAVE_APPLE: ${{ needs.meta.outputs.dry != 'true' && secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+      HAVE_AZURE: ${{ needs.meta.outputs.dry != 'true' && secrets.AZURE_CREDENTIALS != '' && secrets.AZURE_KEY_VAULT_URI != '' && secrets.AZURE_KEYVAULT_CERT_NAME != '' && secrets.AZURE_TENANT_ID != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
-      - name: Version from the tag
-        run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "tag $TAG is not vX.Y.Z[-suffix]" >&2; exit 1
-          fi
-          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go/go.mod
@@ -82,24 +125,36 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-      - name: Install make and NSIS
+      - name: Install make, NSIS and WiX
         if: matrix.kind == 'windows'
         shell: pwsh
         run: |
           if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y --no-progress }
           if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
           "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # WiX 3 (candle, light) builds the MSI. Use the one on the image, else install it.
+          $wix = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3.*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $wix -and -not (Get-Command candle -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset --version 3.14.1 -y --no-progress
+            $wix = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3.*\bin\candle.exe" | Select-Object -First 1
+          }
+          if ($wix) { $wix.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
 
       # The packaged binary needs the real CQL driver. The SQLite driver is not
       # in go.mod yet, so REQUIRE_SQLITE is left off (docs/go-packaging.md).
       - name: make release
         if: matrix.kind != 'macos'
         run: make release REQUIRE_CQLAI=1
-      # macOS builds arm64 and amd64 itself (package-macos-universal) after
-      # the renderer is bundled and staged once.
-      - name: Bundle the renderer (macOS)
+      # macOS: bundle and stage the renderer, then build the architecture of
+      # this leg (amd64 is a cgo cross-build on the arm64 runner).
+      - name: make release (macOS)
         if: matrix.kind == 'macos'
-        run: make deps-node bundle stage-assets
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '1'
+        run: |
+          make deps-node bundle stage-assets
+          make release-build REQUIRE_CQLAI=1
 
       - name: Install AzureSignTool
         if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
@@ -128,8 +183,10 @@ jobs:
         run: make package-linux
       - name: Package (windows)
         if: matrix.kind == 'windows'
+        env:
+          REQUIRE_MSI: '1'
         run: make package-windows
-      - name: Sign the installer
+      - name: Sign the installers
         if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
         shell: pwsh
         env:
@@ -137,13 +194,15 @@ jobs:
           AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
           AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
         run: |
-          azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $env:AZ_TOKEN -fd sha256 -tr http://timestamp.digicert.com -v "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($ext in 'exe', 'msi') {
+            azuresigntool sign -kvt $env:AZURE_TENANT_ID -kvu $env:AZURE_KEY_VAULT_URI -kvc $env:AZURE_KEYVAULT_CERT_NAME -kva $env:AZ_TOKEN -fd sha256 -tr http://timestamp.digicert.com -v "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.$ext"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Checksum (windows)
         if: matrix.kind == 'windows'
         run: |
           cd dist/packages
-          for f in *.exe; do sha256sum "$f" > "$f.sha256sum"; done
+          for f in *.exe *.msi; do sha256sum "$f" > "$f.sha256sum"; done
 
       - name: Import the signing certificates (macOS)
         if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
@@ -159,17 +218,23 @@ jobs:
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
           export KEYCHAIN_PATH KEYCHAIN_PASSWORD
           bash scripts/macos-keychain.sh create
-          echo "APPLE_SIGNING_IDENTITY=Developer ID Application: AXONOPS Limited (UJ776LUP23)" >> "$GITHUB_ENV"
+          # The identity names come from the certificates themselves.
+          app_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
+          [ -n "$app_id" ] || { echo "no Developer ID Application identity in CSC_LINK" >&2; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$app_id" >> "$GITHUB_ENV"
           if [ -n "$CSC_INSTALLER_LINK" ]; then
-            echo "APPLE_INSTALLER_IDENTITY=Developer ID Installer: AXONOPS Limited (UJ776LUP23)" >> "$GITHUB_ENV"
+            pkg_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Installer: .*\)"$/\1/p' | head -n 1)
+            [ -n "$pkg_id" ] || { echo "no Developer ID Installer identity in CSC_INSTALLER_LINK" >&2; exit 1; }
+            echo "APPLE_INSTALLER_IDENTITY=$pkg_id" >> "$GITHUB_ENV"
           fi
       - name: Package (macOS)
         if: matrix.kind == 'macos'
         env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: make package-macos-universal REQUIRE_CQLAI=1
+          GOARCH: ${{ matrix.goarch }}
+          APPLE_ID: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: make package-macos
       - name: Remove the signing keychain
         if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
         run: bash scripts/macos-keychain.sh delete
@@ -192,22 +257,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # SHA256SUMS, the SBOMs and the file-name check. Read-only: the upload job
+  # SHA256SUMS, the SBOMs and the file-name check. Read-only: the publish job
   # below is the only one that can write to a release.
   assemble:
     name: checksums, SBOM, file names
+    needs: [meta, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    needs: [build]
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ needs.meta.outputs.tag }}
     defaults:
       run:
         working-directory: .
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -239,17 +303,14 @@ jobs:
 
   publish:
     name: upload to the release
+    needs: [meta, assemble]
+    if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    needs: [assemble]
-    if: >-
-      github.ref_type == 'tag' &&
-      ((github.event_name == 'push' && vars.GO_RELEASE_PUBLISH == 'true') ||
-       (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag == github.ref_name))
     permissions:
       contents: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.meta.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
     defaults:
       run:
@@ -259,13 +320,18 @@ jobs:
         with:
           name: release-files
           path: release
-      # release.yml creates the draft release on the same tag push; wait for it.
-      - name: Wait for the release
+      # release.yml creates the draft on the same tag push: use it when it is
+      # there, otherwise create it the same way (internal tags are pre-releases).
+      - name: Draft release
         run: |
-          for _ in $(seq 1 20); do
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
-            sleep 30
-          done
-          echo "release $TAG does not exist" >&2; exit 1
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            opts=--draft
+            case "$TAG" in *internal*) opts="$opts --prerelease";; esac
+            # shellcheck disable=SC2086
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Release for $TAG" --generate-notes $opts \
+              || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          fi
       - name: Upload
         run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Publish
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

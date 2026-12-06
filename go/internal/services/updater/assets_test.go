@@ -95,8 +95,8 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 	}{
 		{"linux", "x64", []string{"-linux-amd64.deb", "-linux-x64.tar.gz"}},
 		{"linux", "arm64", []string{"-linux-arm64.deb", "-linux-arm64.tar.gz"}},
-		{"mac", "arm64", []string{"-mac-universal.zip", "-mac-universal.dmg", "-mac-universal.pkg"}},
-		{"mac", "x64", []string{"-mac-universal.zip", "-mac-universal.dmg", "-mac-universal.pkg"}},
+		{"mac", "arm64", []string{"-mac-arm64.zip", "-mac-arm64.dmg", "-mac-arm64.pkg"}},
+		{"mac", "x64", []string{"-mac-x64.zip", "-mac-x64.dmg", "-mac-x64.pkg"}},
 		{"win", "x64", []string{"-win-x64.exe"}},
 	} {
 		got := strings.Join(pick(all, tc.platform, tc.arch), "\n")
@@ -112,10 +112,17 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 			}
 		}
 	}
-	// The arm64 and x64 Linux lists do not mix.
-	for _, n := range pick(all, "linux", "arm64") {
-		if strings.Contains(n, "amd64") || strings.Contains(n, "x64") {
-			t.Errorf("linux/arm64 is offered %s", n)
+	// The arm64 and x64 lists do not mix.
+	for _, platform := range []string{"linux", "mac"} {
+		for _, n := range pick(all, platform, "arm64") {
+			if strings.Contains(n, "amd64") || strings.Contains(n, "x64") {
+				t.Errorf("%s/arm64 is offered %s", platform, n)
+			}
+		}
+	}
+	for _, n := range pick(all, "mac", "x64") {
+		if strings.Contains(n, "arm64") {
+			t.Errorf("mac/x64 is offered %s", n)
 		}
 	}
 	// The rpm names (x86_64, aarch64) match neither architecture word, as in
@@ -130,7 +137,7 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 // check-assets.sh is what the release workflow runs on the files it is about
 // to upload; this keeps it and the manifest in step.
 func TestCheckAssetsScript(t *testing.T) {
-	all, required := manifest(t)
+	_, required := manifest(t)
 	script := filepath.Join("..", "..", "..", "scripts", "check-assets.sh")
 	run := func(dir string) error {
 		return exec.Command("bash", script, dir, "v"+testVersion).Run()
@@ -144,17 +151,22 @@ func TestCheckAssetsScript(t *testing.T) {
 	if err := run(dir); err != nil {
 		t.Fatalf("complete folder rejected: %v", err)
 	}
-	optional := ""
-	for _, n := range all {
-		if strings.HasSuffix(n, ".pkg") {
-			optional = n
-		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, optional), nil, 0o644); err != nil {
+	// An optional entry may be absent or present.
+	optManifest := filepath.Join(t.TempDir(), "assets.txt")
+	if err := os.WriteFile(optManifest, []byte("required a-"+testVersion+".bin\noptional b-@VERSION@.bin\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(dir); err != nil {
-		t.Fatalf("optional file rejected: %v", err)
+	optDir := t.TempDir()
+	os.WriteFile(filepath.Join(optDir, "a-"+testVersion+".bin"), nil, 0o644)
+	runWith := func() error {
+		return exec.Command("bash", script, optDir, "v"+testVersion, optManifest).Run()
+	}
+	if err := runWith(); err != nil {
+		t.Fatalf("absent optional file rejected: %v", err)
+	}
+	os.WriteFile(filepath.Join(optDir, "b-"+testVersion+".bin"), nil, 0o644)
+	if err := runWith(); err != nil {
+		t.Fatalf("present optional file rejected: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "AxonOps.Workbench-"+testVersion+"-windows-x64.exe"), nil, 0o644); err != nil {
 		t.Fatal(err)

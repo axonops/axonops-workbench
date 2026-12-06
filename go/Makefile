@@ -44,7 +44,7 @@ BIN_CQLAI := bin/workbench-cqlai$(EXE)
 .DEFAULT_GOAL := help
 .PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
         fmt-check deps-linux clean deps-node stage-assets release-guard release-build \
-        release repro-check package-linux package-windows package-macos package-macos-universal sbom check-assets
+        release repro-check package-linux package-windows package-macos sbom check-assets
 
 help: ## List the targets
 	@echo "Usage: make [target] [GO=go] [TAGS='$(TAGS)'] [ARGS='app flags']"
@@ -188,16 +188,14 @@ package-linux: ## deb, rpm and tar.gz of RELDIR into PKGDIR with nfpm (run relea
 package-windows: ## NSIS installer of RELDIR into PKGDIR (needs makensis; run release first)
 	bash scripts/package-windows.sh '$(RELDIR)' '$(PKGDIR)'
 
-package-macos: ## .app, zip and dmg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)
+package-macos: ## .app, zip, dmg and pkg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)
 	bash scripts/package-macos.sh '$(RELDIR)' '$(PKGDIR)'
 
-# macOS: build both architectures on one Mac (cgo cross-builds with the Xcode
-# toolchain), join them with lipo and package the result as mac-universal.
-package-macos-universal: ## universal .app, zip, dmg of an arm64 and an amd64 release (macOS only)
-	GOARCH=arm64 $(MAKE) release-build
-	GOARCH=amd64 $(MAKE) release-build
-	bash scripts/lipo-macos.sh '$(DIST)'
-	bash scripts/package-macos.sh '$(DIST)/workbench-darwin-universal' '$(PKGDIR)'
+# macOS: one release folder and one set of packages per architecture, as the
+# Electron release had (mac-arm64, mac-x64). On an Apple silicon Mac the x64 one
+# is a cgo cross-build with the Xcode toolchain:
+#   make release && make package-macos
+#   make deps-node bundle stage-assets && GOARCH=amd64 CGO_ENABLED=1 make release-build package-macos
 
 # SBOM (SPDX and CycloneDX) from the go-modules.txt of every release folder in DIST.
 sbom: ## sbom.spdx.json and sbom.cyclonedx.json in PKGDIR (VERSION=x.y.z required)

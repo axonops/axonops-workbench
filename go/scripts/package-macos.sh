@@ -10,7 +10,12 @@
 #     APPLE_SIGNING_IDENTITY     "Developer ID Application: ..." in the keychain
 #     APPLE_INSTALLER_IDENTITY   "Developer ID Installer: ..." (pkg; skipped if unset)
 #     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   notarytool (skipped if unset)
-# Names follow the Electron release: AxonOps.Workbench-<ver>-mac-{arm64,x64,universal}.{zip,dmg,pkg}.
+# Names follow the Electron release (electron-builder "${os}-${arch}"):
+# AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}, one run per architecture.
+# Like package.json: hardened runtime, resources/entitlements.mac.plist, the
+# provisioning profile, notarisation of the app, an unsigned dmg (dmg.sign is
+# false there), a pkg that installs into /Applications. The pkg is always made;
+# without APPLE_INSTALLER_IDENTITY it is unsigned.
 set -euo pipefail
 
 rel=${1:?usage: package-macos.sh <release-dir> <out-dir>}
@@ -20,17 +25,19 @@ cd "$here"
 repo=$(cd .. && pwd)
 
 case "$(basename "$rel")" in
-  workbench-darwin-arm64) arch=arm64;;
-  workbench-darwin-amd64) arch=x64;;
-  workbench-darwin-universal) arch=universal;;
+  workbench-darwin-arm64) arch=arm64; want_arch=arm64;;
+  workbench-darwin-amd64) arch=x64; want_arch=x86_64;;
   *) echo "package-macos: $rel is not a workbench-darwin-<arch> release folder" >&2; exit 1;;
 esac
 for f in workbench data/credits.db; do
   [ -f "$rel/$f" ] || { echo "package-macos: $rel/$f missing: run make release" >&2; exit 1; }
 done
-for tool in ditto hdiutil codesign xcrun; do
+for tool in ditto hdiutil codesign xcrun lipo productbuild; do
   command -v "$tool" >/dev/null 2>&1 || { echo "package-macos: $tool not found; this runs on macOS" >&2; exit 1; }
 done
+
+[ "$(lipo -archs "$rel/workbench")" = "$want_arch" ] || {
+  echo "package-macos: $rel/workbench is $(lipo -archs "$rel/workbench"), not $want_arch" >&2; exit 1; }
 
 VERSION=${VERSION:-$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' ../package.json | head -n 1)}
 VERSION=${VERSION#v}
@@ -49,6 +56,8 @@ cp "$rel/workbench" "$app/Contents/MacOS/workbench"
 chmod 755 "$app/Contents/MacOS/workbench"
 cp "$rel/data/credits.db" "$app/Contents/Resources/data/credits.db"
 cp "$repo/renderer/assets/images/axonops-icon-512x512.icns" "$app/Contents/Resources/"
+# package.json mac.extraFiles: the profile also sits at the top of Contents.
+cp "$repo/resources/workbenchcassandra.provisionprofile" "$app/Contents/"
 sed "s/@VERSION@/$numeric/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
@@ -81,24 +90,23 @@ if [ -n "$signed" ] && [ -n "$notarising" ]; then
 fi
 ditto -c -k --keepParent "$app" "$out/$base.zip"
 
-# dmg: the app and a link to /Applications.
+# dmg: the app and a link to /Applications, titled like electron-builder's
+# default ("<product> <version>"). Not signed: dmg.sign is false in package.json.
 dmgsrc="$work/dmg"
 mkdir -p "$dmgsrc"
 cp -R "$app" "$dmgsrc/"
 ln -s /Applications "$dmgsrc/Applications"
-hdiutil create -volname "AxonOps Workbench" -srcfolder "$dmgsrc" -ov -format UDZO "$out/$base.dmg"
-if [ -n "$signed" ]; then
-  codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$out/$base.dmg"
-  notarise "$out/$base.dmg"
-  if [ -n "$notarising" ]; then xcrun stapler staple "$out/$base.dmg"; fi
-fi
+hdiutil create -volname "AxonOps Workbench $VERSION" -srcfolder "$dmgsrc" -ov -format UDZO "$out/$base.dmg"
 
+# pkg: installs the app into /Applications. Signed with the installer
+# identity when there is one, then notarised like the app.
 if [ -n "${APPLE_INSTALLER_IDENTITY:-}" ]; then
   productbuild --component "$app" /Applications --sign "$APPLE_INSTALLER_IDENTITY" "$out/$base.pkg"
   notarise "$out/$base.pkg"
   if [ -n "$notarising" ]; then xcrun stapler staple "$out/$base.pkg"; fi
 else
-  echo "package-macos: APPLE_INSTALLER_IDENTITY not set: no pkg" >&2
+  echo "package-macos: APPLE_INSTALLER_IDENTITY not set: building an unsigned pkg" >&2
+  productbuild --component "$app" /Applications "$out/$base.pkg"
 fi
 
 cd "$out"

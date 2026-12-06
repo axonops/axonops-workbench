@@ -246,6 +246,31 @@ func TestGrant_TakeFolderReturnsTheResolvedFolderOnce(t *testing.T) {
 	}
 }
 
+func TestGrant_TakeFileReturnsTheResolvedFileOnce(t *testing.T) {
+	e := newEnv(t, Limits{})
+	ctx := context.Background()
+	real := e.outside("real.sh", "x")
+	link := filepath.Join(e.out, "link.sh")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	want, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := e.pickOpen(link)
+	got, err := e.m.TakeFile(ctx, g.Token)
+	if err != nil || got != want {
+		t.Fatalf("TakeFile = %q, %v; want %q", got, err, want)
+	}
+	_, err = e.m.TakeFile(ctx, g.Token)
+	wantErr(t, err, ErrGrant)
+	// A folder grant is not a file grant.
+	f := e.pickFolder(e.out)
+	_, err = e.m.TakeFile(ctx, f.Token)
+	wantErr(t, err, ErrGrant)
+}
+
 func TestGrant_ReadGrantLimitUsesTheLowerCap(t *testing.T) {
 	e := newEnv(t, Limits{MaxFileBytes: 4})
 	ctx := context.Background()

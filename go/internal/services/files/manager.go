@@ -251,6 +251,26 @@ func (m *Manager) TakeFolder(ctx context.Context, token string) (string, error) 
 	return g.dir, nil
 }
 
+// TakeFile redeems an open-file grant and returns the path of the file, with
+// symlinks resolved, to Go code that checks and keeps it (a program the person
+// approved). The token is used up. It is not part of Service: no page gets a
+// path back.
+func (m *Manager) TakeFile(ctx context.Context, token string) (string, error) {
+	g, r, err := m.redeem(ctx, token, grantOpenFile)
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	fi, err := r.Lstat(g.name)
+	if err != nil {
+		return "", mapFS(err)
+	}
+	if !fi.Mode().IsRegular() {
+		return "", ErrNotRegular
+	}
+	return filepath.Join(g.dir, g.name), nil
+}
+
 // RestoreRoot registers a folder kept from an earlier AdoptFolder. Unlike
 // AddRoot it refuses folders the app keeps for itself, and the folder is not created if it is
 // missing: a folder on a drive that is not mounted stays unreadable instead

@@ -1,20 +1,30 @@
-# Release packages for the Go + Wails build (go/). Manual only until the
-# Electron release.yml is retired: that workflow runs on v* tags and would
-# publish to the same release. Builds linux (deb, rpm, tar.gz), macOS (zip,
-# dmg, pkg) and Windows (NSIS), signs and notarises when the secrets are set,
-# then (publish: true) uploads to the existing release with SHA256SUMS.
+# Release packages for the Go + Wails build (go/). Runs on v* tags and by hand.
+# Builds linux (deb, rpm, tar.gz; amd64 and arm64), macOS (universal zip, dmg,
+# pkg) and Windows (NSIS, amd64), then writes SHA256SUMS and the SBOMs and
+# checks the file names against go/packaging/assets.txt. Signing and
+# notarisation run only when their secrets are set; without them the
+# artifacts are unsigned.
+#
+# Nothing is published unless the run is on a tag AND either the tag push was
+# opted in (repository variable GO_RELEASE_PUBLISH = true) or the manual run
+# on that tag has publish ticked. Until the Electron release.yml is retired it
+# runs on the same tags and creates the release this one uploads into, with
+# some of the same file names, so the opt-in stays off until the cut-over.
 # Secret names are the ones release.yml uses. See docs/go-packaging.md.
 name: Go release
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build, e.g. v2.0.0 (the release must exist for publish)'
+        description: 'Version to build, e.g. v2.0.0. To publish, run this workflow on that tag.'
         required: true
         type: string
       publish:
-        description: 'Upload the packages to the release'
+        description: 'Upload to the release (only when run on a tag)'
         required: false
         type: boolean
         default: false
@@ -41,17 +51,16 @@ jobs:
         include:
           - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
           - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
-          - { name: macos-arm64, os: macos-15, kind: macos }
-          - { name: macos-amd64, os: macos-15-intel, kind: macos }
+          - { name: macos-universal, os: macos-15, kind: macos }
           - { name: windows-amd64, os: windows-latest, kind: windows }
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       HAVE_APPLE: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
       HAVE_AZURE: ${{ secrets.AZURE_CREDENTIALS != '' && secrets.AZURE_KEY_VAULT_URI != '' && secrets.AZURE_KEYVAULT_CERT_NAME != '' && secrets.AZURE_TENANT_ID != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
       - name: Version from the tag
         run: |
@@ -84,7 +93,13 @@ jobs:
       # The packaged binary needs the real CQL driver. The SQLite driver is not
       # in go.mod yet, so REQUIRE_SQLITE is left off (docs/go-packaging.md).
       - name: make release
+        if: matrix.kind != 'macos'
         run: make release REQUIRE_CQLAI=1
+      # macOS builds arm64 and amd64 itself (package-macos-universal) after
+      # the renderer is bundled and staged once.
+      - name: Bundle the renderer (macOS)
+        if: matrix.kind == 'macos'
+        run: make deps-node bundle stage-assets
 
       - name: Install AzureSignTool
         if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
@@ -154,7 +169,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: make package-macos
+        run: make package-macos-universal REQUIRE_CQLAI=1
       - name: Remove the signing keychain
         if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
         run: bash scripts/macos-keychain.sh delete
@@ -166,16 +181,75 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    name: upload to the release
+      - name: Collect the module lists
+        run: |
+          mkdir -p dist/modules
+          for d in dist/workbench-*; do cp "$d/go-modules.txt" "dist/modules/$(basename "$d").txt"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: modules-${{ matrix.name }}
+          path: go/dist/modules/
+          if-no-files-found: error
+          retention-days: 7
+
+  # SHA256SUMS, the SBOMs and the file-name check. Read-only: the upload job
+  # below is the only one that can write to a release.
+  assemble:
+    name: checksums, SBOM, file names
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [build]
-    if: inputs.publish
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: modules-*
+          path: modules
+          merge-multiple: true
+      - name: SBOM
+        run: |
+          mapfile -t inputs < <(find modules -name '*.txt' | sort)
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 go/scripts/gen-sbom.py "$TAG" release "${inputs[@]}"
+      - name: SHA256SUMS
+        run: |
+          cd release
+          find . -maxdepth 1 -type f ! -name '*.sha256sum' ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+      - name: File names match the update dialog's rules
+        run: bash go/scripts/check-assets.sh release "$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: upload to the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: [assemble]
+    if: >-
+      github.ref_type == 'tag' &&
+      ((github.event_name == 'push' && vars.GO_RELEASE_PUBLISH == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag == github.ref_name))
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     defaults:
       run:
@@ -183,15 +257,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: packages-*
-          path: packages
-          merge-multiple: true
-      - name: SHA256SUMS
+          name: release-files
+          path: release
+      # release.yml creates the draft release on the same tag push; wait for it.
+      - name: Wait for the release
         run: |
-          cd packages
-          shopt -s nullglob
-          files=(*.deb *.rpm *.tar.gz *.zip *.dmg *.pkg *.exe)
-          sha256sum -- "${files[@]}" > SHA256SUMS
-          cat SHA256SUMS
+          for _ in $(seq 1 20); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+            sleep 30
+          done
+          echo "release $TAG does not exist" >&2; exit 1
       - name: Upload
-        run: gh release upload "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber

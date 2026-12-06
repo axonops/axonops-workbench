@@ -1,10 +1,10 @@
 {
   "rendererVerbs": {
     "invoke": 62,
-    "on": 94,
+    "on": 85,
     "push": 37,
     "removeAllListeners": 35,
-    "send": 100,
+    "send": 87,
     "sendToHost": 1
   },
   "maxSendArgs": 1,
@@ -714,94 +714,6 @@
       ]
     },
     {
-      "name": "cli:connect",
-      "sites": [
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 929,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "cli:connect",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:connect:result",
-      "sites": [
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 930,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:connect:result",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:connect:ssh:handle",
-      "sites": [
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 973,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "cli:connect:ssh:handle",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 982,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:connect:ssh:handle",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 1010,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:connect:ssh:handle",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:connect:variables:get",
-      "sites": [
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 1015,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "cli:connect:variables:get",
-          "args": 1
-        }
-      ]
-    },
-    {
-      "name": "cli:connect:variables:get:result",
-      "sites": [
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 1029,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:connect:variables:get:result",
-          "args": 1
-        }
-      ]
-    },
-    {
       "name": "cli:import-connection",
       "sites": [
         {
@@ -810,15 +722,6 @@
           "side": "main",
           "window": "main",
           "verb": "push",
-          "channel": "cli:import-connection",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 246,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
           "channel": "cli:import-connection",
           "args": 1
         }
@@ -835,15 +738,6 @@
           "verb": "on",
           "channel": "cli:import-connection:found-sens-data",
           "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 505,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:import-connection:found-sens-data",
-          "args": 1
         }
       ]
     },
@@ -856,15 +750,6 @@
           "side": "main",
           "window": "",
           "verb": "on",
-          "channel": "cli:import-connection:result",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 250,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
           "channel": "cli:import-connection:result",
           "args": 1
         }
@@ -881,24 +766,6 @@
           "verb": "on",
           "channel": "cli:import-connection:test-connection:result",
           "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 392,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:import-connection:test-connection:result",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 802,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:import-connection:test-connection:result",
-          "args": 1
         }
       ]
     },
@@ -911,15 +778,6 @@
           "side": "main",
           "window": "main",
           "verb": "push",
-          "channel": "cli:import-workspace",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 18,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
           "channel": "cli:import-workspace",
           "args": 1
         }
@@ -936,15 +794,6 @@
           "verb": "on",
           "channel": "cli:import-workspace:result",
           "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 22,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:import-workspace:result",
-          "args": 1
         }
       ]
     },
@@ -957,15 +806,6 @@
           "side": "main",
           "window": "main",
           "verb": "push",
-          "channel": "cli:list-connections",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 10,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
           "channel": "cli:list-connections",
           "args": 1
         }
@@ -982,15 +822,6 @@
           "verb": "on",
           "channel": "cli:list-connections:result",
           "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 13,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "cli:list-connections:result",
-          "args": 1
         }
       ]
     },
@@ -1005,15 +836,6 @@
           "verb": "push",
           "channel": "cli:list-workspaces",
           "args": 0
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 2,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "cli:list-workspaces",
-          "args": 1
         }
       ]
     },
@@ -1026,15 +848,6 @@
           "side": "main",
           "window": "",
           "verb": "on",
-          "channel": "cli:list-workspaces:result",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 5,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
           "channel": "cli:list-workspaces:result",
           "args": 1
         }
@@ -1077,7 +890,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1951,
+          "line": 1257,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1091,7 +904,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1614,
+          "line": 1037,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1105,7 +918,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1571,
+          "line": 994,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1128,7 +941,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1729,
+          "line": 1089,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1142,7 +955,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2393,
+          "line": 1698,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1156,7 +969,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 499,
+          "line": 279,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1170,7 +983,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 334,
+          "line": 114,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1184,7 +997,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 436,
+          "line": 216,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1198,7 +1011,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 475,
+          "line": 255,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -1731,7 +1544,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2094,
+          "line": 1400,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1740,7 +1553,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2096,
+          "line": 1402,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1925,7 +1738,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2109,
+          "line": 1415,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2038,7 +1851,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 539,
+          "line": 198,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2052,7 +1865,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 85,
+          "line": 72,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2066,7 +1879,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 985,
+          "line": 459,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2080,7 +1893,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 764,
+          "line": 352,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2094,7 +1907,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 794,
+          "line": 367,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2108,7 +1921,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 882,
+          "line": 417,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2122,7 +1935,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 333,
+          "line": 131,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2136,7 +1949,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 446,
+          "line": 160,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2861,7 +2674,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1945,
+          "line": 1251,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2989,7 +2802,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1607,
+          "line": 1030,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3236,7 +3049,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1562,
+          "line": 985,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3259,7 +3072,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1722,
+          "line": 1082,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3359,26 +3172,8 @@
       "name": "pty:test-connection",
       "sites": [
         {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 378,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "pty:test-connection",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 781,
-          "side": "renderer",
-          "window": "main",
-          "verb": "send",
-          "channel": "pty:test-connection",
-          "args": 1
-        },
-        {
           "file": "custom_modules/renderer/docker.js",
-          "line": 682,
+          "line": 271,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3463,17 +3258,8 @@
           "args": 1
         },
         {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 389,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "pty:test-connection:*",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/cli.js",
-          "line": 784,
+          "file": "custom_modules/renderer/docker.js",
+          "line": 279,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3482,16 +3268,7 @@
         },
         {
           "file": "custom_modules/renderer/docker.js",
-          "line": 690,
-          "side": "renderer",
-          "window": "main",
-          "verb": "on",
-          "channel": "pty:test-connection:*",
-          "args": 1
-        },
-        {
-          "file": "custom_modules/renderer/docker.js",
-          "line": 729,
+          "line": 318,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -3710,7 +3487,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2176,
+          "line": 1482,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3724,7 +3501,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2170,
+          "line": 1476,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -3747,7 +3524,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2102,
+          "line": 1408,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3761,7 +3538,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2128,
+          "line": 1434,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3775,7 +3552,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2139,
+          "line": 1445,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3784,7 +3561,7 @@
         },
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2328,
+          "line": 1634,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3798,7 +3575,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2117,
+          "line": 1423,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3812,7 +3589,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 2006,
+          "line": 1312,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3982,7 +3759,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1793,
+          "line": 1141,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -3996,7 +3773,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1822,
+          "line": 1169,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4010,7 +3787,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1766,
+          "line": 1123,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4024,7 +3801,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/connections.js",
-          "line": 1775,
+          "line": 1129,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4038,7 +3815,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 474,
+          "line": 171,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4052,7 +3829,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 440,
+          "line": 147,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4066,7 +3843,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 50,
+          "line": 48,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4080,7 +3857,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 525,
+          "line": 201,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4490,7 +4267,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/update.js",
-          "line": 38,
+          "line": 37,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4637,7 +4414,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 567,
+          "line": 482,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4651,7 +4428,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 209,
+          "line": 125,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4665,7 +4442,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 481,
+          "line": 397,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4679,7 +4456,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 175,
+          "line": 91,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4721,7 +4498,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 30,
+          "line": 28,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -4735,7 +4512,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/workspaces.js",
-          "line": 368,
+          "line": 284,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

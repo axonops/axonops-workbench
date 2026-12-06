@@ -1,26 +1,13 @@
 {
-  "custom_modules/renderer/cli.js": {
-    "fs_sync": 12
-  },
   "custom_modules/renderer/config.js": {
     "require": 1
   },
   "custom_modules/renderer/connections.js": {
-    "fs_sync": 24,
-    "go_ipc": 3,
-    "require": 2
+    "fs_sync": 3,
+    "require": 1
   },
   "custom_modules/renderer/consts.js": {
     "require": 1
-  },
-  "custom_modules/renderer/docker-migration.js": {
-    "fs_sync": 5,
-    "require": 2
-  },
-  "custom_modules/renderer/docker.js": {
-    "fs_sync": 10,
-    "go_ipc": 2,
-    "require": 2
   },
   "custom_modules/renderer/localization.js": {
     "fs_sync": 1,
@@ -29,17 +16,11 @@
   "custom_modules/renderer/logging.js": {
     "require": 1
   },
-  "custom_modules/renderer/snippets.js": {
-    "fs_sync": 7,
-    "go_ipc": 1
-  },
   "custom_modules/renderer/update.js": {
-    "go_ipc": 1,
     "require": 1
   },
   "custom_modules/renderer/workspaces.js": {
-    "fs_sync": 18,
-    "go_ipc": 2
+    "fs_sync": 15
   },
   "renderer/js/axonops/agent-webview.js": {
     "require": 2

@@ -15,16 +15,14 @@
  */
 
 /**
- * In the Go/Wails build the page has no Node `fs`; the workspaces are read and
- * written by the main process through the `workspaces:*` channels, and a
- * workspace is named by its ID, never by a path. The Electron build keeps
- * using the file system directly. The shim defines `window.__goIPC`.
+ * The page has no Node `fs`; the workspaces are read and written by the main
+ * process through the `workspaces:*` channels, and a workspace is named by its
+ * ID, never by a path.
  */
-const viaIPC = () => typeof window != 'undefined' && window.__goIPC !== undefined,
-  // Workspaces as last listed; `getWorkspacesNoAsync` answers from it
-  workspacesCache = {
-    list: []
-  }
+// Workspaces as last listed; `getWorkspacesNoAsync` answers from it
+const workspacesCache = {
+  list: []
+}
 
 let getWorkspacesIPC = async () => {
   let workspaces = await IPCRenderer.invoke('workspaces:list')
@@ -49,104 +47,22 @@ let getWorkspacesInternal = async () => {
     addLog(`Retrieve saved workspaces`, 'process')
   } catch (e) {}
 
-  if (viaIPC()) {
-    try {
-      return await getWorkspacesIPC()
-    } catch (e) {
-      try {
-        errorLog(e, 'workspaces')
-      } catch (e) {}
-
-      return workspaces
-    }
-  }
-
   try {
-    // Get all workspaces
-    let savedWorkspaces = FS.readFileSync(Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'workspaces', 'workspaces.json'), 'utf8')
-
-    // Convert the JSON content from string to object
-    try {
-      savedWorkspaces = JSON.parse(savedWorkspaces)
-    } catch (e) {
-      savedWorkspaces = []
-    }
-
-    // Update the returned object
-    workspaces = savedWorkspaces
-
-    // Read `connections.json` for all workspaces in parallel
-    await Promise.allSettled(workspaces.map(async (workspace) => {
-      try {
-        // Define the current workspace path - default or custom -
-        let folderPath = !workspace.defaultPath ? workspace.path : Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'workspaces')
-
-        // Read `connections.json` file of that workspace
-        let connections = await FS.promises.readFile(Path.join(folderPath, workspace.folder, 'connections.json'), 'utf8')
-
-        // Convert the JSON content from string to object
-        try {
-          connections = JSON.parse(connections)
-        } catch (e) {
-          connections = []
-        }
-
-        // Save the connections object in the workspace object
-        workspace.connections = connections
-      } catch (e) {
-        try {
-          errorLog(e, 'workspaces')
-        } catch (e) {}
-      }
-    }))
+    return await getWorkspacesIPC()
   } catch (e) {
     try {
       errorLog(e, 'workspaces')
     } catch (e) {}
-  }
 
-  return workspaces
+    return workspaces
+  }
 }
 
 let getWorkspaces = async () => await getWorkspacesInternal()
 
 let getWorkspacesNoAsync = () => {
-  let workspaces = []
-
   // Answered from the last listing; it is refreshed by every change
-  if (viaIPC())
-    return JSON.parse(JSON.stringify(workspacesCache.list))
-
-  try {
-    let savedWorkspaces = FS.readFileSync(Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'workspaces', 'workspaces.json'), 'utf8')
-    try {
-      savedWorkspaces = JSON.parse(savedWorkspaces)
-    } catch (e) {
-      savedWorkspaces = []
-    }
-    workspaces = savedWorkspaces
-    for (let workspace of workspaces) {
-      try {
-        let folderPath = !workspace.defaultPath ? workspace.path : Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'workspaces'),
-          connections = FS.readFileSync(Path.join(folderPath, workspace.folder, 'connections.json'), 'utf8')
-        try {
-          connections = JSON.parse(connections)
-        } catch (e) {
-          connections = []
-        }
-        workspace.connections = connections
-      } catch (e) {
-        try {
-          errorLog(e, 'workspaces')
-        } catch (e) {}
-      }
-    }
-  } catch (e) {
-    try {
-      errorLog(e, 'workspaces')
-    } catch (e) {}
-  }
-  return workspaces
+  return JSON.parse(JSON.stringify(workspacesCache.list))
 }
 
 /**
@@ -170,7 +86,7 @@ let saveWorkspace = async (workspace) => {
    * An import is finished by the main process from the handle it gave when the
    * folder was inspected; the page names no path.
    */
-  if (viaIPC() && workspace.importHandle != undefined) {
+  if (workspace.importHandle != undefined) {
     try {
       status = await IPCRenderer.invoke('workspaces:import', {
         handle: workspace.importHandle,
@@ -195,7 +111,7 @@ let saveWorkspace = async (workspace) => {
    * the name. In a folder of the user's choosing it is given the grant the
    * folder dialog answered with and keeps the folder itself.
    */
-  if (viaIPC() && (workspace.defaultPath || typeof workspace.grant == 'string') && workspace.connectionsPath == undefined) {
+  if ((workspace.defaultPath || typeof workspace.grant == 'string') && workspace.connectionsPath == undefined) {
     try {
       let payload = {
         id: workspace.id,
@@ -359,11 +275,11 @@ let updateWorkspace = async (workspace) => {
   } catch (e) {}
 
   // Moving a workspace to another folder is not available in the Go build
-  if (viaIPC() && workspace.extra != undefined && typeof workspace.extra.grant == 'string')
+  if (workspace.extra != undefined && typeof workspace.extra.grant == 'string')
     return false
 
   // The main process finds the workspace by its ID and renames its folder; the location stays
-  if (viaIPC() && workspace.id != undefined && workspace.extra != undefined && (workspace.extra.defaultPath || workspace.extra.keep)) {
+  if (workspace.id != undefined && workspace.extra != undefined && (workspace.extra.defaultPath || workspace.extra.keep)) {
     try {
       status = await IPCRenderer.invoke('workspaces:update', {
         id: workspace.id,
@@ -476,7 +392,7 @@ let deleteWorkspace = async (workspace, workspaces, keepFiles = false) => {
     addLog(`Delete workspace with attributes '${JSON.stringify(workspace)}'`, 'process')
   } catch (e) {}
 
-  if (viaIPC() && workspace != undefined && workspace.id != undefined) {
+  if (workspace != undefined && workspace.id != undefined) {
     try {
       status = await IPCRenderer.invoke('workspaces:delete', {
         id: workspace.id,
@@ -561,17 +477,13 @@ let ignoredWorkspaces = [],
     globalTrackers.workspaceWatchers[workspaceID] = setTimeout(async () => {
       let accessible
 
-      if (viaIPC()) {
-        // Asked by ID; a failed call is not taken as a missing folder
-        try {
-          accessible = await IPCRenderer.invoke('workspaces:accessible', {
-            id: workspaceID
-          })
-        } catch (e) {
-          accessible = true
-        }
-      } else {
-        accessible = pathIsAccessible(workspacePath, false)
+      // Asked by ID; a failed call is not taken as a missing folder
+      try {
+        accessible = await IPCRenderer.invoke('workspaces:accessible', {
+          id: workspaceID
+        })
+      } catch (e) {
+        accessible = true
       }
 
       if (!accessible) {

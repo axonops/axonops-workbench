@@ -32,54 +32,29 @@ let checkForUpdates = (callback) => {
         currentVersion: AppInfo.version
       }
 
-    // The Go build's page may connect to its own origin only, so the main process asks the release service and
+    // The page may connect to its own origin only, so the main process asks the release service and
     // answers whether a newer version exists, its version and the release page. The page sends its own version only
-    if (window.__goIPC !== undefined) {
-      IPCRenderer.invoke('updater:check', {
-          version: `${targetInfo.currentVersion}`
-        })
-        .then((answer) => {
-          let version = `${answer.version}`
+    IPCRenderer.invoke('updater:check', {
+        version: `${targetInfo.currentVersion}`
+      })
+      .then((answer) => {
+        let version = `${answer.version}`
 
-          result.updateAvailable = answer.available === true
-          result.dismissed = result.updateAvailable && version == `${Store.get('dismissUpdate')}`
-          // The notes are plain text and each asset link was built by the main process under the project's release download address
-          result.releaseInfo = {
-            name: version,
-            tag_name: version,
-            html_url: answer.url,
-            body: typeof answer.notes == 'string' ? answer.notes : '',
-            plainText: true,
-            assets: (Array.isArray(answer.assets) ? answer.assets : []).map((asset) => ({
-              name: `${asset.name}`,
-              size: Number(asset.size) || 0,
-              browser_download_url: `${asset.url}`
-            }))
-          }
-        })
-        .catch((error) => {
-          result.updateAvailable = false
-          result.dismissed = false
-          result.error = `${error}`
-        }).finally(() => callback(result))
-
-      return
-    }
-
-    Axios.get(`https://api.github.com/repos/${targetInfo.owner}/${targetInfo.repo}/releases/latest`)
-      .then((response) => {
-        try {
-          let release = response.data
-
-          try {
-            if (`${release.tag_name}`.startsWith('v'))
-              release.tag_name = `${release.tag_name}`.slice(1)
-          } catch (e) {}
-
-          result.updateAvailable = (`${release.tag_name}` != `${targetInfo.currentVersion}`)
-          result.dismissed = (`${release.tag_name}` == `${Store.get('dismissUpdate')}`)
-          result.releaseInfo = release
-        } catch (e) {}
+        result.updateAvailable = answer.available === true
+        result.dismissed = result.updateAvailable && version == `${Store.get('dismissUpdate')}`
+        // The notes are plain text and each asset link was built by the main process under the project's release download address
+        result.releaseInfo = {
+          name: version,
+          tag_name: version,
+          html_url: answer.url,
+          body: typeof answer.notes == 'string' ? answer.notes : '',
+          plainText: true,
+          assets: (Array.isArray(answer.assets) ? answer.assets : []).map((asset) => ({
+            name: `${asset.name}`,
+            size: Number(asset.size) || 0,
+            browser_download_url: `${asset.url}`
+          }))
+        }
       })
       .catch((error) => {
         result.updateAvailable = false

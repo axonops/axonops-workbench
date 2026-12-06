@@ -22,18 +22,14 @@
  * Extract string based on a given pattern
  * As this module is only needed for this module it has been imported within its scope
  */
-const Extract = require('extract-string'),
-  // Access and manage the system's keychain
-  Keytar = require('keytar')
+const Extract = require('extract-string')
 
 /**
- * In the Go/Wails build the page has no Node `fs`; the connections of a
- * workspace are read and written by the main process through the
- * `connections:*` channels. A workspace is named by its ID and a connection by
- * its folder name, never by a path, and the credentials are encrypted there.
- * The Electron build keeps using the file system and the keychain directly.
+ * The page has no Node `fs`; the connections of a workspace are read and
+ * written by the main process through the `connections:*` channels. A
+ * workspace is named by its ID and a connection by its folder name, never by
+ * a path, and the credentials are encrypted there.
  */
-const viaIPC = () => typeof window != 'undefined' && window.__goIPC !== undefined
 
 // The payload of a save or an update, with only what the main process takes
 let connectionPayload = (connection) => {
@@ -96,223 +92,7 @@ let adoptSecrets = (connection, saved) => {
  * @Return: {object} list of saved connections
  */
 let getConnections = async (workspaceID, rawData = false) => {
-  if (viaIPC())
-    return await getConnectionsIPC(workspaceID, rawData)
-
-  let connections = [] // Final object which be returned
-
-  // Add log about this process
-  try {
-    addLog(`Retrieve saved connections`, 'process')
-  } catch (e) {}
-
-  try {
-    // Get the workspace's folder path
-    let workspaceFolder = getWorkspaceFolderPath(workspaceID)
-
-    // Get all saved connections in that workspace by reading its `connections.json` file
-    let savedConnections = await FS.readFileSync(Path.join(workspaceFolder, 'connections.json'), 'utf8')
-
-    // Convert the JSON content from string to object
-    try {
-      savedConnections = JSON.parse(savedConnections)
-    } catch (e) {
-      savedConnections = []
-    }
-
-    // Passing a `true` value will return the saved connections without any manipulation
-    if (rawData)
-      return savedConnections
-
-    // Hoist Keytar read outside the loop — one call for all connections instead of N calls
-    let allSecrets = []
-    try {
-      allSecrets = await Keytar.findCredentials('AxonOpsWorkbenchClustersSecrets')
-    } catch (e) {
-      try {
-        errorLog(e, 'connections')
-      } catch (e) {}
-    }
-
-    // Process all connections in parallel
-    let results = await Promise.allSettled(savedConnections.map(async (connection) => {
-      // This `temp` object will be used to manipulate the current connection's info and then pushed
-      let temp = {
-        name: connection.name,
-        folder: connection.folder,
-        host: '',
-        cqlshrc: '',
-        cqlshrcPath: '',
-        info: {
-          id: '',
-          datacenter: ''
-        }
-      }
-
-      // Define the connection's folder path
-      let connectionFolderPath = Path.join(workspaceFolder, connection.folder)
-
-      /**
-       * Read info.json, cqlsh.rc, and ssh-tunnel.json in parallel
-       * cqlsh.rc and ssh-tunnel.json are skipped for secure connection bundles
-       */
-      let [infoResult, cqlshrcResult, sshResult] = await Promise.allSettled([
-        FS.promises.readFile(Path.join(connectionFolderPath, 'info.json'), 'utf8'),
-        connection.scb != undefined
-          ? Promise.resolve('')
-          : FS.promises.readFile(Path.join(connectionFolderPath, 'config', 'cqlsh.rc'), 'utf8'),
-        connection.scb != undefined
-          ? Promise.resolve('')
-          : FS.promises.readFile(Path.join(connectionFolderPath, 'config', 'ssh-tunnel.json'), 'utf8'),
-      ])
-
-      // info.json is required — bail out if it failed
-      if (infoResult.status !== 'fulfilled')
-        return null
-
-      let info = infoResult.value
-      let cqlshrc = cqlshrcResult.status === 'fulfilled' ? cqlshrcResult.value : ''
-      let sshTunnelRaw = sshResult.status === 'fulfilled' ? sshResult.value : ''
-
-      // Add the connection's info to the `temp.info` object and make sure to convert JSON content from string to object
-      temp.info = JSON.parse(info)
-
-      /**
-       * Check if the current connection has secrets to be passed with the final result
-       *
-       * Different implementation has been performed for Linux and macOS, and Windows
-       */
-      try {
-        // Find secrets associated with the current connection from the hoisted allSecrets array
-        let secret = allSecrets.find((secret) => secret.account == temp.info.id)
-
-        // If no secrets are found then skip this try-catch block
-        if (secret == undefined)
-          throw 0
-
-        // Add those secrets to the final result
-        temp.info.secrets = JSON.parse(secret.password)
-      } catch (e) {
-        try {
-          errorLog(e, 'connections')
-        } catch (e) {}
-      }
-
-      try {
-        if (cqlshrc.length <= 0)
-          throw 0
-
-        // Add the content of the `cqlsh.rc` file alongside the path to the file
-        temp.cqlshrc = cqlshrc
-        temp.cqlshrcPath = Path.join(connectionFolderPath, 'config', 'cqlsh.rc')
-
-        /**
-         * Get the connection's host to be used by the UI with ease
-         * Final result will be `{IP}:{Port}`
-         */
-        let cqlshContent = await getCQLSHRCContent(workspaceID, cqlshrc, null),
-          host = `${cqlshContent.connection.hostname || '127.0.0.1'}:${cqlshContent.connection.port || '9040'}`
-
-        temp.host = host
-      } catch (e) {}
-
-      try {
-        if (connection.scb != undefined)
-          throw 0
-
-        // Check SSH tunneling info existence, and if so then add that info to `temp`
-        let sshTunnel = []
-        try {
-          // Convert the JSON content from string to object
-          try {
-            sshTunnel = JSON.parse(sshTunnelRaw)
-          } catch (e) {
-            sshTunnel = []
-          }
-
-          // If the result of parsing `sshTunnel` is not a JSON object then skip the upcoming code
-          if (typeof sshTunnel != 'object' || sshTunnel.length <= 0)
-            throw 1
-
-          // Try to change variables to their values
-          try {
-            // Get variables based on the workspace
-            let variables = await getProperVariables(workspaceID)
-
-            // Call the `variablesToValues` function and change what needed to variables
-            sshTunnel = variablesToValues(sshTunnel, variables)
-          } catch (e) {}
-
-          // Update host value as we now have SSH tunneling info
-          temp.host = sshTunnel.dstAddr != '127.0.0.1' ? sshTunnel.dstAddr : sshTunnel.host
-          temp.host = `${temp.host}:${sshTunnel.dstPort}`
-        } catch (e) {
-          try {
-            errorLog(e, 'connections')
-          } catch (e) {}
-
-          sshTunnel = []
-        }
-
-        /**
-         * Check if either a passphrase or a private key exist
-         * If so then set them in the OS keychain and remove them
-         */
-        try {
-          if (['passphrase', 'privatekey'].every((attribute) => sshTunnel[attribute] == undefined))
-            throw 0
-
-          let savedSecrets = temp.info.secrets,
-            finalSecrets = {}
-
-          if (savedSecrets != undefined) {
-            finalSecrets = {
-              ...savedSecrets
-            }
-          }
-
-          if (sshTunnel.passphrase != undefined)
-            delete sshTunnel.passphrase
-
-          if (sshTunnel.privatekey != undefined) {
-            finalSecrets.sshPrivatekey = `${sshTunnel.privatekey}`
-
-            delete sshTunnel.privatekey
-          }
-
-          await Keytar.setPassword(
-            'AxonOpsWorkbenchClustersSecrets',
-            temp.info.id, JSON.stringify({
-              ...finalSecrets
-            })
-          )
-
-          await FS.promises.writeFile(Path.join(connectionFolderPath, 'config', 'ssh-tunnel.json'), beautifyJSON(sshTunnel))
-        } catch (e) {}
-
-        sshTunnel.passphrase = temp.info.secrets.sshPassphrase
-        sshTunnel.privatekey = temp.info.secrets.sshPrivatekey
-
-        // Set SSH tunneling info in `temp.ssh` object
-        temp.ssh = sshTunnel
-      } catch (e) {}
-
-      return temp
-    }))
-
-    // Collect fulfilled results (skip null — connections where info.json was unreadable)
-    connections = results
-      .filter((r) => r.status === 'fulfilled' && r.value != null)
-      .map((r) => r.value)
-  } catch (e) {
-    try {
-      errorLog(e, 'connections')
-    } catch (e) {}
-  } finally {
-    // Return the final `connections` object if the raw data hasn't been sent already
-    if (!rawData)
-      return connections
-  }
+  return await getConnectionsIPC(workspaceID, rawData)
 }
 
 /**
@@ -529,144 +309,7 @@ let deleteConnectionIPC = async (workspaceID, connectionFolder, connectionID, ca
  * @Return: {boolean} the saving process has succeeded or failed
  */
 let saveConnection = async (workspaceID, connection) => {
-  if (viaIPC())
-    return await saveConnectionIPC(workspaceID, connection)
-
-  // Saving process status: [false: Not saved, true: Saved]
-  let status = false
-
-  // Add log about this process
-  try {
-    addLog(`Save connection with attributes '${JSON.stringify(connection)}' in the workspace '${workspaceID}'`, 'process')
-  } catch (e) {}
-
-  try {
-    // Get the workspace's folder path by its ID
-    let workspaceFolder = getWorkspaceFolderPath(workspaceID),
-      // Get all saved workspaces
-      workspaces = await Modules.Workspaces.getWorkspaces(),
-      // Get the related workspace object by its folder
-      workspace = workspaces.find((workspace) => workspace.folder == Path.basename(workspaceFolder))
-
-    // If we weren't able to get the workspace then stop the saving process
-    if (workspace == undefined)
-      return status // false
-
-    // Get all saved connections
-    let connections = await getConnections(workspaceID, true)
-
-    // Extract the connection's folder name based on its given name
-    let folder = Sanitize(connection.name),
-      // Check if the folder name already exists - there is a duplication -
-      duplication = connections.find((connection) => manipulateText(connection.folder) == manipulateText(folder))
-
-    // If the folder name exists then stop the saving process
-    if (duplication != undefined)
-      return status // false
-
-    let newConnection = {
-      name: connection.name,
-      folder
-    }
-
-    if (connection.info.secureConnectionBundlePath != undefined)
-      newConnection.scb = true
-
-    // Otherwise, push the new connection
-    connections.push(newConnection)
-
-    // Define the connection folder path - which will be created - by joining the workspace folder path with the connection's folder name
-    let connectionFolderPath = Path.join(workspaceFolder, folder)
-
-    // Create the connection's folder path and its `logs` and `config` folders
-    await FS.mkdirSync(connectionFolderPath)
-    await FS.mkdirSync(Path.join(connectionFolderPath, 'logs'))
-    await FS.mkdirSync(Path.join(connectionFolderPath, 'config'))
-    await FS.mkdirSync(Path.join(connectionFolderPath, 'snapshots'))
-
-    // Inside the `config` folder create the `cqlsh.rc` file and put the passed content to it
-    if (connection.info.secureConnectionBundlePath == undefined)
-      await FS.writeFileSync(Path.join(connectionFolderPath, 'config', 'cqlsh.rc'), connection.cqlshrc)
-
-    try {
-      if (connection.info.secureConnectionBundlePath != undefined)
-        throw 0
-
-      // If we don't have SSH info then we'll keep the file empty
-      connection.ssh = connection.ssh || ''
-
-      // Change what can be changed from SSH tunneling info values to variables
-      connection.ssh = await variablesManipulation(workspaceID, connection.ssh)
-
-      try {
-        delete connection.ssh.passphrase
-      } catch (e) {}
-
-      try {
-        if (connection.ssh.privatekey == undefined)
-          throw 0
-
-        if (connection.info.secrets == undefined)
-          connection.info.secrets = {}
-
-        connection.info.secrets.sshPrivatekey = `${connection.ssh.privatekey}`
-
-        delete connection.ssh.privatekey
-      } catch (e) {}
-
-      // Write final SSH tunneling info in the `ssh-tunnel.json` file
-      await FS.writeFileSync(Path.join(connectionFolderPath, 'config', 'ssh-tunnel.json'), beautifyJSON(connection.ssh))
-
-      /**
-       * Update the `cqlsh.rc` file content by replacing strings with variables
-       * We do this after writing the original `cqlsh.rc` content; so if any error occurs the original file is reserved
-       */
-      await updateFilesVariables(workspaceID, connection.cqlshrc, Path.join(connectionFolderPath, 'config', 'cqlsh.rc'))
-    } catch (e) {}
-
-    // Check if secrets have been provided to be saved - username and password for Apache Cassandra and SSH tunneling info -
-    try {
-      // If no secrets have been provided then skip this try-catch block
-      if (connection.info.secrets == undefined || Object.keys(connection.info.secrets).length <= 0)
-        throw 0
-
-      // Save the connection's secrets in the keychain associated with its ID
-      await Keytar.setPassword(
-        'AxonOpsWorkbenchClustersSecrets',
-        connection.info.id, JSON.stringify({
-          ...connection.info.secrets
-        })
-      )
-    } catch (e) {
-      try {
-        errorLog(e, 'connections')
-      } catch (e) {}
-    }
-
-    // Delete secrets from connection object if exist; to prevent adding them in `connections.json` and `info.json` files
-    try {
-      delete connection.info.secrets
-    } catch (e) {}
-
-    // Write the info content in `info.json` file
-    await FS.writeFileSync(Path.join(connectionFolderPath, 'info.json'), beautifyJSON(connection.info))
-
-    // Update saved `connections.json` file by adding the new connection
-    await FS.writeFileSync(Path.join(connectionFolderPath, '..', 'connections.json'), beautifyJSON(connections))
-
-    // Successfully saved
-    status = true
-  } catch (e) {
-    try {
-      errorLog(e, 'connections')
-    } catch (e) {}
-
-    // Failed to save
-    status = false
-  } finally {
-    // Return saving process status
-    return status
-  }
+  return await saveConnectionIPC(workspaceID, connection)
 }
 
 /**
@@ -680,158 +323,7 @@ let saveConnection = async (workspaceID, connection) => {
  * @Return: {boolean} the updating process has succeeded or failed
  */
 let updateConnection = async (workspaceID, connection) => {
-  if (viaIPC())
-    return await updateConnectionIPC(workspaceID, connection)
-
-  // Updating process status: [false: Not updated, true: Updated]
-  let status = false
-
-  // Add log about this process
-  try {
-    addLog(`Update/edit connection with attributes '${JSON.stringify(connection)}' in the workspace '${workspaceID}'`, 'process')
-  } catch (e) {}
-
-  try {
-    // Get the workspace's folder path by its ID
-    let workspaceFolder = getWorkspaceFolderPath(workspaceID),
-      // Get all saved workspaces
-      workspaces = await Modules.Workspaces.getWorkspaces(),
-      // Get the workspace in which the given connection to update is saved
-      workspace = workspaces.find((workspace) => workspace.folder == Path.basename(workspaceFolder))
-
-    // If we weren't able to get the workspace then stop the saving process
-    if (workspace == undefined)
-      return status
-
-    // Get all saved connections
-    let connections = await getConnections(workspaceID, true),
-      // Extract the connection's new folder name from its new name
-      folder = Sanitize(connection.name),
-      // Get the index of the connection we want to update by its folder name
-      targetConnectionIndex = connections.findIndex((_connection) => manipulateText(Sanitize(_connection.folder)) == manipulateText(Sanitize(connection.original.folder))),
-      // Define an object which will hold the target connection's object
-      targetConnection
-
-    // If no connection has been found then end the updating process with a failure
-    if (targetConnectionIndex == -1)
-      return status
-
-    // Point at the target connection's object
-    targetConnection = connections[targetConnectionIndex]
-
-    // Update the name, and folder to the new given values
-    targetConnection = {
-      ...targetConnection,
-      name: connection.name,
-      folder
-    }
-
-    if (connection.info.secureConnectionBundlePath != undefined)
-      targetConnection.scb = true
-
-    // Update the target connection
-    connections[targetConnectionIndex] = targetConnection
-
-    // Define the original and the new connection folder path
-    let originalConnectionFolderPath = Path.join(workspaceFolder, connection.original.folder),
-      newConnectionFolderPath = Path.join(originalConnectionFolderPath, '..', folder)
-
-    // Rename the connection folder
-    await FS.renameSync(originalConnectionFolderPath, newConnectionFolderPath)
-
-    try {
-      if (connection.info.secureConnectionBundlePath != undefined)
-        throw 0
-
-      /**
-       * Update files;
-       * `cqlsh.rc`, `ssh-tunnel.json`, and `connections.json` files
-       * Start with `cqlsh.rc` file by replacing its content with the new one then attempt to replace strings in its content with variables
-       */
-      await FS.writeFileSync(Path.join(newConnectionFolderPath, 'config', 'cqlsh.rc'), connection.cqlshrc)
-      await updateFilesVariables(workspaceID, connection.cqlshrc, Path.join(newConnectionFolderPath, 'config', 'cqlsh.rc'))
-
-      /**
-       * Update `ssh-tunnel.json` file
-       * If we don't have SSH info then we'll keep the file empty
-       */
-      connection.ssh = connection.ssh || ``
-
-      // Change what can be changed from SSH tunneling info values to variables
-      connection.ssh = await variablesManipulation(workspaceID, connection.ssh)
-
-      try {
-        delete connection.ssh.passphrase
-      } catch (e) {}
-
-      try {
-        if (connection.ssh.privatekey == undefined)
-          throw 0
-
-        if (connection.info.secrets == undefined)
-          connection.info.secrets = {}
-
-        connection.info.secrets.sshPrivatekey = `${connection.ssh.privatekey}`
-
-        delete connection.ssh.privatekey
-      } catch (e) {}
-
-      // Write final SSH tunneling info in the `ssh-tunnel.json` file
-      await FS.writeFileSync(Path.join(newConnectionFolderPath, 'config', 'ssh-tunnel.json'), beautifyJSON(connection.ssh))
-    } catch (e) {}
-
-    try {
-      // Check if `secrets` are provided to be saved or updated
-      if (connection.info.secrets != undefined && Object.keys(connection.info.secrets).length > 0) {
-        try {
-          // Save/update the connection's secrets in the keychain associated with its ID
-          await Keytar.setPassword('AxonOpsWorkbenchClustersSecrets', connection.info.id, JSON.stringify({
-            ...connection.info.secrets
-          }))
-        } catch (e) {
-          try {
-            errorLog(e, 'connections')
-          } catch (e) {}
-        }
-
-        // Skip the upcoming code in the try-catch block
-        throw 0
-      }
-
-      /**
-       * Reaching here means there are no secrets to be saved/updated, so instead secrets associated with the connection should be deleted
-       *
-       * Delete secrets associated with the connection from the keychain if exist
-       */
-      await Keytar.deletePassword('AxonOpsWorkbenchClustersSecrets', connection.info.id)
-    } catch (e) {
-      try {
-        errorLog(e, 'connections')
-      } catch (e) {}
-    }
-
-    // Delete secrets from connection object if exist; to prevent adding them in `connections.json` and `info.json` files
-    delete connection.info.secrets
-
-    // Write the updated info content in the `info.json` file
-    await FS.writeFileSync(Path.join(newConnectionFolderPath, 'info.json'), beautifyJSON(connection.info))
-
-    // Update saved `connections.json` file by adding the new connection
-    await FS.writeFileSync(Path.join(newConnectionFolderPath, '..', 'connections.json'), beautifyJSON(connections))
-
-    // Successfully updated
-    status = true
-  } catch (e) {
-    try {
-      errorLog(e, 'connections')
-    } catch (e) {}
-
-    // Failed to update
-    status = false
-  } finally {
-    // Return updating process status
-    return status
-  }
+  return await updateConnectionIPC(workspaceID, connection)
 }
 
 /**
@@ -848,76 +340,7 @@ let updateConnection = async (workspaceID, connection) => {
  */
 let deleteConnection = async (workspaceFolder, connectionFolder, connectionID, callback, keepFiles = false, workspaceID = null) => {
   // The main process finds the workspace by its ID
-  if (viaIPC())
-    return await deleteConnectionIPC(workspaceID, connectionFolder, connectionID, callback, keepFiles)
-
-  // Define the connection folder's path in the workspace
-  let connectionPath = Path.join(workspaceFolder, connectionFolder)
-
-  // Add log about this process
-  try {
-    addLog(`Delete connection '${connectionID}' in workspace '${workspaceFolder}'`, 'process')
-  } catch (e) {}
-
-  try {
-    // Remove the entire folder, recursively, with no exceptions
-    if (!keepFiles)
-      await FS.rmSync(connectionPath, {
-        recursive: true,
-        force: true
-      })
-
-    // Keep the connection's folder, however, add a prefix `_DEL_` with random digits
-    // if (keepFiles)
-    //   await FS.moveSync(connectionPath, `${connectionPath}_DEL_${getRandom.id(5)}`, {
-    //     overwrite: true
-    //   })
-
-    // Update `connections.json` file by removing the deleted connection
-    let connections = await FS.readFileSync(Path.join(connectionPath, '..', 'connections.json'), 'utf8')
-
-    // Convert the JSON content from string to object
-    try {
-      connections = JSON.parse(connections)
-    } catch (e) {
-      connections = []
-    }
-
-    // Filter connections; remove the connection we're deleting right now
-    connections = connections.filter((connection) => connection.folder != connectionFolder)
-
-    // Convert connections object to JSON string
-    connections = beautifyJSON(connections)
-
-    // Handle when we now have no added connections
-    connections = connections == '[]' ? '' : connections
-
-    // Write the new connections list
-    await FS.writeFileSync(Path.join(connectionPath, '..', 'connections.json'), connections)
-
-    // Remove any stored data - regards executed statements' history - for the connection if exists
-    Store.remove(connectionID)
-
-    // Delete secrets associated with the deleted connection
-    try {
-      // Delete the connection's secrets from the keychain
-      await Keytar.deletePassword('AxonOpsWorkbenchClustersSecrets', connectionID)
-    } catch (e) {
-      try {
-        errorLog(e, 'connections')
-      } catch (e) {}
-    }
-
-    // Call the `callback` function with `true` as the deletion process was successfully completed
-    callback(true)
-  } catch (e) {
-    try {
-      errorLog(e, 'connections')
-    } catch (e) {}
-
-    // If any error has occurred then call the `callback` function with `false`
-    callback(false)
-  }
+  return await deleteConnectionIPC(workspaceID, connectionFolder, connectionID, callback, keepFiles)
 }
 
 /**
@@ -1637,72 +1060,9 @@ let getCQLDescription = (connectionID, scope, callback) => {
  *
  * @Return: {object} the SSH tunneling info in JSON object
  */
-let getSSHTunnelingInfo = async (workspaceID, connectionFolder, connectionID) => {
-  let result = null // Final result which be returned
-
-  // The Go/Wails build opens a connection's tunnel in the main process, from the saved connection
-  if (viaIPC())
-    return result
-
-  try {
-    // Get the workspace's folder path
-    let workspaceFolder = getWorkspaceFolderPath(workspaceID),
-      // Define connection folder path by joining its name and workspace folder path
-      connectionFolderPath = Path.join(workspaceFolder, connectionFolder),
-      // Read SSH tunneling info file `ssh-tunnel.json`
-      info = await FS.readFileSync(Path.join(connectionFolderPath, 'config', 'ssh-tunnel.json'), 'utf8')
-
-    // Convert JSON content from string to object
-    info = JSON.parse(info)
-
-    let secrets = []
-
-    try {
-      // Get all saved secrets from the keychain
-      secrets = await Keytar.findCredentials('AxonOpsWorkbenchClustersSecrets')
-    } catch (e) {
-      try {
-        errorLog(e, 'connections')
-      } catch (e) {}
-    }
-
-    let secret = secrets.find((secret) => secret.account == connectionID)
-
-    try {
-      let sshTunnelSecrets = secret.password
-
-      if (sshTunnelSecrets == undefined)
-        throw 0
-
-      sshTunnelSecrets = JSON.parse(sshTunnelSecrets)
-
-      for (let sshTunnelSecret of Object.keys(sshTunnelSecrets)) {
-        if (!sshTunnelSecret.startsWith('ssh'))
-          continue
-
-        info[sshTunnelSecret.slice(3).toLowerCase()] = sshTunnelSecrets[sshTunnelSecret]
-      }
-    } catch (e) {}
-
-    // Change variables inside SSH values to their values
-    try {
-      // Get proper variables based on the workspace ID
-      let variables = await getProperVariables(workspaceID)
-
-      // Call the `variablesToValues` function and change what needed to variables
-      info = variablesToValues(info, variables)
-    } catch (e) {}
-
-    // Set the final result
-    result = info
-  } catch (e) {
-    try {
-      errorLog(e, 'connections')
-    } catch (e) {}
-  } finally {
-    // Return the final result
-    return result
-  }
+let getSSHTunnelingInfo = async () => {
+  // The main process opens a connection's tunnel from the saved connection
+  return null
 }
 
 /**
@@ -1752,12 +1112,9 @@ let goSnapshotRef = (value) => {
   }
 }
 
-let snapshotPlace = (workspaceID, folder, isSandbox, defaultPlace) => viaIPC() ? `${goSnapshotPrefix}${isSandbox ? 'workspace-sandbox' : workspaceID}/${folder}` : defaultPlace
+let snapshotPlace = (workspaceID, folder, isSandbox) => `${goSnapshotPrefix}${isSandbox ? 'workspace-sandbox' : workspaceID}/${folder}`
 
 let readSnapshot = async (snapshotPath) => {
-  if (!viaIPC())
-    return await FS.readFileSync(snapshotPath, 'utf8')
-
   let ref = goSnapshotRef(snapshotPath)
 
   if (ref == null || ref.name == '')
@@ -1767,9 +1124,6 @@ let readSnapshot = async (snapshotPath) => {
 }
 
 let writeSnapshot = (place, name, content, callback) => {
-  if (!viaIPC())
-    return FS.writeFile(Path.join(place, 'snapshots', name), content, callback)
-
   let ref = goSnapshotRef(place)
 
   IPCRenderer.invoke('snapshots:write', {
@@ -1781,12 +1135,6 @@ let writeSnapshot = (place, name, content, callback) => {
 }
 
 let removeSnapshot = (snapshotPath, keepFiles, callback) => {
-  if (!viaIPC()) {
-    if (keepFiles)
-      return FS.move(snapshotPath, `${snapshotPath}_DEL_${getRandom.id(5)}`, callback)
-
-    return FS.remove(snapshotPath, callback)
-  }
 
   let ref = goSnapshotRef(snapshotPath)
 
@@ -1809,74 +1157,32 @@ let removeSnapshot = (snapshotPath, keepFiles, callback) => {
  */
 let getSnapshots = (connectionFolder, callback) => {
   // The Go build keeps snapshots in its own store; a connection is named as `go-snapshot:<workspace ID>/<folder>`
-  if (viaIPC()) {
-    let ref = goSnapshotRef(connectionFolder)
+  let ref = goSnapshotRef(connectionFolder)
 
-    ;(async () => {
-      let found = []
+  ;(async () => {
+    let found = []
 
-      try {
-        if (ref == null)
-          throw 0
-
-        found = (await IPCRenderer.invoke('snapshots:list', {
-          workspaceId: ref.workspaceId,
-          folder: ref.folder
-        })).map((item) => ({
-          name: item.name,
-          time: item.time,
-          size: item.size,
-          path: `${connectionFolder}/${item.name}`
-        }))
-      } catch (e) {}
-
-      try {
-        callback(found)
-      } catch (e) {}
-    })()
-
-    return
-  }
-
-  // Read the `snapshots` folder and get its content
-  FS.readdir(Path.join(connectionFolder, 'snapshots'), (err, snapshots) => {
-    // If any error has occurred then return an empty array
-    if (err)
-      try {
-        return callback([])
-      } catch (e) {}
-
-    // Map the items (files and folders) array in the snapshots' folder
-    snapshots = snapshots.map((snapshot) => {
-      try {
-        // Get the status of the current item - assuming it's a snapshot -
-        let snapshotStatus = FS.statSync(Path.join(connectionFolder, 'snapshots', snapshot))
-
-        // If the item is a file, and ends with `.json` then accept it, otherwise consider it as `null`
-        return snapshotStatus.isFile() && snapshot.toLowerCase().endsWith('.json') ? {
-          name: snapshot,
-          time: snapshotStatus.birthtime.getTime(),
-          size: snapshotStatus.size,
-          path: Path.join(connectionFolder, 'snapshots', snapshot)
-        } : null
-      } catch (e) {
-        try {
-          errorLog(e, 'connections')
-        } catch (e) {}
-      }
-    }).filter((snapshot) => {
-      // Get rid of `null` items
-      return snapshot != null
-    }).sort((a, b) => {
-      // Sort them descending based on creation time
-      return b.time - a.time
-    })
-
-    // Return the final result
     try {
-      callback(snapshots)
+      if (ref == null)
+        throw 0
+
+      found = (await IPCRenderer.invoke('snapshots:list', {
+        workspaceId: ref.workspaceId,
+        folder: ref.folder
+      })).map((item) => ({
+        name: item.name,
+        time: item.time,
+        size: item.size,
+        path: `${connectionFolder}/${item.name}`
+      }))
     } catch (e) {}
-  })
+
+    try {
+      callback(found)
+    } catch (e) {}
+  })()
+
+  return
 }
 
 /**
@@ -2155,7 +1461,7 @@ let openScriptsDialog = (workspaceID, connectionID, connectionName) => {
  */
 let executeScript = (scriptID, scripts, callback) => {
   // The Go build runs the programs approved for a saved connection, by the connection's IDs
-  if (window.__goIPC !== undefined && scripts.goTarget != null)
+  if (scripts.goTarget != null)
     return runConnectionPrograms(scripts.goTarget, scripts, callback)
 
   // Get a random ID for the execution request
@@ -2314,7 +1620,7 @@ let getPrePostScripts = async (workspaceID, connectionID = null) => {
    * The Go build does not run the paths of `cqlsh.rc`, which the page can write
    * The programs of a saved connection are the ones approved through the scripts dialog
    */
-  if (window.__goIPC !== undefined && connectionID != null) {
+  if (connectionID != null) {
     let found = {
       pre: scripts.pre.length,
       post: scripts.post.length
@@ -2383,22 +1689,18 @@ let ignoredConnections = [],
     globalTrackers.connectionWatchers[connectionID] = setTimeout(async () => {
       let accessible
 
-      if (viaIPC()) {
-        // Asked by workspace and folder name; a failed call is not taken as a missing folder
-        try {
-          // A local cluster's folder is the Docker module's, not a connection folder
-          if (workspaceID == 'workspace-sandbox')
-            throw 0
+      // Asked by workspace and folder name; a failed call is not taken as a missing folder
+      try {
+        // A local cluster's folder is the Docker module's, not a connection folder
+        if (workspaceID == 'workspace-sandbox')
+          throw 0
 
-          accessible = await IPCRenderer.invoke('connections:accessible', {
-            workspaceId: workspaceID,
-            folder: connectionFolder
-          })
-        } catch (e) {
-          accessible = true
-        }
-      } else {
-        accessible = pathIsAccessible(connectionPath, false)
+        accessible = await IPCRenderer.invoke('connections:accessible', {
+          workspaceId: workspaceID,
+          folder: connectionFolder
+        })
+      } catch (e) {
+        accessible = true
       }
 
       if (!accessible) {

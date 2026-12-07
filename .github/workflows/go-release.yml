@@ -253,7 +253,13 @@ jobs:
           bash scripts/macos-keychain.sh create
           # The identity names come from the certificates themselves.
           app_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
-          [ -n "$app_id" ] || { echo "no Developer ID Application identity in CSC_LINK" >&2; exit 1; }
+          if [ -z "$app_id" ]; then
+            echo "no valid Developer ID Application identity in CSC_LINK; the keychain holds:" >&2
+            # Certificate names only (a signed app shows them to anyone), with why each is not valid.
+            security find-identity "$KEYCHAIN_PATH" >&2 || true
+            security find-certificate -a "$KEYCHAIN_PATH" | grep '"labl"' >&2 || true
+            exit 1
+          fi
           echo "APPLE_SIGNING_IDENTITY=$app_id" >> "$GITHUB_ENV"
           if [ -n "$CSC_INSTALLER_LINK" ]; then
             pkg_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Installer: .*\)"$/\1/p' | head -n 1)

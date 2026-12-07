@@ -6,7 +6,8 @@
 #
 # usage: scripts/release.sh <out-dir>
 # env:   GO, NATIVE_TAGS (gtk3 on Linux), REPO, REPRO=1 (build twice, compare),
-#        REQUIRE_CQLAI=1, REQUIRE_SQLITE=1 (fail instead of building without),
+#        REQUIRE_CQLAI=0 (allow a build without the CQL driver), REQUIRE_SQLITE=1
+#        (fail instead of building without),
 #        RELEASE_EXTRA_TAGS (anything but dev or probe),
 #        VERSION (windows only: the version resource; default: version in package.json)
 set -euo pipefail
@@ -52,7 +53,7 @@ optional() { # tag, REQUIRE_ variable value, what it gives
   missing="${missing:-} $1"
 }
 missing=""
-optional cqlai_public "${REQUIRE_CQLAI:-0}" "the real CQL driver; without it connecting reports unavailable"
+optional cqlai_public "${REQUIRE_CQLAI:-1}" "the real CQL driver; without it connecting reports unavailable"
 optional modernc_sqlite "${REQUIRE_SQLITE:-0}" "the SQLite driver for the About credits"
 tags=$(echo $tags)
 

@@ -1,5 +1,5 @@
 // Builds the renderer's esbuild bundles (#1108): one IIFE per page, written to
-// go/cmd/workbench/bundles/ where the Go build embeds them. The renderer's own
+// cmd/workbench/bundles/ where the Go build embeds them. The renderer's own
 // files are used unchanged; "electron", "path", keytar, node-rsa,
 // node-machine-id and os are aliased to the adapters in renderer/bundle/adapters,
 // and the Node modules a page cannot have are replaced by stand-ins
@@ -26,7 +26,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const args = process.argv.slice(2)
 const flag = args.indexOf('--node-modules')
 const nodeModules = path.resolve(flag >= 0 ? args[flag + 1] : process.env.BUNDLE_NODE_MODULES || path.join(repo, 'node_modules'))
-const out = path.join(repo, 'go', 'cmd', 'workbench', 'bundles')
+const out = path.join(repo, 'cmd', 'workbench', 'bundles')
 const adapters = path.join(repo, 'renderer', 'bundle', 'adapters')
 
 let esbuild
@@ -155,8 +155,8 @@ const unavailableModules = [
 const fsModules = ['fs', 'fs-extra']
 const standIns = ['v8-compile-cache', 'worker_threads', 'stream', 'crypto', 'events', 'util', 'assert', 'constants', 'process', 'open', 'jsonfile']
 const shims = {
-  '../main/config': path.join(repo, 'go', 'cmd', 'workbench', 'shim', 'main-config.js'),
-  '../main/logging': path.join(repo, 'go', 'cmd', 'workbench', 'shim', 'main-logging.js')
+  '../main/config': path.join(repo, 'cmd', 'workbench', 'shim', 'main-config.js'),
+  '../main/logging': path.join(repo, 'cmd', 'workbench', 'shim', 'main-logging.js')
 }
 
 // The Node modules of a page as virtual CommonJS files: the adapters, the

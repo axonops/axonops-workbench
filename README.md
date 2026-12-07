@@ -218,9 +218,9 @@ Want to contribute or run AxonOps Workbench in development mode? Follow these in
 
 ### 📋 Requirements
 
-- Go (the version in [go/go.mod](go/go.mod))
+- Go (the version in [go.mod](go.mod))
 - Node.js >= 20.15.0 and npm (esbuild and the renderer's packages)
-- Linux: a C toolchain, `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (`make -C go deps-linux` lists the packages). macOS and Windows need nothing extra.
+- Linux: a C toolchain, `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` (`make deps-linux` lists the packages). macOS and Windows need nothing extra.
 
 ### 🚀 Installation & Running
 
@@ -237,9 +237,9 @@ Want to contribute or run AxonOps Workbench in development mode? Follow these in
 
 3. Build and run with a throwaway data folder
    ```sh
-   make -C go run-clean
+   make run-clean
    ```
-   `make -C go run` uses the repository's own `config/` and `data/` folders instead. More targets: `make -C go help`. The notes in [go/README.md](go/README.md) cover testing and the release build.
+   `make run` uses the repository's own `config/` and `data/` folders instead. More targets: `make help`. [docs/development.md](docs/development.md) covers testing, the release build and the proxy settings.
 
 ### 🧪 Testing
 
@@ -252,9 +252,9 @@ AxonOps Workbench includes a comprehensive test suite. See our [Testing Guide](T
 
 Quick test commands:
 ```sh
-make -C go test      # Go unit tests
-make -C go bdd       # Gherkin scenarios
-make -C go probe     # smoke test of the real app under Xvfb (Linux)
+make test            # Go unit tests
+make bdd             # Gherkin scenarios
+make probe           # smoke test of the real app under Xvfb (Linux)
 npm test             # jest tests of the renderer helpers
 ```
 
@@ -279,13 +279,13 @@ Key points for contributors:
 
 ### 🐛 Debugging
 
-A development build (`make -C go run`) opens the web inspector. Packaged builds do not have it.
+A development build (`make run`) opens the web inspector. Packaged builds do not have it.
 
 ### 📦 Packaging
 
 ```sh
-make -C go release          # the packaged binary in go/dist/workbench-<os>-<arch>/
-make -C go package-linux    # deb, rpm and tar.gz (package-windows, package-macos on those systems)
+make release                # the packaged binary in dist/workbench-<os>-<arch>/
+make package-linux          # deb, rpm and tar.gz (package-windows, package-macos on those systems)
 ```
 
 See [docs/go-packaging.md](docs/go-packaging.md).

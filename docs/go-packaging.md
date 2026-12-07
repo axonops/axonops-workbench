@@ -8,7 +8,7 @@ not been run.
 
 | Piece | State |
 |-------|-------|
-| `make -C go release` (npm ci, bundle, stage, build, checksums) | Verified on linux/arm64 except `npm ci` (no network) |
+| `make release` (npm ci, bundle, stage, build, checksums) | Verified on linux/arm64 except `npm ci` (no network) |
 | Packaged binary starts and serves the embedded renderer | Verified under Xvfb (intro window rendered) |
 | dev/probe tag guard (compile time, Makefile, script, tests) | Verified |
 | `.github/workflows/go-ci.yml` | Parsed as YAML only; never run on GitHub |
@@ -18,19 +18,19 @@ not been run.
 | Windows NSIS installer | Built with makensis 3.11 from a cross-built exe (no warnings). Not run on Windows; signing not run |
 | Windows MSI (WiX 3) | `installer.wxs` is well-formed XML; never compiled (no WiX here), never run |
 | `.github/workflows/go-release.yml` | YAML parsed (js-yaml) and every bash step passed `bash -n`; actionlint not available offline; never run on GitHub |
-| SBOM (`scripts/gen-sbom.py`), asset-name check (`scripts/check-assets.sh`, `packaging/assets.txt`) | Run here on the linux/arm64 and windows module lists; tests in `go/tests/release` and `go/internal/services/updater/assets_test.go` |
+| SBOM (`scripts/gen-sbom.py`), asset-name check (`scripts/check-assets.sh`, `packaging/assets.txt`) | Run here on the linux/arm64 and windows module lists; tests in `tests/release` and `internal/services/updater/assets_test.go` |
 | Linux post-install and post-remove scripts | deb built, scripts listed with `dpkg-deb -I`; not installed |
 
 ## Release build
 
 ```
-make -C go release                  # npm ci --ignore-scripts, bundle, stage-assets, build
-make -C go release SKIP_NPM=1       # node_modules already installed
-make -C go repro-check              # build twice, compare bytes (after release has staged)
-make -C go release-build REQUIRE_CQLAI=1 REQUIRE_SQLITE=1   # fail rather than drop either
+make release                        # npm ci --ignore-scripts, bundle, stage-assets, build
+make release SKIP_NPM=1             # node_modules already installed
+make repro-check                    # build twice, compare bytes (after release has staged)
+make release-build REQUIRE_CQLAI=1 REQUIRE_SQLITE=1   # fail rather than drop either
 ```
 
-Output: `go/dist/workbench-<os>-<arch>/` with `workbench[.exe]`, `data/credits.db`
+Output: `dist/workbench-<os>-<arch>/` with `workbench[.exe]`, `data/credits.db`
 (the About credits; the app looks for it next to the executable), `go-modules.txt`
 (`go version -m` of the binary: every module with its version and hash, the
 SBOM for now), `BUILD-INFO.txt` and `SHA256SUMS` (sha256sum, or `shasum -a 256` on macOS).
@@ -48,7 +48,7 @@ What the recipe does and refuses:
   `production` and neither of the others. Tests: `production_guard_test.go`.
 - `-ldflags '-s -w'` (plus `-H windowsgui` on Windows) and `-trimpath`.
 - The renderer is embedded: `tools/bundle/stage.mjs` copies the served set into
-  `go/cmd/workbench/embedded/` (git-ignored), `assets_embed.go` embeds it. A binary
+  `cmd/workbench/embedded/` (git-ignored), `assets_embed.go` embeds it. A binary
   built without staging refuses to start and says so. The packaged binary reads no
   `AXONOPS_WORKBENCH_ROOT` and extracts nothing to disk.
 - `cqlai_public` (the real CQL driver) and `modernc_sqlite` (the credits database
@@ -99,24 +99,24 @@ by hash.
 
 ## Packaging
 
-Run `make -C go release` first, then the target for the platform you built on. All take
+Run `make release` first, then the target for the platform you built on. All take
 `RELDIR` (default `dist/workbench-<os>-<arch>`), `PKGDIR` (default `dist/packages`) and
 `VERSION` (default: `package.json`, the workflow uses the tag).
 
 | Target | Output in `dist/packages` | Needs |
 |--------|---------------------------|-------|
-| `make -C go package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
-| `make -C go package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) and `.msi` (WiX 3) | `makensis`; WiX 3 `candle` and `light` (`REQUIRE_MSI=1` fails without them, otherwise the MSI is skipped with a warning); a release built with `GOOS=windows` (cgo off works from Linux) |
-| `make -C go package-macos` | `AxonOps.Workbench-<ver>-mac-<arch>.{zip,dmg,pkg}`, `.sha256sum` each; `<arch>` is `arm64` or `x64` from the release folder | macOS; one run per architecture; unsigned (pkg included) unless the variables below are set |
-| `make -C go sbom VERSION=x.y.z` | `sbom.spdx.json`, `sbom.cyclonedx.json` in `dist/packages` | python3; reads every `dist/workbench-*/go-modules.txt` |
-| `make -C go check-assets VERSION=x.y.z` | none; fails when `dist/packages` differs from `packaging/assets.txt` | bash |
+| `make package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
+| `make package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) and `.msi` (WiX 3) | `makensis`; WiX 3 `candle` and `light` (`REQUIRE_MSI=1` fails without them, otherwise the MSI is skipped with a warning); a release built with `GOOS=windows` (cgo off works from Linux) |
+| `make package-macos` | `AxonOps.Workbench-<ver>-mac-<arch>.{zip,dmg,pkg}`, `.sha256sum` each; `<arch>` is `arm64` or `x64` from the release folder | macOS; one run per architecture; unsigned (pkg included) unless the variables below are set |
+| `make sbom VERSION=x.y.z` | `sbom.spdx.json`, `sbom.cyclonedx.json` in `dist/packages` | python3; reads every `dist/workbench-*/go-modules.txt` |
+| `make check-assets VERSION=x.y.z` | none; fails when `dist/packages` differs from `packaging/assets.txt` | bash |
 
 macOS, the two architectures on one Apple silicon Mac (the x64 build is a cgo cross-build with the Xcode toolchain):
 
 ```
-make -C go release && make -C go package-macos                                        # arm64
-make -C go deps-node bundle stage-assets
-GOARCH=amd64 CGO_ENABLED=1 make -C go release-build package-macos REQUIRE_CQLAI=1      # x64
+make release && make package-macos                                        # arm64
+make deps-node bundle stage-assets
+GOARCH=amd64 CGO_ENABLED=1 make release-build package-macos REQUIRE_CQLAI=1      # x64
 ```
 
 Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
@@ -175,7 +175,7 @@ A dry run is never signed, even with the secrets set. To try the packaging witho
 
 The update dialog (`renderer/js/init.js`, "assetPlatform") lists release files whose lower-cased name contains `linux`, `mac` or `win`
 and not `sha256`, then keeps those containing `x64`/`amd64` or `arm64`; if that leaves none it lists all of the platform's files.
-Consequences, all covered by `go/internal/services/updater/assets_test.go`:
+Consequences, all covered by `internal/services/updater/assets_test.go`:
 
 - Names stay `AxonOps.Workbench-<ver>-<linux|mac|win>-<arch>.<ext>` (`packaging/assets.txt` is the list; `check-assets.sh` enforces it in the workflow).
 - `SHA256SUMS` and the SBOMs carry no platform word, so they are never offered.

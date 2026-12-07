@@ -14,7 +14,7 @@
     "info@axonops.com"
   ],
   "scripts": {
-    "start": "make -C go run-clean",
+    "start": "make run-clean",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",

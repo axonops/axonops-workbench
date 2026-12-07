@@ -513,6 +513,9 @@
       $('input#cqlSnippetsAuthorName').val(minifyText(cqlSnippetsAuthorName).length <= 0 ? '' : cqlSnippetsAuthorName)
       setTimeout(() => cqlSnippetsAuthorNameObject.update())
 
+      if (typeof loadAISettings == 'function')
+        loadAISettings()
+
       // Point to the environment variables section
       $(`div.modal#appSettings div.modal-body div.side-left div.sections div.section div.btn[section="variables"]`).click()
 

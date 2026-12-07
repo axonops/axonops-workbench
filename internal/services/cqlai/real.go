@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	gocql "github.com/apache/cassandra-gocql-driver/v2"
+	cqlaiai "github.com/axonops/cqlai/pkg/ai"
 	"github.com/axonops/cqlai/pkg/config"
 	"github.com/axonops/cqlai/pkg/db"
 	cqlsession "github.com/axonops/cqlai/pkg/session"
@@ -688,4 +689,100 @@ func (r *realSession) QueryTrace(ctx context.Context, traceID string) (QueryTrac
 		return QueryTrace{}, ErrNoTrace
 	}
 	return out, nil
+}
+
+// NewAssistant builds a pkg/ai assistant on the session. It reads the schema
+// once, through the driver; its turns answer from that copy.
+func (r *realSession) NewAssistant(cfg AIConfig) (Assistant, error) {
+	a, err := cqlaiai.New(r.s, cqlaiConfig(cfg))
+	if err != nil {
+		if errors.Is(err, cqlaiai.ErrNotConfigured) {
+			return nil, ErrAINotConfigured
+		}
+		return nil, ErrExecute
+	}
+	return realAssistant{a: a}, nil
+}
+
+type realAssistant struct{ a *cqlaiai.Assistant }
+
+func (r realAssistant) Ask(ctx context.Context, question string) (AIAnswer, error) {
+	ans, err := aiAnswer(r.a.Ask(ctx, question))
+	return ans, aiFailure(err)
+}
+
+func (r realAssistant) Reply(ctx context.Context, conversationID, reply string) (AIAnswer, error) {
+	ans, err := aiAnswer(r.a.Reply(ctx, conversationID, reply))
+	return ans, aiFailure(err)
+}
+
+func (r realAssistant) RefreshSchema() error { return r.a.RefreshSchema() }
+
+func aiAnswer(a *cqlaiai.Answer, err error) (AIAnswer, error) {
+	if err != nil {
+		return AIAnswer{}, err
+	}
+	out := AIAnswer{
+		ConversationID: a.ConversationID,
+		CQL:            a.CQL,
+		Explanation:    a.Explanation,
+		Mutating:       a.Mutating,
+		Warnings:       a.Warnings,
+		NotRelevant:    a.NotRelevant,
+	}
+	if c := a.Clarification; c != nil {
+		out.Clarification = &AIClarification{Question: c.Question, Kind: c.Kind, Options: c.Options}
+	}
+	return out, nil
+}
+
+func cqlaiConfig(cfg AIConfig) *config.AIConfig {
+	return &config.AIConfig{
+		Provider:   cfg.Provider,
+		Model:      cfg.Model,
+		URL:        cfg.URL,
+		APIKey:     cfg.APIKey,
+		HTTPClient: cfg.HTTPClient,
+	}
+}
+
+// aiFailure turns pkg/ai's *ProviderError into an *AIFailure, sorted by the
+// kind cqlai found. Its message already has the key taken out.
+func aiFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, cqlaiai.ErrNotConfigured) {
+		return ErrAINotConfigured
+	}
+	var pe *cqlaiai.ProviderError
+	if !errors.As(err, &pe) {
+		return err
+	}
+	kind := ErrAIProvider
+	switch {
+	case errors.Is(err, cqlaiai.ErrAuth):
+		kind = ErrAIAuth
+	case errors.Is(err, cqlaiai.ErrModelNotFound):
+		kind = ErrAIModel
+	case errors.Is(err, cqlaiai.ErrRateLimited):
+		kind = ErrAIRateLimit
+	case errors.Is(err, cqlaiai.ErrUnreachable):
+		kind = ErrAINetwork
+	}
+	return &AIFailure{Kind: kind, Status: pe.Status, Message: pe.Message}
+}
+
+type realAIProbe struct{}
+
+// NewAIProbe returns the probe over cqlai's pkg/ai.
+func NewAIProbe() AIProbe { return realAIProbe{} }
+
+func (realAIProbe) Check(ctx context.Context, cfg AIConfig) error {
+	return aiFailure(cqlaiai.Check(ctx, cqlaiConfig(cfg)))
+}
+
+func (realAIProbe) Models(ctx context.Context, cfg AIConfig) ([]string, error) {
+	models, err := cqlaiai.ListModels(ctx, cqlaiConfig(cfg))
+	return models, aiFailure(err)
 }

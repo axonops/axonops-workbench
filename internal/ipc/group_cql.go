@@ -83,6 +83,8 @@ type cqlAPI interface {
 	Objects(ctx context.Context, id, keyspace string) (map[string][]string, error)
 	UseKeyspace(ctx context.Context, id, keyspace string) error
 	QueryTrace(ctx context.Context, id, traceID string) (cqlai.QueryTrace, error)
+	Ask(ctx context.Context, id, question string) (cqlai.AIAnswer, error)
+	Reply(ctx context.Context, id, conversationID, reply string) (cqlai.AIAnswer, error)
 }
 
 type tunnelAPI interface {
@@ -274,7 +276,7 @@ func (h *cqlHandlers) entries() []Entry {
 		"as {result: {success, data: {session, events}}, connectionID}, events in Cassandra's order and capped; a session ID that is " +
 		"not a UUID, a trace not written or not found, or a failed read answers null, which the page takes as no result. " +
 		"The session summary leaves out the client address and the statement parameters"
-	return []Entry{
+	return append([]Entry{
 		Handle(testSpec, h.testConnection),
 		Handle(spec(PtyTestTerminate, KindSend, 1<<10, 0, nil, test), h.terminateTest),
 		Handle(createSpec, h.create),
@@ -288,7 +290,7 @@ func (h *cqlHandlers) entries() []Entry {
 		Handle(spec(SSHTunnelClose, KindSend, 1<<10, cqlCloseTimeout, nil, closeT), h.closeTunnelOf),
 		Handle(stopSpec, h.stopSource),
 		Handle(traceSpec, h.queryTracing),
-	}
+	}, h.aiSpecs()...)
 }
 
 // ---- failures ----

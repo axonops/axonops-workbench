@@ -46,6 +46,8 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCSSHTunnel(sc, w)
 	registerIPCUpdater(sc, w)
 	registerIPCToolPaths(sc, w)
+	registerIPCAISettings(sc, w)
+	registerCQLAI(sc, w)
 	registerIPCScripts(sc, w)
 	registerHTTPClient(sc, w)
 }

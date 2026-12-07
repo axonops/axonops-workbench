@@ -151,15 +151,21 @@
               showToast(I18next.capitalize(I18next.t('update shortcuts')), I18next.capitalizeFirstLetter(I18next.t('some shortcut updates will take effect only for new active connections; existing active ones will continue using the old shortcuts')) + '.', 'warning')
           } catch (e) {}
 
+          // The AI section shows its own failure feedback
+          let aiSaved = typeof saveAISettings == 'function' ? saveAISettings() : Promise.resolve(true)
+
           // Show feedback to the user
-          setTimeout(() => {
+          aiSaved.then((isAISaved) => setTimeout(() => {
+            if (!isAISaved)
+              return
+
             // Success feedback
             if (result.status)
               return showToast(I18next.capitalize(I18next.t('app settings')), `${I18next.capitalizeFirstLetter(I18next.t('settings have been successfully saved'))}.`, 'success')
 
             // Failure feedback
             showToast(I18next.capitalize(I18next.t('app settings')), I18next.capitalizeFirstLetter(I18next.replaceData('some settings have been successfully saved, however, an error has occurred with variables, $data', [result.failureMessage])) + '.', 'warning')
-          }, 100)
+          }, 100))
         })
       } catch (e) {
         try {

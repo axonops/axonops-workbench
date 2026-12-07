@@ -21,6 +21,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- Load the master CSS file for the entire app -->
   <link rel="stylesheet" href="../styles/master.css">
+  <style>
+    /* Mirrors styles/collections/modals.scss until master.css is rebuilt */
+    div.modal#appSettings div.modal-dialog:not(.modal-fullscreen):not(.expanded) div.modal-body {
+      height: min(620px, calc(100vh - 200px));
+    }
+    /* AI query mode: the editor and the mode button carry the accent colour */
+    .ai-mode div.console-editor {
+      border: 2px solid var(--mdb-primary) !important;
+      box-shadow: 0 0 12px rgba(var(--mdb-primary-rgb), 0.35);
+    }
+    .ai-mode div.session-action[action="ai-mode"] button.btn {
+      background-color: var(--mdb-primary) !important;
+      color: #fff !important;
+    }
+    .ai-mode div.session-action[action="ai-mode"] span.mode {
+      font-weight: 600;
+    }
+  </style>
   <!-- Preload ionicons module chain so all files download in parallel -->
   <link rel="modulepreload" href="../js/external/ionicons/esm.js">
   <link rel="modulepreload" href="../js/external/ionicons/p-6f4eae92.js">
@@ -1364,6 +1382,11 @@
                   </div>
                 </div>
                 <div class="section">
+                  <div class="btn btn-tertiary btn-lg" data-mdb-ripple-color="dark" section="ai">
+                    <span mulang="AI queries" capitalize></span>
+                  </div>
+                </div>
+                <div class="section">
                   <div class="btn btn-tertiary btn-lg" data-mdb-ripple-color="dark" section="limitation">
                     <span mulang="limits" capitalize></span>
                   </div>
@@ -1714,6 +1737,104 @@
                         <span mulang="this update needs an app restart" capitalize-first></span>.
                       </small>
                     </div>
+                  </div>
+                </div>
+              </div>
+              <div class="modal-section" section="ai" hidden>
+                <div style="margin-bottom: 30px;margin-left: 10px;opacity: 0.7;">
+                  <span mulang="the provider and model used to turn questions in plain language into CQL" capitalize-first></span>.
+                </div>
+                <div class="row flex margin-bottom more-margin">
+                  <div class="col-md-3">
+                    <div>
+                      <span mulang="provider" capitalize></span>:
+                    </div>
+                  </div>
+                  <div class="col-md-9">
+                    <div class="form-outline form-white" style="z-index: 2;">
+                      <ion-icon name="arrow-down" class="trailing" style="font-size: 190%;"></ion-icon>
+                      <input type="text" class="form-control form-icon-trailing form-control-lg" style="background-color: inherit; cursor: pointer;" id="aiProvider" value="" hidden-value="" readonly noopacity>
+                      <label class="form-label">
+                        <span mulang="provider" capitalize></span>
+                      </label>
+                    </div>
+                    <div class="dropdown" for-select="aiProvider">
+                      <button class="btn dropdown-toggle" type="button" data-mdb-toggle="dropdown"></button>
+                      <ul class="dropdown-menu"></ul>
+                    </div>
+                  </div>
+                </div>
+                <div class="row flex margin-bottom more-margin for-ai-provider" hidden>
+                  <div class="col-md-3">
+                    <div>
+                      <span mulang="model" capitalize></span>:
+                    </div>
+                  </div>
+                  <div class="col-md-9">
+                    <div class="form-outline form-white" for="aiModel" style="z-index: 1;">
+                      <ion-icon name="arrow-down" class="trailing" style="font-size: 190%;" hidden></ion-icon>
+                      <input type="text" class="form-control form-control-lg" id="aiModel" maxlength="128" spellcheck="false" autocomplete="off">
+                      <label for="aiModel" class="form-label">
+                        <span mulang="model" capitalize></span>
+                      </label>
+                      <div class="form-helper">
+                        <span mulang="default" capitalize></span>: <code ai-default="model"></code>
+                        <span ai-models-status></span>
+                      </div>
+                    </div>
+                    <div class="dropdown" for-select="aiModel">
+                      <button class="btn dropdown-toggle" type="button" data-mdb-toggle="dropdown"></button>
+                      <ul class="dropdown-menu" style="max-height: 260px; overflow-y: auto;"></ul>
+                    </div>
+                  </div>
+                </div>
+                <div class="row flex margin-bottom more-margin for-ai-provider" hidden>
+                  <div class="col-md-3">
+                    <div>
+                      <span mulang="base URL" capitalize></span>:
+                    </div>
+                  </div>
+                  <div class="col-md-9">
+                    <div class="form-outline form-white" for="aiBaseURL">
+                      <input type="text" class="form-control form-control-lg" id="aiBaseURL" maxlength="512" spellcheck="false">
+                      <label for="aiBaseURL" class="form-label">
+                        <span mulang="base URL" capitalize></span>
+                      </label>
+                      <div class="form-helper">
+                        <span mulang="default" capitalize></span>: <code ai-default="url"></code>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="row flex margin-bottom more-margin for-ai-provider for-ai-key" hidden>
+                  <div class="col-md-3">
+                    <div>
+                      <span mulang="API key" capitalize></span>:
+                    </div>
+                  </div>
+                  <div class="col-md-9">
+                    <div class="form-outline form-white" for="aiAPIKey">
+                      <input type="password" class="form-control form-control-lg" id="aiAPIKey" maxlength="4096" spellcheck="false" autocomplete="off">
+                      <label for="aiAPIKey" class="form-label">
+                        <span mulang="API key" capitalize></span>
+                      </label>
+                      <div class="form-helper">
+                        <span ai-key-status="stored" hidden><span mulang="a key is stored in the system keychain; leave empty to keep it" capitalize-first></span>.</span>
+                        <span ai-key-status="none"><span mulang="no key stored" capitalize-first></span>.</span>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-link btn-sm" id="aiRemoveAPIKey" style="margin-top: 25px;" hidden>
+                      <ion-icon name="trash"></ion-icon> <span mulang="remove stored key" capitalize></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="row flex margin-bottom more-margin for-ai-provider" hidden>
+                  <div class="col-md-3"></div>
+                  <div class="col-md-9">
+                    <button type="button" class="btn btn-secondary btn-sm" id="aiTestProvider">
+                      <span mulang="save and test" capitalize></span>
+                    </button>
+                    <div id="aiTestResult" style="margin-top: 10px; white-space: pre-wrap;" hidden></div>
                   </div>
                 </div>
               </div>

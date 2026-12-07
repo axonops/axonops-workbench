@@ -20,3 +20,15 @@ func (*CQLAIDriver) Open(context.Context, ConnectParams) (Session, error) {
 
 // Close implements the cleanup real.go's driver has.
 func (*CQLAIDriver) Close() error { return nil }
+
+type stubAIProbe struct{}
+
+// NewAIProbe returns a probe that answers ErrAIUnavailable: this build has
+// no cqlai.
+func NewAIProbe() AIProbe { return stubAIProbe{} }
+
+func (stubAIProbe) Check(context.Context, AIConfig) error { return ErrAIUnavailable }
+
+func (stubAIProbe) Models(context.Context, AIConfig) ([]string, error) {
+	return nil, ErrAIUnavailable
+}

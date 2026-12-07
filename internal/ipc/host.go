@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/axonops/axonops-workbench/internal/services/aisettings"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -152,6 +153,9 @@ type Deps struct {
 	// ToolPaths keeps the extra folders of the containers tool; without it the
 	// settings:tool-paths channels fail.
 	ToolPaths *toolpaths.Service
+	// AISettings keeps the AI query mode's provider, models, URLs and API
+	// keys; without it the settings:ai channels fail.
+	AISettings *aisettings.Service
 	// Scripts keeps and runs the programs a person approved for a saved
 	// connection; without it the scripts channels fail.
 	Scripts   *scripts.Service

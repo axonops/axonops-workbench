@@ -75,6 +75,14 @@ type cqlState struct {
 	trace      cqlai.Trace
 	connTest   cqlai.TestResult
 	bg         chan cqlBg
+
+	// The AI query mode: the provider settings (nil when none is set up),
+	// the last answer, and how many statements the cluster had run when the
+	// question was asked.
+	aiSet  bool
+	aiCfg  *cqlai.AIConfig
+	aiAns  cqlai.AIAnswer
+	aiMark int
 }
 
 func (w *world) cqc() *cqlCluster {
@@ -107,6 +115,15 @@ func (w *world) cqService() *cqlai.Service {
 	}
 	if q.log != nil {
 		opts = append(opts, cqlai.WithLogger(q.log))
+	}
+	if q.aiSet {
+		cfg := q.aiCfg
+		opts = append(opts, cqlai.WithAIConfig(func(context.Context) (cqlai.AIConfig, error) {
+			if cfg == nil {
+				return cqlai.AIConfig{}, cqlai.ErrAINotConfigured
+			}
+			return *cfg, nil
+		}))
 	}
 	var drv cqlai.Driver = cl
 	if q.defaultDriver {

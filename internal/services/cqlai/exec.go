@@ -96,9 +96,13 @@ func (m *Manager) Execute(ctx context.Context, id string, req ExecuteRequest) (E
 	if err != nil {
 		return ExecuteResult{}, err
 	}
-	return m.page(ctx, ss, timeout, PageRequest{
+	res, err := m.page(ctx, ss, timeout, PageRequest{
 		Statement: req.Statement, Consistency: level, PageSize: size, Trace: req.Trace,
 	}, nil)
+	if err == nil && res.Error == nil && changesSchema(req.Statement) {
+		ss.markSchemaChanged()
+	}
+	return res, err
 }
 
 // NextPage returns the page after the one that gave out cursor. A cursor is

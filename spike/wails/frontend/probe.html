@@ -1,0 +1,182 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Wails spike probe</title>
+<script src="/spike-hook.js"></script>
+<link rel="stylesheet" href="/vendor/xterm/css/xterm.css">
+<link rel="stylesheet" href="/vendor/tabulator/dist/css/tabulator.min.css">
+<style>
+  body { font: 13px sans-serif; margin: 8px; background: #fff; color: #111; }
+  .row { display: flex; gap: 8px; }
+  .box { width: 390px; height: 220px; border: 1px solid #888; overflow: hidden; }
+  #diff { width: 390px; height: 120px; border: 1px solid #888; margin-top: 8px; }
+  #out td { padding: 1px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  .pass { color: #070; } .fail { color: #b00; font-weight: bold; } .skip { color: #a60; }
+</style>
+</head>
+<body>
+<div class="row">
+  <div id="monaco" class="box"></div>
+  <div id="term" class="box" style="background:#000"></div>
+  <div id="grid" class="box"></div>
+</div>
+<div id="diff"></div>
+<table id="out"></table>
+
+<script src="/vendor/xterm/lib/xterm.js"></script>
+<script src="/vendor/addon-fit/lib/addon-fit.js"></script>
+<script src="/vendor/addon-canvas/lib/addon-canvas.js"></script>
+<script src="/vendor/tabulator/dist/js/tabulator.min.js"></script>
+<script src="/vendor/monaco-editor/min/vs/loader.js"></script>
+<script type="module">
+import { Call } from '/wails/runtime.js';
+
+const bridge = (m, ...a) => Call.ByName('main.Bridge.' + m, ...a);
+const checks = [];
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out after ' + ms + 'ms')), ms))]);
+const add = (name, status, detail) => { checks.push({ name, status, detail: detail === undefined ? '' : String(detail) }); };
+async function check(name, fn, ms = 10000) {
+  try {
+    const r = await withTimeout(Promise.resolve(fn()), ms, name);
+    if (r && r.skip) add(name, 'skip', r.skip);
+    else add(name, 'pass', r);
+  } catch (e) { add(name, 'fail', e && e.message || e); }
+}
+const assert = (c, m) => { if (!c) throw new Error(m); };
+const size = (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
+
+await check('env.user-agent', () => {
+  const env = window._wails && window._wails.environment;
+  return navigator.userAgent + ' | dpr=' + devicePixelRatio + ' | wails.env=' + JSON.stringify(env || null) + ' | origin=' + location.origin;
+});
+
+// ---- Monaco ----
+let monaco;
+await check('monaco.load', async () => {
+  const origin = location.origin;
+  const base = origin + '/vendor/monaco-editor/min/';
+  self.MonacoEnvironment = {
+    getWorkerUrl: () => URL.createObjectURL(new Blob([
+      "self.MonacoEnvironment={baseUrl:'" + base + "'};importScripts('" + base + "vs/base/worker/workerMain.js');"
+    ], { type: 'text/javascript' }))
+  };
+  window.require.config({ paths: { vs: base + 'vs' } });
+  monaco = await new Promise((res, rej) => window.require(['vs/editor/editor.main'], () => res(window.monaco), rej));
+  assert(monaco && monaco.editor, 'monaco.editor missing');
+  return 'monaco loaded, languages=' + monaco.languages.getLanguages().length;
+}, 20000);
+
+if (monaco) {
+  const sql = 'SELECT id, name FROM ks.users WHERE id = 1;';
+  let ed;
+  await check('monaco.render-and-size', async () => {
+    ed = monaco.editor.create(document.getElementById('monaco'), { value: sql, language: 'sql', automaticLayout: true, minimap: { enabled: false } });
+    await new Promise(r => setTimeout(r, 500));
+    const el = document.querySelector('#monaco .monaco-editor');
+    assert(el, '.monaco-editor not in DOM');
+    const lines = document.querySelector('#monaco .view-lines').textContent;
+    assert(lines.replace(/ /g, ' ').includes('SELECT id, name'), 'view-lines does not show text: ' + lines);
+    assert(el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0, 'zero size');
+    return 'size=' + size(el);
+  });
+  await check('monaco.set-get-value', () => {
+    ed.setValue('SELECT 1;');
+    assert(ed.getValue() === 'SELECT 1;', 'got ' + ed.getValue());
+  });
+  await check('monaco.typed-edit', () => {
+    ed.focus();
+    ed.setPosition({ lineNumber: 1, column: 100 });
+    ed.trigger('spike', 'type', { text: ' -- typed' });
+    assert(ed.getValue() === 'SELECT 1; -- typed', 'got ' + ed.getValue());
+  });
+  await check('monaco.sql-tokenization', async () => {
+    const html = await monaco.editor.colorize(sql, 'sql', {});
+    const classes = new Set(html.match(/mtk\d+/g) || []);
+    assert(classes.size >= 3, 'distinct token classes=' + classes.size);
+    return 'distinct token classes=' + classes.size;
+  });
+  await check('monaco.web-worker-diff', async () => {
+    const d = monaco.editor.createDiffEditor(document.getElementById('diff'), { automaticLayout: true });
+    d.setModel({ original: monaco.editor.createModel('a\nb\nc', 'sql'), modified: monaco.editor.createModel('a\nB\nc\nd', 'sql') });
+    await new Promise((res, rej) => { const t = setInterval(() => { if (d.getLineChanges() && d.getLineChanges().length) { clearInterval(t); res(); } }, 100); setTimeout(() => { clearInterval(t); rej(new Error('no diff computed (worker not running?)')); }, 8000); });
+    return 'line changes=' + d.getLineChanges().length;
+  }, 12000);
+}
+
+// ---- xterm.js ----
+await check('xterm.render-and-buffer', async () => {
+  assert(window.Terminal, 'Terminal global missing');
+  const term = new Terminal({ cols: 60, rows: 12, fontFamily: 'monospace', fontSize: 13 });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(document.getElementById('term'));
+  term.loadAddon(new CanvasAddon.CanvasAddon());
+  fit.fit();
+  await new Promise(r => term.write('hello\r\n\x1b[31mred\x1b[0m', r));
+  const l0 = term.buffer.active.getLine(0).translateToString(true);
+  const l1 = term.buffer.active.getLine(1).translateToString(true);
+  assert(l0 === 'hello' && l1 === 'red', 'buffer=' + JSON.stringify([l0, l1]));
+  let got = null;
+  term.onData(d => { got = d; });
+  term.input('q', true);
+  assert(got === 'q', 'onData did not fire');
+  const canvases = document.querySelectorAll('#term canvas').length;
+  assert(canvases > 0, 'canvas renderer produced no <canvas>');
+  assert(term.cols > 0 && term.rows > 0, 'fit gave ' + term.cols + 'x' + term.rows);
+  return 'fit=' + term.cols + 'x' + term.rows + ', canvases=' + canvases + ', size=' + size(document.querySelector('#term .xterm'));
+});
+
+// ---- Tabulator ----
+await check('tabulator.render-sort', async () => {
+  assert(window.Tabulator, 'Tabulator global missing');
+  const t = new Tabulator('#grid', {
+    height: 200,
+    data: [{ id: 2, n: 'bob' }, { id: 3, n: 'cy' }, { id: 1, n: 'al' }],
+    columns: [{ title: 'id', field: 'id', sorter: 'number' }, { title: 'n', field: 'n' }],
+    layout: 'fitColumns'
+  });
+  await new Promise((res, rej) => { t.on('tableBuilt', res); setTimeout(() => rej(new Error('tableBuilt never fired')), 5000); });
+  const dom = () => [...document.querySelectorAll('#grid .tabulator-row .tabulator-cell[tabulator-field="id"]')].map(c => c.textContent).join(',');
+  assert(dom() === '2,3,1', 'initial dom ' + dom());
+  await t.setSort('id', 'asc');
+  await new Promise(r => setTimeout(r, 200));
+  assert(dom() === '1,2,3', 'sorted dom ' + dom());
+  assert(t.getData('active').map(r => r.id).join() === '1,2,3', 'data order');
+  return 'sorted rows rendered, size=' + size(document.getElementById('grid'));
+});
+
+// ---- Go binding / CQL ----
+await check('binding.error-path', async () => {
+  let err1 = '', err2 = '';
+  try { await bridge('CQLQuery', 'SELECT 1'); } catch (e) { err1 = e.message || String(e); }
+  assert(/not connected/.test(err1), 'CQLQuery without session gave: ' + err1);
+  try { await bridge('CQLConnect', { hosts: ['127.0.0.1'], port: 1, timeoutMs: 800 }); } catch (e) { err2 = e.message || String(e); }
+  assert(err2 !== '', 'connect to closed port did not fail');
+  return 'Go errors cross the bridge: [' + err1.slice(0, 80) + '] [' + err2.slice(0, 120) + ']';
+});
+const env = await bridge('Env');
+await check('cql.connect-and-query', async () => {
+  if (!env.cqlHost) return { skip: 'no Cassandra reachable in this environment (no --cql-host); NOT exercised end to end' };
+  await bridge('CQLConnect', { hosts: [env.cqlHost], port: env.cqlPort, username: env.cqlUser, keyspace: env.cqlKeyspace });
+  const r = await bridge('CQLQuery', 'SELECT release_version FROM system.local');
+  await bridge('CQLClose');
+  assert(r.columns[0] === 'release_version' && r.rows.length === 1 && r.rows[0][0], 'unexpected result ' + JSON.stringify(r));
+  return 'release_version=' + r.rows[0][0];
+}, 30000);
+add('content-protection', 'skip', 'not testable from the page; see FINDINGS.md');
+
+const table = document.getElementById('out');
+for (const c of checks) {
+  const tr = table.insertRow();
+  tr.insertCell().textContent = c.name;
+  const s = tr.insertCell(); s.textContent = c.status; s.className = c.status;
+  tr.insertCell().textContent = c.detail.slice(0, 160);
+}
+window.__spikeErrors && window.__spikeErrors.length && add('page.uncaught-errors', 'fail', window.__spikeErrors.join(' | '));
+await new Promise(r => setTimeout(r, 800));
+const sum = await bridge('Report', JSON.stringify({ page: location.pathname, ua: navigator.userAgent, checks }));
+document.title = 'done ' + JSON.stringify(sum);
+</script>
+</body>
+</html>

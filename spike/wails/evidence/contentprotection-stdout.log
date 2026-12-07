@@ -1,0 +1,14 @@
+2:48PM INF Build Info: Wails=v3.1.0 Compiler=go1.27.4 vcs.time=2026-11-30T04:44:59Z -compiler=gc -tags=gtk3 CGO_CFLAGS= CGO_CXXFLAGS= GOARCH=arm64 GOOS=linux vcs=git vcs.modified=true -buildmode=exe CGO_ENABLED=1 CGO_CPPFLAGS= CGO_LDFLAGS= GOARM64=v8.0 vcs.revision=725266513f00e80b38cf5e78a91edb63f7cfabba
+2:48PM INF AssetServer Info: middleware=true handler=true
+2:48PM INF Platform Info: ID=debian Name=Debian GNU/Linux Version=13 Branding=13 (trixie) Webkit2Gtk=v2.54.3
+2:48PM WRN [WARNING] Failed to connect to session bus; monitoring for theme changes will not function: exec: "dbus-launch": executable file not found in $PATH
+
+(process:37374): Gtk-WARNING **: 14:48:37.633: Locale not supported by C library.
+	Using the fallback 'C' locale.
+2:48PM WRN [WARNING] Failed to connect to system bus; sleep/wake events will not fire: dial unix /var/run/dbus/system_bus_socket: connect: no such file or directory
+Overriding existing handler for signal 10. Set JSC_SIGNAL_FOR_GC if you want WebKit to use a different signal
+
+** (process:37443): WARNING **: 14:48:38.199: Locale not supported by C library.
+	Using the fallback 'C' locale.
+2:48PM ERR Binding call failed: Bound method returned an error: cql: not connected
+2:48PM ERR Binding call failed: Bound method returned an error: connect: gocql: unable to create session: unable to discover protocol version: dial tcp 127.0.0.1:1: connect: connection refused

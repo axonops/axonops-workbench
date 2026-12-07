@@ -1,0 +1,1343 @@
+/*
+ * © 2024 AxonOps Limited. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Module to handle Apache Cassandra's connections and all related processes
+ *
+ * Import needed modules
+ *
+ * Extract string based on a given pattern
+ * As this module is only needed for this module it has been imported within its scope
+ */
+const Extract = require('extract-string')
+
+/**
+ * The page has no Node `fs`; the connections of a workspace are read and
+ * written by the main process through the `connections:*` channels. A
+ * workspace is named by its ID and a connection by its folder name, never by
+ * a path, and the credentials are encrypted there.
+ */
+
+// The payload of a save or an update, with only what the main process takes
+let connectionPayload = (connection) => {
+  let info = connection.info || {},
+    payload = {
+      name: connection.name,
+      cqlshrc: connection.cqlshrc || '',
+      info: {
+        id: info.id,
+        datacenter: info.datacenter || ''
+      }
+    }
+
+  for (let key of ['axonOpsIntegration', 'vault', 'credentials']) {
+    if (info[key] != undefined)
+      payload.info[key] = info[key]
+  }
+
+  // The secrets may be an array with named properties, which JSON would drop
+  if (info.secrets != undefined && Object.keys(info.secrets).length > 0)
+    payload.info.secrets = Object.assign({}, info.secrets)
+
+  // References to the files the main process holds for the connection (an SSH key, TLS files)
+  if (connection.files != undefined && typeof connection.files == 'object' && Object.keys(connection.files).length > 0)
+    payload.files = Object.assign({}, connection.files)
+
+  if (connection.ssh != undefined && typeof connection.ssh == 'object' && Object.keys(connection.ssh).length > 0) {
+    payload.ssh = {}
+
+    for (let key of ['host', 'port', 'dstAddr', 'dstPort', 'passphrase']) {
+      if (connection.ssh[key] != undefined)
+        payload.ssh[key] = connection.ssh[key]
+    }
+  }
+
+  return payload
+}
+
+// Replace the secrets of a connection object with the ciphertexts the main process kept
+let adoptSecrets = (connection, saved) => {
+  try {
+    if (connection.info.secrets == undefined)
+      return
+
+    for (let key of Object.keys(connection.info.secrets))
+      delete connection.info.secrets[key]
+
+    Object.assign(connection.info.secrets, (saved || {}).secrets || {})
+  } catch (e) {}
+}
+
+/**
+ * Return all saved connections for a specific workspace,
+ * with their info to be used for connection and easy access for the UI
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace
+ * {boolean} `?rawData` only return connections' object from the JSON file
+ *
+ * @Return: {object} list of saved connections
+ */
+let getConnections = async (workspaceID, rawData = false) => {
+  return await getConnectionsIPC(workspaceID, rawData)
+}
+
+/**
+ * The Go build's `getConnections`; the same result, built from what the main
+ * process lists. Only ciphertexts of the secrets are in `info.secrets`.
+ */
+let getConnectionsIPC = async (workspaceID, rawData = false) => {
+  let connections = []
+
+  try {
+    addLog(`Retrieve saved connections`, 'process')
+  } catch (e) {}
+
+  // The local clusters are projects of the Docker module, not saved connections
+  if (workspaceID == 'workspace-sandbox')
+    return connections
+
+  try {
+    let listed = await IPCRenderer.invoke('connections:list', {
+      workspaceId: workspaceID
+    })
+
+    if (!Array.isArray(listed))
+      listed = []
+
+    if (rawData) {
+      return listed.map((connection) => {
+        let saved = {
+          name: connection.name,
+          folder: connection.folder
+        }
+
+        if (connection.scb)
+          saved.scb = true
+
+        return saved
+      })
+    }
+
+    let results = await Promise.allSettled(listed.map(async (connection) => {
+      let temp = {
+        name: connection.name,
+        folder: connection.folder,
+        host: '',
+        cqlshrc: '',
+        cqlshrcPath: '',
+        info: connection.info
+      }
+
+      try {
+        if (`${connection.cqlshrc || ''}`.length <= 0)
+          throw 0
+
+        temp.cqlshrc = connection.cqlshrc
+        temp.cqlshrcPath = Path.join(getWorkspaceFolderPath(workspaceID), connection.folder, 'config', 'cqlsh.rc')
+
+        let cqlshContent = await getCQLSHRCContent(workspaceID, connection.cqlshrc, null)
+
+        temp.host = `${cqlshContent.connection.hostname || '127.0.0.1'}:${cqlshContent.connection.port || '9040'}`
+      } catch (e) {}
+
+      try {
+        if (connection.scb || connection.ssh == undefined)
+          throw 0
+
+        let sshTunnel = {
+          ...connection.ssh
+        }
+
+        try {
+          let variables = await getProperVariables(workspaceID)
+
+          sshTunnel = variablesToValues(sshTunnel, variables)
+        } catch (e) {}
+
+        temp.host = sshTunnel.dstAddr != '127.0.0.1' ? sshTunnel.dstAddr : sshTunnel.host
+        temp.host = `${temp.host}:${sshTunnel.dstPort}`
+
+        // Ciphertexts, as the page has always had them
+        if (connection.info.secrets != undefined) {
+          sshTunnel.passphrase = connection.info.secrets.sshPassphrase
+          sshTunnel.privatekey = connection.info.secrets.sshPrivatekey
+        }
+
+        temp.ssh = sshTunnel
+      } catch (e) {}
+
+      return temp
+    }))
+
+    connections = results.filter((r) => r.status === 'fulfilled' && r.value != null).map((r) => r.value)
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    if (rawData)
+      return []
+  }
+
+  return connections
+}
+
+/**
+ * Save, update and delete a connection in the Go build
+ *
+ * The log lines carry no attributes of the connection; its secrets are in it
+ *
+ * @Return: {boolean} the process has succeeded or failed
+ */
+let saveConnectionIPC = async (workspaceID, connection) => {
+  try {
+    addLog(`Save connection '${connection.name}' in the workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    // A secure connection bundle is a file the page picked; not handled yet
+    if (connection.info.secureConnectionBundlePath != undefined)
+      return false
+
+    let saved = await IPCRenderer.invoke('connections:save', {
+      workspaceId: workspaceID,
+      connection: connectionPayload(connection)
+    })
+
+    adoptSecrets(connection, saved)
+
+    return true
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    return false
+  }
+}
+
+let updateConnectionIPC = async (workspaceID, connection) => {
+  try {
+    addLog(`Update/edit connection '${connection.name}' in the workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    if (connection.info.secureConnectionBundlePath != undefined)
+      return false
+
+    let request = {
+      workspaceId: workspaceID,
+      folder: connection.original.folder,
+      connection: connectionPayload(connection)
+    }
+
+    /**
+     * The dialog cannot fill the tunnel's credentials back in here, so it sends
+     * no tunnel for a connection that has one; the main process keeps it
+     */
+    if (request.connection.ssh == undefined && connection.original.ssh != undefined)
+      request.keepTunnel = true
+
+    let saved = await IPCRenderer.invoke('connections:update', request)
+
+    // The page's own copy of the secrets must not go into `info.json`
+    if (connection.info.secrets == undefined)
+      connection.info.secrets = {}
+
+    adoptSecrets(connection, saved)
+
+    return true
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    return false
+  }
+}
+
+let deleteConnectionIPC = async (workspaceID, connectionFolder, connectionID, callback, keepFiles = false) => {
+  try {
+    addLog(`Delete connection '${connectionID}' in workspace '${workspaceID}'`, 'process')
+  } catch (e) {}
+
+  try {
+    let deleted = await IPCRenderer.invoke('connections:delete', {
+      workspaceId: workspaceID,
+      folder: connectionFolder,
+      keepFiles: keepFiles === true
+    })
+
+    if (deleted !== true)
+      throw 0
+
+    try {
+      Store.remove(connectionID)
+    } catch (e) {}
+
+    callback(true)
+  } catch (e) {
+    try {
+      errorLog(e, 'connections')
+    } catch (e) {}
+
+    callback(false)
+  }
+}
+
+/**
+ * Save a passed connection
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace
+ * {object} `connection` the connection's info and data to be saved
+ *
+ * @Return: {boolean} the saving process has succeeded or failed
+ */
+let saveConnection = async (workspaceID, connection) => {
+  return await saveConnectionIPC(workspaceID, connection)
+}
+
+/**
+ * Update a passed connection
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace
+ * {object} `connection` the connection's info and data to be saved
+ * `connection` should contain the `original` object; which has the original connection object before the edit/update
+ *
+ * @Return: {boolean} the updating process has succeeded or failed
+ */
+let updateConnection = async (workspaceID, connection) => {
+  return await updateConnectionIPC(workspaceID, connection)
+}
+
+/**
+ * Delete a passed connection
+ *
+ * @Parameters:
+ * {string} `workspaceFolder` the target workspace's folder path
+ * {string} `connectionFolder` the target connection's folder path
+ * {string} `connectionID` the target connection's ID
+ * {object} `callback` function that will be triggered with passing the deletion status
+ * {boolean} `?keepFiles` whether or not related files should be kept in the system
+ *
+ * @Return: {boolean} the deletion process's status
+ */
+let deleteConnection = async (workspaceFolder, connectionFolder, connectionID, callback, keepFiles = false, workspaceID = null) => {
+  // The main process finds the workspace by its ID
+  return await deleteConnectionIPC(workspaceID, connectionFolder, connectionID, callback, keepFiles)
+}
+
+/**
+ * Get the content of `cqlsh.rc` file as a formatted array of sections and options
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace
+ * {string} `?cqlshrc` a `cqlsh.rc` file content
+ * {object} `?editor` the editor's object that can be used to get its content
+ * {boolean} `?changeVariables` Change variables inside options' values to their values
+ *
+ * @Return: {object} formatted array of sections and options
+ */
+let getCQLSHRCContent = async (workspaceID, cqlshrc = null, editor = null, changeVariables = true) => {
+  let result = [] // Final result that will be returned
+
+  try {
+    // Get the `cqlsh.rc` content either by passing one or from the editor
+    let content = cqlshrc || editor.getValue(),
+      // Get all "active" options and sections
+      active = content.match(/^((?![\;\[])|(\;*\s*\[)).+/gm)
+
+    // Loop through all matched options and sections
+    for (let value of active) {
+      try {
+        // Extract the option key and value
+        let option = `${value}`.split(/\s*\=\s*/gm)
+
+        // Push them separately - name and value -
+        result.push({
+          name: option[0],
+          value: option[1]
+        })
+      } catch (e) {}
+    }
+
+    // Now we loop through the results; to distinguish between an option and a section
+    for (let i = 0; i < result.length; i++) {
+      try {
+        // If the matched object has a value `name = value` then it's not a section and we may skip it
+        if (result[i].value != undefined)
+          continue
+
+        // Otherwise, extract the section name
+        let option = await Extract(result[i].name).pattern('[{section}]')
+
+        // Update the `name` attribute
+        result[i].name = option[0].section
+      } catch (e) {}
+    }
+
+    /**
+     * Group options under its suitable section
+     *
+     * This array will hold each section and under it its options
+     */
+    let finalResults = [],
+      // This string will be changed frequently; so we can switch between sections and add options correctly
+      currentSection = ''
+
+    // Loop through all options and sections
+    for (let i = 0; i < result.length; i++) {
+      // Check if the current object doesn't have a value, and if so then it's a section and we may set it; to push the upcoming options under it
+      if (result[i].value == undefined) {
+        // We should change the current section
+        currentSection = result[i].name
+
+        // Add the new section in the final results; so the upcoming options will be pushed under it
+        finalResults[currentSection] = []
+
+        // Skip the upcoming code and move to the next object
+        continue
+      }
+
+      /**
+       * The current object is an option
+       * Add the option under the current section
+       * Check if the current option is a script, and if it's under pre or post-connect sections
+       */
+      let isScript = result[i].name == 'script' && ['preconnect', 'postconnect'].includes(currentSection)
+
+      // If the current option is a script hen rename `script` to something unique; because we can't add multiple values with the same name
+      if (isScript)
+        result[i].name = `${result[i].name}_${i}`
+
+      // Push option under the current section
+      finalResults[currentSection][result[i].name] = result[i].value
+    }
+
+    // Adopt the new results
+    result = finalResults
+  } catch (e) {} finally {
+    /**
+     * Final process is to check if we need to change variables to their value
+     * This is done by passing `changeVariables` with `true` value
+     */
+    try {
+      // If there's no need to change variables then skip this try-catch block
+      if (!changeVariables)
+        throw 0
+
+      // Get sections from the `result` object
+      let sections = Object.keys(result),
+        // Get variables based on the workspace
+        variables = await getProperVariables(workspaceID)
+
+      // Loop through every section
+      sections.forEach((section) => {
+        // Get options of the current section
+        let options = Object.keys(result[section])
+
+        // If the current section has no options then skip it and move to the next one
+        if (options.length <= 0)
+          return
+
+        // Loop through every option in the section
+        for (let _option of options) {
+          // Get the option's value
+          let option = result[section][_option],
+            // Check if there are variables in that value
+            exists = variables.filter((variable) => `${option}`.includes('${' + variable.name + '}'))
+
+          // If no variable has been found then skip the current option and move to the next one
+          if (exists.length <= 0)
+            continue
+
+          // Otherwise, loop through all found variables and change them to their values
+          exists.forEach((variable) => {
+            let regex = createRegex('${' + variable.name + '}', 'gm')
+
+            option = `${option}`.replace(regex, variable.value)
+          })
+
+          // Set the final value
+          result[section][_option] = option
+        }
+      })
+    } catch (e) {}
+
+    // Return the final result
+    return result
+  }
+}
+
+/**
+ * Set `cqlsh.rc` file options' values to new ones based on a passed sections array
+ *
+ * @Parameters:
+ * {object} `sections` array of content's sections and their options
+ * {string} `?cqlshrc` a `cqlsh.rc` file content
+ * {object} `?editor` the editor's object that can be used to get its content
+ *
+ * @Return: {string} the passed `cqlsh.rc` file content updated with the passed sections array
+ */
+let setCQLSHRCContent = (sections, cqlshrc = null, editor = null) => {
+  let content = '' // Final content which be returned
+
+  try {
+    // Get the `cqlsh.rc` content either by passing one or from the editor
+    content = cqlshrc || editor.getValue()
+
+    // Loop through the passed sections
+    Object.keys(sections).forEach((section) => {
+      /**
+       * Create a regular expression
+       * It'll match the entire block of a passed section
+       */
+      let regex = new RegExp('^((?![\\;\\[])|(\\;*\\s*\\[))' + quoteForRegex(section) + '\\](.|\n)*?(?=^\\s*\\[)', 'gm')
+
+      // Get the sections' block
+      let block = (content.match(regex))[0]
+
+      // Make a `temp` variable to work on and reserve the original content
+      let temp = `${block}`,
+        // Get the options within that section
+        options = sections[section],
+        // Get their keys (names)
+        optionsKeys = Object.keys(options)
+
+      // If the current section has no changes in its options then we may skip it
+      if (optionsKeys.length <= 0)
+        return
+
+      // Otherwise, loop through active options
+      optionsKeys.forEach((option) => {
+        // Create a regular expression to match that option
+        let newRegex = new RegExp('^\\;*\\s*' + quoteForRegex(option) + '.+', 'gm'),
+          disabled = false // Whether or not the current option is marked to be disabled
+
+        // If its value is `DISABLED` or it has an empty one
+        if (options[option] == undefined || options[option] == 'DISABLED' || `${options[option]}`.trim().length <= 0) {
+          // Comment on that option taking into account some exceptions
+          disabled = true
+
+          // Empty the option's value
+          options[option] = ''
+        }
+
+        /**
+         * Replace the option value within the section block with the new one or comment it
+         * Those exceptions will not be commented on but will have the default value
+         */
+        let exceptions = ['hostname', 'port']
+
+        if (temp.match(newRegex) != null) {
+          temp = `${temp}`.replace(newRegex, `${(disabled && !(exceptions.includes(option))) ? '; ' : ''}${option} = ${options[option]}`)
+        } else {
+          temp = `${temp}` + OS.EOL + `${option} = ${options[option]}` + OS.EOL
+        }
+      })
+
+      // Replace the entire block of the section with the new one
+      content = `${content}`.replace(block, temp)
+    })
+  } catch (e) {} finally {
+    // Return the final content
+    return content
+  }
+}
+
+/**
+ * Get full metadata for a specific connection
+ *
+ * @Parameters:
+ * {string} `connectionID` the ID of the target connection
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {string} the target connection's metadata in JSON string format
+ */
+let getMetadata = (connectionID, callback) => {
+  /**
+   * Get a random ID for that request
+   * It'll be sent to the main thread
+   */
+  let metadataSendID = getRandom.id(5)
+
+  // Send the request
+  IPCRenderer.send('pty:metadata', {
+    id: connectionID,
+    metadataSendID
+  })
+
+  /**
+   * Listen to the response from the main thread
+   * The main thread will send the JSON string in parts, and they'll be grouped in the `connectionsMetadata` array, and then converted to JSON object using the `repairJSONString` function
+   */
+  IPCRenderer.on(`connection:metadata:${metadataSendID}:${connectionID}`, (_, data) => {
+    try {
+      // If `null` has been received then we weren't able to get the result
+      if (!data.result.success || data.result.data == null)
+        return callback(null)
+
+      // Define the given block of data
+      let metadata = data.result.data
+
+      // Call the `callback` function and pass the final metadata JSON object
+      callback(metadata)
+    } catch (e) {
+      callback(null)
+    }
+  })
+}
+
+/**
+ * Get CQL description for a specific connection, keyspace in it, or table
+ *
+ * @Parameters:
+ * {string} `connectionID` the ID of the target connection
+ * {string} `scope` the scope of the CQL description, possible values:
+ * "connection" to get the connection's CQL description overall, "keyspace>{name}" to get a specific keyspace's CQL description, and "keyspace>{name}table>{name}" to get a specific table's CQL description
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {string} the target connection's metadata in JSON string format
+ */
+let getCQLDescription = (connectionID, scope, callback) => {
+  /**
+   * Get a random ID for that request
+   * It'll be sent to the main thread
+   */
+  let cqlDescSendID = getRandom.id(10)
+
+  // Send the request to the main thread
+  IPCRenderer.send('pty:cql-desc', {
+    id: connectionID,
+    cqlDescSendID,
+    scope
+  })
+
+  // Listen to the response from the main thread
+  IPCRenderer.on(`connection:cql-desc:${cqlDescSendID}:${connectionID}`, (_, data) => {
+    try {
+      if (!data.result.success)
+        throw 0
+      
+      /**
+       * If `null` has been received then we weren't able to get the result
+       * Call the `callback` function and pass the final CQL description
+       */
+      callback(data.result.data.ddl)
+    } catch (e) {
+      // If any error has occurred then return the `null` value
+      callback(null)
+    }
+  })
+}
+
+/**
+ * Get SSH tunneling info for a specific connection
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace - which has the target connection -
+ * {string} `connectionFolder` the target connection's folder path
+ *
+ * @Return: {object} the SSH tunneling info in JSON object
+ */
+let getSSHTunnelingInfo = async () => {
+  // The main process opens a connection's tunnel from the saved connection
+  return null
+}
+
+/**
+ * Get the result of query tracing for a specific session
+ *
+ * @Parameters:
+ * {string} `connectionID` the target connection's ID
+ * {string} `sessionID` the target session's ID
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {string} query tracing result in JSON string format
+ */
+let getQueryTracingResult = (connectionID, sessionID, callback) => {
+  let requestID = getRandom.id(10) // Generate a random ID for the request
+
+    // Send a request to get the query tracing result from the main thread, which will use functions in class `Pty`
+    IPCRenderer.send('pty:query-tracing', {
+      id: requestID,
+      connectionID,
+      sessionID
+    })
+
+  // The data is sent as chunks, we catch those chunks one by one and add them to `result`, once a keyword (n rows) is found we end the listening and return the result
+  IPCRenderer.on(`connection:query-tracing:${requestID}`, (_, data) => callback(data))
+}
+
+const goSnapshotPrefix = 'go-snapshot:'
+
+/**
+ * Snapshot places in the Go build: `go-snapshot:<workspace ID>/<connection folder>`, and a snapshot is that followed by `/<file name>`
+ */
+let goSnapshotRef = (value) => {
+  let text = `${value || ''}`
+
+  if (!text.startsWith(goSnapshotPrefix))
+    return null
+
+  let parts = text.slice(goSnapshotPrefix.length).split('/')
+
+  if (parts.length < 2 || parts.length > 3)
+    return null
+
+  return {
+    workspaceId: parts[0],
+    folder: parts[1],
+    name: parts[2] || ''
+  }
+}
+
+let snapshotPlace = (workspaceID, folder, isSandbox) => `${goSnapshotPrefix}${isSandbox ? 'workspace-sandbox' : workspaceID}/${folder}`
+
+let readSnapshot = async (snapshotPath) => {
+  let ref = goSnapshotRef(snapshotPath)
+
+  if (ref == null || ref.name == '')
+    throw new Error('invalid snapshot')
+
+  return (await IPCRenderer.invoke('snapshots:read', ref)).content
+}
+
+let writeSnapshot = (place, name, content, callback) => {
+  let ref = goSnapshotRef(place)
+
+  IPCRenderer.invoke('snapshots:write', {
+    workspaceId: ref.workspaceId,
+    folder: ref.folder,
+    name,
+    content
+  }).then(() => callback(null), (e) => callback(e || new Error('failed')))
+}
+
+let removeSnapshot = (snapshotPath, keepFiles, callback) => {
+
+  let ref = goSnapshotRef(snapshotPath)
+
+  IPCRenderer.invoke('snapshots:delete', {
+    workspaceId: ref.workspaceId,
+    folder: ref.folder,
+    name: ref.name,
+    keep: keepFiles
+  }).then(() => callback(null), (e) => callback(e || new Error('failed')))
+}
+
+/**
+ * Get all saved snapshots of a connection
+ *
+ * @Parameters:
+ * {string} `connectionFolder` the target connection's folder path
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {object} list of saved snapshots
+ */
+let getSnapshots = (connectionFolder, callback) => {
+  // The Go build keeps snapshots in its own store; a connection is named as `go-snapshot:<workspace ID>/<folder>`
+  let ref = goSnapshotRef(connectionFolder)
+
+  ;(async () => {
+    let found = []
+
+    try {
+      if (ref == null)
+        throw 0
+
+      found = (await IPCRenderer.invoke('snapshots:list', {
+        workspaceId: ref.workspaceId,
+        folder: ref.folder
+      })).map((item) => ({
+        name: item.name,
+        time: item.time,
+        size: item.size,
+        path: `${connectionFolder}/${item.name}`
+      }))
+    } catch (e) {}
+
+    try {
+      callback(found)
+    } catch (e) {}
+  })()
+
+  return
+}
+
+/**
+ * Get the newest saved snapshot of a connection
+ *
+ * @Parameters:
+ * {string} `connectionFolder` the target connection's folder path
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {object} the newest snapshot
+ */
+let getNewestSnapshot = (connectionFolder, callback) => {
+  // Final result which be returned
+  let result = {}
+
+  // Call the function which gets all saved snapshots
+  getSnapshots(connectionFolder, async (snapshots) => {
+    try {
+      // If there are no saved snapshots then skip this try-catch block
+      if (snapshots.length <= 0)
+        throw 0
+
+      // Point at the latest/newest snapshot
+      let newestSnapshot = snapshots[0]
+
+      try {
+        // Get the snapshot's content
+        let snapshotContent = await readSnapshot(newestSnapshot.path)
+
+        // Add it in the JSON object
+        newestSnapshot.content = snapshotContent
+
+        // Set final result
+        result = newestSnapshot
+      } catch (e) {
+        try {
+          errorLog(e, 'connections')
+        } catch (e) {}
+      }
+    } catch (e) {} finally {
+      // Return the final result
+      try {
+        callback(result)
+      } catch (e) {}
+    }
+  })
+}
+
+/**
+ * Check the connectivity with a given connection
+ *
+ * @Parameters:
+ * {string} `connectionID` the ID of the target connection
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {string} the target connection's metadata in JSON string format
+ */
+let checkConnectivity = (connectionID, callback) => {
+  /**
+   * Get a random ID for that check request
+   * It'll be sent to the main thread
+   */
+  let checkConnectivityRequestID = getRandom.id(10)
+
+  // Send the request to the main thread
+  IPCRenderer.send('pty:check-connection', {
+    id: connectionID,
+    checkConnectivityRequestID
+  })
+
+  // Listen to the response from the main thread
+  IPCRenderer.on(`connection:check-connection:${checkConnectivityRequestID}:${connectionID}`, (_, connected) => {
+    try {
+      /**
+       * If `null` has been received then we weren't able to get the result
+       * Call the `callback` function and pass the final result
+       */
+      callback(connected)
+    } catch (e) {
+      // If any error has occurred then return the `null` value
+      callback(null)
+    }
+  })
+}
+
+/**
+ * Tell that the scripts of a connection are skipped, as the Go build does not run them
+ *
+ * @Parameters:
+ * {string} `type` either `pre` or `post`
+ */
+let warnScriptsSkipped = (type) => {
+  setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t(type)])), I18next.capitalizeFirstLetter(I18next.replaceData('$data-connection scripts are not supported in this build and have been skipped', [I18next.t(type)])) + '.', 'warning'), 50)
+}
+
+/**
+ * Text for the reason a program of a connection did not run, by the code Go answers with
+ *
+ * @Parameters:
+ * {string} `code` the code, for instance `script-timeout`
+ */
+let scriptFailureText = (code) => {
+  let texts = {
+    'script-disabled': 'the programs of this connection are not enabled',
+    'script-changed': 'the program changed since it was added, add it again',
+    'script-missing': 'the program was not found',
+    'script-refused': 'the program can no longer be used',
+    'script-start': 'the program could not be started',
+    'script-timeout': 'the program ran too long and was stopped',
+    'script-output': 'the program printed too much and was stopped',
+    'script-busy': 'the programs of this connection are already running'
+  }
+
+  return texts[code] != undefined ? I18next.t(texts[code]) : I18next.t('the program could not be run')
+}
+
+/**
+ * Run the approved programs of a saved connection in the Go build
+ * The answer has the shape of `executeScript`'s: the status is `0`, the exit status of the program that failed, or a text
+ *
+ * @Parameters:
+ * {object} `target` `workspaceID`, `connectionID` and `phase` (`pre` or `post`)
+ * {object} `names` the names of the programs, for the feedback
+ * {object} `callback` function that will be triggered with passing the final result
+ */
+let runConnectionPrograms = (target, names, callback) => {
+  IPCRenderer.invoke('scripts:run', {
+    workspaceID: target.workspaceID,
+    connectionID: target.connectionID,
+    phase: target.phase
+  }).then((result) => {
+    if (result != null && result.ok === true)
+      return callback({
+        scriptID: 0,
+        scripts: names,
+        status: 0
+      })
+
+    let failed = result != null && result.code == 'script-failed' && Number.isInteger(result.status) && result.status != 0
+
+    callback({
+      scriptID: result != null && Number.isInteger(result.index) && result.index > 0 ? result.index - 1 : 0,
+      scripts: names,
+      status: failed ? result.status : scriptFailureText(result != null ? result.code : '')
+    })
+  }, () => callback({
+    scriptID: 0,
+    scripts: names,
+    status: scriptFailureText('')
+  }))
+}
+
+/**
+ * Open the dialog of the programs a saved connection runs before it connects and after it disconnects (the Go build)
+ * A program is picked in a file dialog and kept by Go; this side holds only names, IDs and statuses
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the workspace
+ * {string} `connectionID` the ID of the connection
+ * {string} `connectionName` the connection's name, shown as text
+ */
+let openScriptsDialog = (workspaceID, connectionID, connectionName) => {
+  let dialog = $('div#connectionScriptsDialog'),
+    dialogObject = getElementMDBObject(dialog, 'Modal'),
+    base = {
+      workspaceID,
+      connectionID
+    },
+    current = {
+      enabled: false,
+      pre: [],
+      post: []
+    },
+    statusTexts = {
+      ok: 'ready',
+      missing: 'the program was not found',
+      changed: 'the program changed since it was added, add it again',
+      refused: 'the program can no longer be used'
+    },
+    toast = (text, type = 'failure') => showToast(I18next.capitalize(I18next.t('connection programs')), I18next.capitalizeFirstLetter(I18next.t(text)) + '.', type)
+
+  let draw = (config) => {
+    current = config
+
+    dialog.find('span.scripts-connection').text(connectionName)
+
+    for (let phase of ['pre', 'post']) {
+      let list = dialog.find(`div.scripts-phase[data-phase="${phase}"] div.scripts-list`)
+
+      list.empty()
+
+      if (config[phase].length <= 0)
+        list.append($('<div class="scripts-empty"></div>').text(I18next.capitalizeFirstLetter(I18next.t('no programs'))))
+
+      for (let item of config[phase])
+        list.append($('<div class="scripts-item" role="listitem"></div>').attr('data-id', item.id).append(
+          $('<span class="scripts-name"></span>').text(item.name),
+          $('<span class="scripts-status"></span>').text(I18next.capitalizeFirstLetter(I18next.t(statusTexts[item.status] || statusTexts.refused))),
+          $('<button type="button" class="btn btn-tertiary btn-sm scripts-remove"></button>').attr('data-phase', phase).text(I18next.capitalizeFirstLetter(I18next.t('remove')))
+        ))
+    }
+
+    let any = config.pre.length + config.post.length > 0
+
+    dialog.find('span.scripts-state').text(I18next.capitalizeFirstLetter(I18next.t(config.enabled ? 'the programs are enabled' : 'the programs are not enabled')))
+    dialog.find('button.scripts-toggle').prop('disabled', !any).text(I18next.capitalizeFirstLetter(I18next.t(config.enabled ? 'disable' : 'enable')))
+  }
+
+  dialog.off('.scripts')
+
+  dialog.on('click.scripts', 'button.scripts-add', function() {
+    let phase = `${$(this).attr('data-phase')}`,
+      requestID = getRandom.id(10)
+
+    IPCRenderer.on(`dialog:${requestID}`, (_, grants) => {
+      try {
+        IPCRenderer.removeAllListeners(`dialog:${requestID}`)
+      } catch (e) {}
+
+      if (!Array.isArray(grants) || grants.length <= 0 || typeof grants[0].token != 'string')
+        return
+
+      IPCRenderer.invoke('scripts:add', {
+        ...base,
+        phase,
+        grant: grants[0].token
+      }).then(draw, () => toast('the file cannot be used as a program, it must be an executable file outside the application\'s folders'))
+    })
+
+    IPCRenderer.send('dialog:create', {
+      id: requestID,
+      title: I18next.capitalizeFirstLetter(I18next.t('select the program to run')),
+      properties: ['openFile', 'showHiddenFiles']
+    })
+  })
+
+  dialog.on('click.scripts', 'button.scripts-remove', function() {
+    IPCRenderer.invoke('scripts:remove', {
+      ...base,
+      phase: `${$(this).attr('data-phase')}`,
+      id: `${$(this).closest('div.scripts-item').attr('data-id')}`
+    }).then(draw, () => toast('the program could not be removed'))
+  })
+
+  dialog.on('click.scripts', 'button.scripts-toggle', function() {
+    let wantOn = !current.enabled
+
+    // Switching on is confirmed in a native box that Go shows, naming the programs
+    IPCRenderer.invoke('scripts:enable', {
+      ...base,
+      enabled: wantOn
+    }).then((config) => {
+      draw(config)
+
+      if (wantOn && !config.enabled)
+        toast('the programs have not been enabled', 'warning')
+    }, () => toast('the programs have not been enabled'))
+  })
+
+  IPCRenderer.invoke('scripts:list', base).then(draw, () => toast('the programs of this connection are not available'))
+
+  dialogObject.show()
+}
+
+/**
+ * Execute a given array of scripts
+ *
+ * @Parameters:
+ * {integer} `scriptID` the index of the script to execute in the `scripts` array
+ * {object} `scripts` an array of paths of scripts
+ * {object} `callback` function that will be triggered with passing the final result
+ *
+ * @Return: {object}: {integer} `scriptID`, {object} `scripts`, {integer} `status`
+ *
+ * If `status` is not `0`, then the last executed script didn't return the success code `0`, otherwise, all scripts have been successfully executed
+ */
+let executeScript = (scriptID, scripts, callback) => {
+  // The Go build runs the programs approved for a saved connection, by the connection's IDs
+  if (scripts.goTarget != null)
+    return runConnectionPrograms(scripts.goTarget, scripts, callback)
+
+  // Get a random ID for the execution request
+  let requestID = getRandom.id(20)
+
+  // Add log about executing the current script
+  try {
+    addLog(`Executing the script '${scripts[scriptID]}' within a connection process`, 'process')
+  } catch (e) {}
+
+  // Send the execution request
+  IPCRenderer.send('script:run', {
+    id: requestID,
+    scriptPath: scripts[scriptID]
+  })
+
+  // Handle the response
+  IPCRenderer.on(`script:result:${requestID}`, (_, status) => {
+    // Preserve the original status' value before parsing
+    let originalStatus = status
+
+    /**
+     * Get the execution's status
+     * If it's not the success code `0`, then the last script hasn't executed properly
+     */
+    status = parseInt(status)
+
+    // Add log for the execution's status
+    try {
+      addLog(`Execution status of the script '${scripts[scriptID]}' is '${isNaN(status) ? originalStatus : status}'`)
+    } catch (e) {}
+
+    try {
+      // If the status/returned value is not `0` then it is considered an error
+      if (status != 0)
+        throw 0; // This semicolon is critical here
+
+      // Otherwise, the status value is `0` and the current script has been successfully executed
+      ++scriptID
+
+      // If condition `true`, then all scripts have been executed without errors
+      if (scriptID + 1 > scripts.length)
+        throw 0
+
+      // Call the execution function again in a recursive way
+      executeScript(scriptID, scripts, callback)
+    } catch (e) {
+      try {
+        errorLog(e, 'functions')
+      } catch (e) {}
+
+      /**
+       * Call the callback function
+       * Pass the last executed script ID, all scripts array, and the last execution status
+       */
+      return callback({
+        scriptID: scriptID,
+        scripts: scripts,
+        status: isNaN(status) ? originalStatus : status
+      })
+    }
+  })
+}
+
+/**
+ * Get all pre and post-connection scripts of a given connection
+ *
+ * @Parameters:
+ * {string} `workspaceID` the ID of the target workspace
+ * {string} `?connectionID` the target connection's ID, or null to check the editor's content
+ *
+ * @Return: {object} JSON object which has `pre` and `post` attributes, each attribute holds an array of scripts' paths
+ */
+let getPrePostScripts = async (workspaceID, connectionID = null) => {
+  // Final result to be returned - scripts to be executed -
+  let scripts = {
+      pre: [], // Pre-connection scripts' paths
+      post: [] // Post-connection scripts' paths
+    },
+    /**
+     * Flag which tells if sensitive data has been found in the connection's `cqlsh.rc` content
+     * This is an extra attribute
+     */
+    foundSensitiveData = false,
+    // An object which holds the content of the connection's cqlsh.rc file
+    cqlshContent = null
+
+  // Define the text to be added to the log regards the workspace
+  let workspace = `workspace #${workspaceID}`
+
+  // Add log about this process
+  try {
+    addLog(`Get all pre and post-connection scripts of ${connectionID != null ? 'connection #' + connectionID + ' in ' : ' a connection about to be added/updated in '}${workspace}`, 'process')
+  } catch (e) {}
+
+  // Check pre and post-connection scripts
+  try {
+    // Set connection to be null by default
+    let connection = null
+
+    try {
+      // If there's no connection ID has been passed then skip this try-catch block
+      if (connectionID == null)
+        throw 0
+
+      // Get all saved connections
+      let connections = await getConnections(workspaceID)
+
+      // Get the target connection's object
+      connection = connections.filter((connection) => connection.info.id == connectionID)[0]
+    } catch (e) {
+      try {
+        errorLog(e, 'functions')
+      } catch (e) {}
+    }
+
+    // Get the connection's `cqlsh.rc` file's content
+    cqlshContent = connection != null ? await getCQLSHRCContent(workspaceID, connection.cqlshrc) : await getCQLSHRCContent(workspaceID, null, addEditConnectionEditor),
+      // Define the file's sections
+      sections = Object.keys(cqlshContent)
+
+    // If there are no sections in the `cqlsh.rc` file then skip this try-catch block
+    if (sections.length <= 0)
+      throw 0
+
+    // Loop through each section
+    for (let section of sections) {
+      // Define the current section's keys/options
+      let keys = Object.keys(cqlshContent[section])
+
+      // If no keys have been found in this section then skip it and move to the next one
+      if (keys.length <= 0)
+        continue
+
+      // Loop through keys/options
+      for (let key of keys) {
+        // If the current key/option is considered sensitive - for instance; it is `username` -
+        if (Modules.Consts.SensitiveData.includes(key))
+          foundSensitiveData = true
+
+        // Check if there are scripts
+        let script = cqlshContent[section][key]
+
+        // Check if there're pre or post connect scripts
+        if (['preconnect', 'postconnect'].includes(section))
+          scripts[section == 'preconnect' ? 'pre' : 'post'].push(script)
+      }
+    }
+  } catch (e) {
+    try {
+      errorLog(e, 'functions')
+    } catch (e) {}
+  }
+
+  /**
+   * The Go build does not run the paths of `cqlsh.rc`, which the page can write
+   * The programs of a saved connection are the ones approved through the scripts dialog
+   */
+  if (connectionID != null) {
+    let found = {
+      pre: scripts.pre.length,
+      post: scripts.post.length
+    }
+
+    scripts.pre = []
+    scripts.post = []
+    scripts.go = true
+
+    try {
+      let config = await IPCRenderer.invoke('scripts:list', {
+        workspaceID,
+        connectionID
+      })
+
+      scripts.pre = config.pre.map((item) => item.name)
+      scripts.post = config.post.map((item) => item.name)
+      scripts.pre.goTarget = {
+        workspaceID,
+        connectionID,
+        phase: 'pre'
+      }
+      scripts.post.goTarget = {
+        workspaceID,
+        connectionID,
+        phase: 'post'
+      }
+    } catch (e) {}
+
+    if (found.pre > 0 && scripts.pre.length <= 0)
+      warnScriptsSkipped('pre')
+
+    if (found.post > 0 && scripts.post.length <= 0)
+      warnScriptsSkipped('post')
+  }
+
+  // Add log if scripts have been found
+  if (scripts.length != 0)
+    try {
+      addLog(`Pre and post-connection scripts of ${connectionID != null ? 'connection #' + connectionID + ' in ' : ' a connection about to be added/updated in '}${workspace} are (${JSON.stringify(scripts)})`, 'process')
+    } catch (e) {}
+
+  // Return the final result
+  return {
+    ...scripts,
+    foundSensitiveData,
+    cqlshContent
+  }
+}
+
+let ignoredConnections = [],
+  watchConnectionPath = (connectionID, connectionPath, callback, workspaceID = null, connectionFolder = null) => {
+    if (Modules.Connections.ignoredConnections.includes(connectionID)) {
+      Modules.Connections.ignoredConnections = Modules.Connections.ignoredConnections.filter((id) => id != connectionID)
+      return
+    }
+
+    // Clear existing watcher timeout for this connection
+    if (globalTrackers.connectionWatchers[connectionID]) {
+      clearTimeout(globalTrackers.connectionWatchers[connectionID])
+
+      delete globalTrackers.connectionWatchers[connectionID]
+    }
+
+    // Store the new timeout ID to prevent timer accumulation
+    globalTrackers.connectionWatchers[connectionID] = setTimeout(async () => {
+      let accessible
+
+      // Asked by workspace and folder name; a failed call is not taken as a missing folder
+      try {
+        // A local cluster's folder is the Docker module's, not a connection folder
+        if (workspaceID == 'workspace-sandbox')
+          throw 0
+
+        accessible = await IPCRenderer.invoke('connections:accessible', {
+          workspaceId: workspaceID,
+          folder: connectionFolder
+        })
+      } catch (e) {
+        accessible = true
+      }
+
+      if (!accessible) {
+        // Path no longer accessible - clear tracker and call callback
+        delete globalTrackers.connectionWatchers[connectionID]
+
+        return callback()
+      }
+
+      // Path still accessible - schedule next check
+      watchConnectionPath(connectionID, connectionPath, callback, workspaceID, connectionFolder)
+    }, getRandom.numberInterval(1000, 10000))
+  }
+
+module.exports = {
+  // Main connection's operations
+  getConnections,
+  saveConnection,
+  updateConnection,
+  deleteConnection,
+  // Operations regard the `cqlsh.rc` content
+  getCQLSHRCContent,
+  setCQLSHRCContent,
+  // Operation regards the variables
+  // Operation regards checking the connectivity with connection
+  checkConnectivity,
+  // Operations regard getting different data related to the connections
+  getMetadata,
+  getCQLDescription,
+  getSSHTunnelingInfo,
+  getQueryTracingResult,
+  getSnapshots,
+  snapshotPlace,
+  readSnapshot,
+  writeSnapshot,
+  removeSnapshot,
+  getNewestSnapshot,
+  executeScript,
+  openScriptsDialog,
+  warnScriptsSkipped,
+  getPrePostScripts,
+  ignoredConnections,
+  watchConnectionPath
+}

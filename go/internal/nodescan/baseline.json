@@ -1,0 +1,46 @@
+{
+  "custom_modules/renderer/config.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/connections.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/consts.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/localization.js": {
+    "fs_sync": 1,
+    "require": 1
+  },
+  "custom_modules/renderer/logging.js": {
+    "require": 1
+  },
+  "custom_modules/renderer/update.js": {
+    "require": 1
+  },
+  "renderer/js/events/common/navigation.js": {
+    "webview": 4
+  },
+  "renderer/js/events/connections/events-get-connections.js": {
+    "webview": 3
+  },
+  "renderer/js/init.js": {
+    "fs_sync": 2,
+    "require": 11
+  },
+  "renderer/js/intro.js": {
+    "require": 4
+  },
+  "renderer/js/libs.js": {
+    "fs_sync": 1,
+    "require": 47
+  },
+  "renderer/js/utils/app.js": {
+    "fs_sync": 1,
+    "require": 1,
+    "webview": 1
+  },
+  "renderer/views/index.html": {
+    "webview": 2
+  }
+}

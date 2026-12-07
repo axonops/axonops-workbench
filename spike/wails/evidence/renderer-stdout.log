@@ -1,0 +1,13 @@
+2:48PM INF Build Info: Wails=v3.1.0 Compiler=go1.27.4 CGO_CPPFLAGS= vcs.revision=725266513f00e80b38cf5e78a91edb63f7cfabba -buildmode=exe CGO_ENABLED=1 CGO_CFLAGS= GOARCH=arm64 vcs=git vcs.time=2026-11-30T04:44:59Z CGO_CXXFLAGS= CGO_LDFLAGS= GOARM64=v8.0 -tags=gtk3 GOOS=linux vcs.modified=true -compiler=gc
+2:48PM INF AssetServer Info: middleware=true handler=true
+2:48PM INF Platform Info: ID=debian Name=Debian GNU/Linux Version=13 Branding=13 (trixie) Webkit2Gtk=v2.54.3
+
+(process:36893): Gtk-WARNING **: 14:48:15.672: Locale not supported by C library.
+	Using the fallback 'C' locale.
+2:48PM WRN [WARNING] Failed to connect to session bus; monitoring for theme changes will not function: exec: "dbus-launch": executable file not found in $PATH
+2:48PM WRN [WARNING] Failed to connect to system bus; sleep/wake events will not fire: dial unix /var/run/dbus/system_bus_socket: connect: no such file or directory
+Overriding existing handler for signal 10. Set JSC_SIGNAL_FOR_GC if you want WebKit to use a different signal
+
+** (process:36947): WARNING **: 14:48:15.889: Locale not supported by C library.
+	Using the fallback 'C' locale.
+spike exit 1

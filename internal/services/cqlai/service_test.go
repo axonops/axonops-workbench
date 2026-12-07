@@ -19,8 +19,8 @@ func TestService_BoundSurface(t *testing.T) {
 	}
 	sort.Strings(got)
 	want := []string{
-		"Cancel", "Close", "CloseAll", "Connect", "DDL", "Execute", "Keyspaces", "Metadata", "NextPage",
-		"Objects", "QueryTrace", "Status", "Table", "Tables", "TestConnection", "Trace", "UseKeyspace",
+		"Ask", "Cancel", "Close", "CloseAll", "Connect", "DDL", "Execute", "Keyspaces", "Metadata", "NextPage",
+		"Objects", "QueryTrace", "Reply", "Status", "Table", "Tables", "TestConnection", "Trace", "UseKeyspace",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("bound methods = %v, want %v", got, want)

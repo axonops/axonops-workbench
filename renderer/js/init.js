@@ -66,7 +66,7 @@ $(document).on('pre-initialize', async () => {
    * Utility files
    * They have global functions that are used throughout the app
    */
-  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'app'])
+  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'ai_settings', 'ai_query', 'app'])
     $.ajax({ async: false, url: Path.join(__dirname, '..', 'js', 'utils', `${file}.js`), dataType: 'script' })
 
   /**

@@ -4493,6 +4493,11 @@ div.modal#addEditConnectionDialog {
 }
 
 div.modal#appSettings {
+  // Tall enough for the AI section, down to its save and test button
+  div.modal-dialog:not(.modal-fullscreen):not(.expanded) div.modal-body {
+    height: min(620px, calc(100vh - 200px));
+  }
+
   div.modal-dialog.modal-fullscreen {
     div.side-right {
       height: 100% !important;

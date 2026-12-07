@@ -59,6 +59,9 @@ type cqlCluster struct {
 	objectsErr error
 	rolesErr   error
 
+	// model answers the questions of the AI query mode.
+	model *cqlModel
+
 	// ambient mimics cqlai reading credentials from the user's environment:
 	// the driver then refuses a connection without complete explicit ones.
 	ambient bool
@@ -147,7 +150,7 @@ func (c *cqlCluster) Open(_ context.Context, p cqlai.ConnectParams) (cqlai.Sessi
 	c.mu.Lock()
 	c.opened++
 	c.mu.Unlock()
-	return &cqlSession{c: c, version: version}, nil
+	return &cqlSession{c: c, version: version, params: p}, nil
 }
 
 func (c *cqlCluster) lastParams() (cqlai.ConnectParams, bool) {
@@ -168,6 +171,8 @@ func (c *cqlCluster) openSessions() int {
 type cqlSession struct {
 	c       *cqlCluster
 	version string
+	// params are what the session was opened with.
+	params cqlai.ConnectParams
 }
 
 func (s *cqlSession) Version() string { return s.version }

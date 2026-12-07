@@ -12,7 +12,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/axonops/axonops-workbench/internal/httpclient"
 	"github.com/axonops/axonops-workbench/internal/ipc"
+	"github.com/axonops/axonops-workbench/internal/services/aisettings"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -136,12 +138,22 @@ func run() error {
 		return err
 	}
 	defer closeCQLDriver()
+	// Every request to an AI provider goes through the application's client,
+	// so the proxy and CA settings apply to them.
+	aiHTTP, err := httpclient.NewClient(httpclient.Options{KeepAlives: true})
+	if err != nil {
+		return err
+	}
+	aiSettingsMgr := aisettings.NewManager(store, keys, aisettings.WithProber(aiProber{probe: cqlai.NewAIProbe(), client: aiHTTP}),
+		aisettings.WithLog(func(ctx context.Context, msg string) { _ = logMgr.AddLog(ctx, "error", msg) }))
 	cqlMgr := cqlai.NewManager(
 		cqlDriver,
 		cqlai.WithTunnels(tunnelPorts{m: sshMgr}),
 		cqlai.WithSecrets(keys),
 		cqlai.WithGrants(fileMgr),
 		cqlai.WithLogger(logMgr),
+		cqlai.WithAIConfig(aiConfigOf(aiSettingsMgr, aiHTTP)),
+		cqlai.WithAIDiagnose(aiDiagnoseOf(aiSettingsMgr)),
 	)
 	defer cqlMgr.Shutdown()
 	cqlTransfer := cqlai.NewTransfer(cqlMgr, fileMgr, cqlai.TransferLimits{})
@@ -187,6 +199,7 @@ func run() error {
 			return docker.InsideRoots(runtime.GOOS, append(fileMgr.RootDirs(), filepath.Dir(cfgPath)), dir)
 		}),
 	))
+	aiSettingsSvc := aisettings.NewService(aiSettingsMgr)
 	logSvc := logging.NewService(logMgr)
 	cryptoSvc := crypto.NewService(cryptoMgr)
 	keychainSvc := keychain.NewService(keys)
@@ -291,6 +304,7 @@ func run() error {
 		Docker:      dockerSvc,
 		Transform:   transformSvc,
 		ToolPaths:   toolPathsSvc,
+		AISettings:  aiSettingsSvc,
 		Scripts:     scriptsSvc,
 		MachineID:   machineid.NewService(),
 		Updater:     updater.NewService(updater.New()),

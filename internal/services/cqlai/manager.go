@@ -70,6 +70,9 @@ type Limits struct {
 	ExecTimeout       time.Duration
 	MetadataTimeout   time.Duration
 	MaxTimeout        time.Duration
+	// AITimeout bounds one turn of an AI conversation, the provider's answer
+	// included.
+	AITimeout time.Duration
 }
 
 // DefaultLimits are the caps used when a field of Limits is zero.
@@ -87,6 +90,7 @@ var DefaultLimits = Limits{
 	ExecTimeout:       2 * time.Minute,
 	MetadataTimeout:   60 * time.Second,
 	MaxTimeout:        15 * time.Minute,
+	AITimeout:         defaultAITimeout,
 }
 
 func (l Limits) withDefaults() Limits {
@@ -114,6 +118,7 @@ func (l Limits) withDefaults() Limits {
 	setD(&d.ExecTimeout, l.ExecTimeout)
 	setD(&d.MetadataTimeout, l.MetadataTimeout)
 	setD(&d.MaxTimeout, l.MaxTimeout)
+	setD(&d.AITimeout, l.AITimeout)
 	d.DefaultPageRows = min(d.DefaultPageRows, d.MaxPageRows)
 	d.MaxConnectTimeout = min(d.MaxConnectTimeout, d.MaxTimeout)
 	d.ConnectTimeout = min(d.ConnectTimeout, d.MaxConnectTimeout)
@@ -148,6 +153,10 @@ type Manager struct {
 	secrets SecretSource
 	grants  GrantReader
 	log     Logger
+	// aiConfig reads the AI settings; nil refuses every question.
+	aiConfig AIConfigSource
+	// aiDiagnose explains a failed turn; nil sorts it from the error text.
+	aiDiagnose AIDiagnose
 
 	// calls bounds the driver calls in flight (each holds one slot).
 	calls chan struct{}

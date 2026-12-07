@@ -32,6 +32,9 @@ type session struct {
 	// gen counts the keyspace changes; a cursor made under an older
 	// generation is not valid any more.
 	gen uint64
+
+	// ai is the session's assistant for the AI query mode, built on first use.
+	ai sessionAI
 }
 
 func newSession(id string, s Session, l Limits) *session {

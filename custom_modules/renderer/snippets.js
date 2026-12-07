@@ -44,6 +44,10 @@ let goSnippetRef = (path) => {
 let goSnippetsIn = async (where) => {
   let snippets = []
 
+  // Local clusters have no workspace folder, so they have no snippets
+  if (!where || where == 'workspace-sandbox')
+    return snippets
+
   try {
     for (let item of (await IPCRenderer.invoke('snippets:list', {
         where

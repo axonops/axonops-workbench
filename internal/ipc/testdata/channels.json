@@ -2623,7 +2623,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 171,
+          "line": 175,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2637,7 +2637,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 147,
+          "line": 151,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2651,7 +2651,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 48,
+          "line": 52,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2665,7 +2665,7 @@
       "sites": [
         {
           "file": "custom_modules/renderer/snippets.js",
-          "line": 201,
+          "line": 205,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

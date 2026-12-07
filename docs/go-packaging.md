@@ -159,7 +159,7 @@ Same tools and options the Electron release used (electron-builder and its workf
 
 | Platform | What is signed | How |
 |----------|----------------|-----|
-| macOS | the app | `codesign --options runtime --timestamp` (hardened runtime) with `resources/entitlements.mac.plist`, the Developer ID Application identity from `CSC_LINK`; `resources/workbenchcassandra.provisionprofile` embedded as `Contents/embedded.provisionprofile` (and copied to `Contents/`, as `extraFiles`); notarised with `notarytool` (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) and stapled before the zip and dmg are made |
+| macOS | the app | `codesign --options runtime --timestamp` (hardened runtime) with `resources/entitlements.mac.plist`, the Developer ID Application identity from `CSC_LINK`; `resources/workbenchcassandra.provisionprofile` embedded as `Contents/embedded.provisionprofile` (not also copied to the top of `Contents/` as Electron did: `codesign` refuses an unsigned file there); notarised with `notarytool` (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) and stapled before the zip and dmg are made |
 | macOS | dmg | signed, notarised and stapled (Electron left the dmg unsigned; this is stricter) |
 | macOS | pkg | `productbuild --sign` with the Developer ID Installer identity from `CSC_INSTALLER_LINK`, notarised and stapled |
 | Windows | `workbench.exe`, the uninstaller built into the NSIS installer, the installer exe, the msi | `azuresigntool sign ... -fd sha256 -tr http://timestamp.digicert.com` against the Key Vault certificate (`scripts/azsign.cmd`; makensis calls it on the uninstaller through `!uninstfinalize`) |

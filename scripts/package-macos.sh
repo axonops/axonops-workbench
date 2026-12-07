@@ -57,8 +57,6 @@ cp "$rel/workbench" "$app/Contents/MacOS/workbench"
 chmod 755 "$app/Contents/MacOS/workbench"
 cp "$rel/data/credits.db" "$app/Contents/Resources/data/credits.db"
 cp "$here/renderer/assets/images/axonops-icon-512x512.icns" "$app/Contents/Resources/"
-# package.json mac.extraFiles: the profile also sits at the top of Contents.
-cp "$here/resources/workbenchcassandra.provisionprofile" "$app/Contents/"
 sed "s/@VERSION@/$numeric/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 

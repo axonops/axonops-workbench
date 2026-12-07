@@ -91,6 +91,17 @@ for (const [from, to] of own) {
   copy(src, path.join(out, to), false)
   if (count === before) { console.error(`stage: ${from} is empty`); process.exit(1) }
 }
+// The release workflow sets VERSION from the tag; the pages read the app's
+// version from package.json, so the staged copy has to carry it.
+const version = (process.env.VERSION || '').trim().replace(/^v/, '')
+if (version) {
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(version)) { console.error(`stage: VERSION ${version} is not x.y.z[-suffix]`); process.exit(1) }
+  const pkgPath = path.join(out, 'package.json')
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+  pkg.version = version
+  fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  console.log(`stage: package.json version ${version}`)
+}
 for (const f of fs.readdirSync(path.join(out, 'renderer'), { recursive: true })) {
   if (/\.(map|md)$/.test(f)) fs.rmSync(path.join(out, 'renderer', f))
 }

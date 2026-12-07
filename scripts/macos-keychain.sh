@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Imports the signing certificates into a temporary keychain on a macOS
-# runner. Reads base64 .p12 files and their passwords from the environment
-# and never prints them.
+# runner. Reads the .p12 certificates (base64, a data: URI or an https URL)
+# and their passwords from the environment and never prints them.
 #
 # usage: scripts/macos-keychain.sh create|delete
 # env (create): KEYCHAIN_PATH, KEYCHAIN_PASSWORD, and for each certificate
@@ -12,12 +12,24 @@ set -euo pipefail
 action=${1:?usage: macos-keychain.sh create|delete}
 kc=${KEYCHAIN_PATH:?KEYCHAIN_PATH is not set}
 
-import_p12() { # base64 data, password
-  local f
-  f=$(mktemp)
-  printf '%s' "$1" | base64 --decode > "$f"
-  security import "$f" -k "$kc" -P "$2" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
-  rm -f "$f"
+import_p12() { # secret name, certificate (as electron-builder takes CSC_LINK), password
+  local d f data=$2
+  d=$(mktemp -d)
+  f=$d/cert.p12
+  case "$data" in
+    https://*) curl -fsSL --proto '=https' "$data" -o "$f" ;;
+    *)
+      case "$data" in data:*) data=${data#*,} ;; esac
+      printf '%s' "$data" | tr -d ' \t\r\n' | base64 --decode > "$f" || true ;;
+  esac
+  # A PKCS#12 file starts with a DER sequence (0x30).
+  if [ "$(head -c 1 "$f" | od -An -tx1 | tr -d ' \n')" != 30 ]; then
+    rm -rf "$d"
+    echo "$1 is not a base64 or https .p12 certificate" >&2; exit 1
+  fi
+  # -f pkcs12: security cannot guess the format of every file
+  security import "$f" -f pkcs12 -k "$kc" -P "$3" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
+  rm -rf "$d"
 }
 
 case "$action" in
@@ -26,9 +38,9 @@ case "$action" in
     security create-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
     security set-keychain-settings -lut 3600 "$kc"
     security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
-    import_p12 "${CSC_LINK:?CSC_LINK is not set}" "${CSC_KEY_PASSWORD:?CSC_KEY_PASSWORD is not set}"
+    import_p12 CSC_LINK "${CSC_LINK:?CSC_LINK is not set}" "${CSC_KEY_PASSWORD:?CSC_KEY_PASSWORD is not set}"
     if [ -n "${CSC_INSTALLER_LINK:-}" ]; then
-      import_p12 "$CSC_INSTALLER_LINK" "${CSC_INSTALLER_KEY_PASSWORD:?CSC_INSTALLER_KEY_PASSWORD is not set}"
+      import_p12 CSC_INSTALLER_LINK "$CSC_INSTALLER_LINK" "${CSC_INSTALLER_KEY_PASSWORD:?CSC_INSTALLER_KEY_PASSWORD is not set}"
     fi
     security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$kc" >/dev/null
     security list-keychains -d user -s "$kc" login.keychain

@@ -96,7 +96,6 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 		{"linux", "x64", []string{"-linux-amd64.deb", "-linux-x64.tar.gz"}},
 		{"linux", "arm64", []string{"-linux-arm64.deb", "-linux-arm64.tar.gz"}},
 		{"mac", "arm64", []string{"-mac-arm64.zip", "-mac-arm64.dmg", "-mac-arm64.pkg"}},
-		{"mac", "x64", []string{"-mac-x64.zip", "-mac-x64.dmg", "-mac-x64.pkg"}},
 		{"win", "x64", []string{"-win-x64.exe", "-win-x64.msi"}},
 	} {
 		got := strings.Join(pick(all, tc.platform, tc.arch), "\n")
@@ -118,11 +117,6 @@ func TestUpdateDialogOffersAnInstallerPerPlatform(t *testing.T) {
 			if strings.Contains(n, "amd64") || strings.Contains(n, "x64") {
 				t.Errorf("%s/arm64 is offered %s", platform, n)
 			}
-		}
-	}
-	for _, n := range pick(all, "mac", "x64") {
-		if strings.Contains(n, "arm64") {
-			t.Errorf("mac/x64 is offered %s", n)
 		}
 	}
 	// The rpm names (x86_64, aarch64) match neither architecture word, as in

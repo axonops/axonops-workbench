@@ -1,5 +1,5 @@
 # Release packages for the Go + Wails build: the only release workflow.
-# Runs on v* tags, builds the matrix (Linux x64 and arm64, macOS arm64 and x64,
+# Runs on v* tags, builds the matrix (Linux x64 and arm64, macOS arm64 (Apple silicon only),
 # Windows x64) and uploads the file names the update dialog expects to the
 # release (zip, dmg, pkg, deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus
 # sbom.spdx.json and sbom.cyclonedx.json). Signing (Developer ID, notarisation
@@ -116,8 +116,6 @@ jobs:
           - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
           - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
           - { name: macos-arm64, os: macos-15, kind: macos, goarch: arm64 }
-          # x64 is cross-compiled on the arm64 runner.
-          - { name: macos-x64, os: macos-15, kind: macos, goarch: amd64 }
           - { name: windows-amd64, os: windows-latest, kind: windows }
     env:
       VERSION: ${{ needs.meta.outputs.version }}
@@ -278,8 +276,7 @@ jobs:
       - name: Verify the signatures (macOS)
         if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
         run: |
-          arch=arm64; if [ "${{ matrix.goarch }}" = amd64 ]; then arch=x64; fi
-          bash scripts/verify-macos.sh dist/packages "$VERSION" "$arch"
+          bash scripts/verify-macos.sh dist/packages "$VERSION" arm64
       - name: Remove the signing keychain
         if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
         # always() also runs when the job is cancelled before the checkout finished

@@ -11,7 +11,7 @@
 #     APPLE_INSTALLER_IDENTITY   "Developer ID Installer: ..." (pkg; skipped if unset)
 #     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   notarytool (skipped if unset)
 # Names follow the Electron release (electron-builder "${os}-${arch}"):
-# AxonOps.Workbench-<ver>-mac-{arm64,x64}.{zip,dmg,pkg}, one run per architecture.
+# AxonOps.Workbench-<ver>-mac-arm64.{zip,dmg,pkg}. Apple silicon only.
 # Like package.json: hardened runtime, resources/entitlements.mac.plist, the
 # provisioning profile, notarisation and stapling of the app (so the zip and
 # the dmg carry a stapled app), a pkg that installs into /Applications. The pkg
@@ -27,8 +27,7 @@ cd "$here"
 
 case "$(basename "$rel")" in
   workbench-darwin-arm64) arch=arm64; want_arch=arm64;;
-  workbench-darwin-amd64) arch=x64; want_arch=x86_64;;
-  *) echo "package-macos: $rel is not a workbench-darwin-<arch> release folder" >&2; exit 1;;
+  *) echo "package-macos: $rel is not a workbench-darwin-arm64 release folder (Intel Macs are not supported)" >&2; exit 1;;
 esac
 for f in workbench data/credits.db; do
   [ -f "$rel/$f" ] || { echo "package-macos: $rel/$f missing: run make release" >&2; exit 1; }

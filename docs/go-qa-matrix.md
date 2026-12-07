@@ -117,7 +117,7 @@ Build under test: the unsigned release build from CI (`make release`), plus one 
 
 Test bed: a real Cassandra 4.x or 5.x with password auth (and a second one with TLS and client certificate if available), reachable only through an SSH bastion (password login and key login, key with and without passphrase), a second direct node for the non-SSH cases, Docker Desktop or Docker Engine on each OS, a copy of an Electron-era data directory (workspaces with saved connections and an exported workspace folder), and a GitHub-Releases-like newer tag for the update check (any newer public release works).
 
-Platforms: macOS arm64 and x64; Windows 11 with and without the WebView2 runtime preinstalled; Linux Debian 12, Ubuntu 22.04 and 24.04 (webkit2gtk-4.1 packages), RHEL or CentOS 9 (record whether `webkit2gtk4.1` is installable at all: unresolved in #1105).
+Platforms: macOS arm64; Windows 11 with and without the WebView2 runtime preinstalled; Linux Debian 12, Ubuntu 22.04 and 24.04 (webkit2gtk-4.1 packages), RHEL or CentOS 9 (record whether `webkit2gtk4.1` is installable at all: unresolved in #1105).
 
 Record for every step: pass or fail, OS and version, webview version, screenshot of any failure, the app log (Linux dev run or the logs folder), and for failures whether the same step passes in the Electron build. Record installer size and memory at idle and after 30 minutes of use (steps 57 to 60) on both builds for #1110.
 

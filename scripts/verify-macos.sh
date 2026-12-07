@@ -3,7 +3,7 @@
 # Gatekeeper will: code signature, hardened runtime, notarisation ticket.
 # Needs macOS. Fails on the first problem.
 #
-# usage: scripts/verify-macos.sh <package-dir> <version> <arch>   (arch: arm64 or x64)
+# usage: scripts/verify-macos.sh <package-dir> <version> <arch>   (arch: arm64)
 set -euo pipefail
 
 dir=${1:?usage: verify-macos.sh <package-dir> <version> <arch>}

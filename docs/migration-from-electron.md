@@ -17,7 +17,7 @@ AxonOps Workbench is now a Go program that uses the web view of the operating sy
 |----------|------------|
 | Linux (deb, rpm) | `sudo apt install ./AxonOps.Workbench-<version>-linux-amd64.deb`, or `sudo dnf install` / `sudo rpm -U` for the rpm. The launcher and the `axonops-workbench` command are restored by the package. |
 | Linux (tar.gz) | Unpack and run `./workbench` from the folder. |
-| macOS | Open the dmg (or unzip the zip, or run the pkg) and replace `AxonOps Workbench` in `/Applications`. Use the `-mac-arm64` files on Apple silicon and `-mac-x64` on Intel. |
+| macOS | Open the dmg (or unzip the zip, or run the pkg) and replace `AxonOps Workbench` in `/Applications`. Apple silicon only (`-mac-arm64` files): Intel Macs are no longer supported, so stay on the last Electron release there. Its update dialog may list the arm64 files, which do not run on Intel. |
 | Windows | Run `AxonOps.Workbench-<version>-win-x64.exe` over the old install, or the `.msi` over an MSI install. Removing the old version first is not needed. |
 
 Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora, or newer. Older distributions are no longer supported. Windows needs the WebView2 runtime, which the installer fetches when it is missing.

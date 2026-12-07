@@ -190,11 +190,7 @@ package-windows: ## NSIS installer and MSI of RELDIR into PKGDIR (needs makensis
 package-macos: ## .app, zip, dmg and pkg of RELDIR into PKGDIR, signed when the APPLE_ variables are set (macOS only)
 	bash scripts/package-macos.sh '$(RELDIR)' '$(PKGDIR)'
 
-# macOS: one release folder and one set of packages per architecture, as the
-# Electron release had (mac-arm64, mac-x64). On an Apple silicon Mac the x64 one
-# is a cgo cross-build with the Xcode toolchain:
-#   make release && make package-macos
-#   make deps-node bundle stage-assets && GOARCH=amd64 CGO_ENABLED=1 make release-build package-macos
+# macOS: Apple silicon only (mac-arm64):  make release && make package-macos
 
 # SBOM (SPDX and CycloneDX) from the go-modules.txt of every release folder in DIST.
 sbom: ## sbom.spdx.json and sbom.cyclonedx.json in PKGDIR (VERSION=x.y.z required)

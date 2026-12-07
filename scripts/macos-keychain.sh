@@ -32,12 +32,29 @@ import_p12() { # secret name, certificate (as electron-builder takes CSC_LINK), 
   rm -rf "$d"
 }
 
+# A .p12 often holds the certificate and key but not Apple's intermediate, and
+# a runner may lack it too: the identity is then there but not "valid", and
+# find-identity -v does not list it. electron-builder brought its own copies.
+import_apple_intermediates() {
+  local d name
+  d=$(mktemp -d)
+  for name in DeveloperIDG2CA DeveloperIDCA; do
+    if curl -fsSL --proto '=https' --retry 3 "https://www.apple.com/certificateauthority/$name.cer" -o "$d/$name.cer"; then
+      security import "$d/$name.cer" -k "$kc" || echo "$name was not imported (already present?)" >&2
+    else
+      echo "$name could not be downloaded" >&2
+    fi
+  done
+  rm -rf "$d"
+}
+
 case "$action" in
   create)
     : "${KEYCHAIN_PASSWORD:?KEYCHAIN_PASSWORD is not set}"
     security create-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
     security set-keychain-settings -lut 3600 "$kc"
     security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
+    import_apple_intermediates
     import_p12 CSC_LINK "${CSC_LINK:?CSC_LINK is not set}" "${CSC_KEY_PASSWORD:?CSC_KEY_PASSWORD is not set}"
     if [ -n "${CSC_INSTALLER_LINK:-}" ]; then
       import_p12 CSC_INSTALLER_LINK "$CSC_INSTALLER_LINK" "${CSC_INSTALLER_KEY_PASSWORD:?CSC_INSTALLER_KEY_PASSWORD is not set}"

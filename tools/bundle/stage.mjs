@@ -1,4 +1,4 @@
-// Copies the files a packaged Go build serves into go/cmd/workbench/embedded/,
+// Copies the files a packaged Go build serves into cmd/workbench/embedded/,
 // where go:embed picks them up (it cannot reach outside the Go module). The
 // layout is the virtual one the asset handler serves (see assets.go):
 //
@@ -26,7 +26,7 @@ const opt = (name, env, dflt) => {
   return path.resolve(i >= 0 ? args[i + 1] : (env && process.env[env]) || dflt)
 }
 const nodeModules = opt('--node-modules', 'BUNDLE_NODE_MODULES', path.join(repo, 'node_modules'))
-const out = opt('--out', null, path.join(repo, 'go', 'cmd', 'workbench', 'embedded'))
+const out = opt('--out', null, path.join(repo, 'cmd', 'workbench', 'embedded'))
 
 // [package, sub-paths, optional]; no sub-paths: the whole package folder.
 // ldrs is optional: intro.js imports it but package.json does not declare it

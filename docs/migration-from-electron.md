@@ -54,4 +54,4 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 
 ## Building from source
 
-See [go/README.md](../go/README.md) and [docs/go-packaging.md](go-packaging.md).
+See [development.md](development.md) and [docs/go-packaging.md](go-packaging.md).

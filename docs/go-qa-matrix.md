@@ -6,9 +6,9 @@ Prepared for issue #1110 (epic #1104). Date: 2026-12-04. Branch `feat/port-to-wa
 
 Claims were checked against the code, not taken from earlier reports. What was actually run for this document, in the dev container (Debian, linux/arm64, Go 1.27.4, Xvfb):
 
-- `go test -tags 'gtk3 bdd' ./...` in `go/`: all packages pass (the godog suite is about 900 scenarios in 88 feature files).
-- `make -C go probe` (Xvfb smoke probe, four scenarios `normal`, `logging`, `fresh`, `webview`): all pass (51, 52, 51 and 94 checks).
-- `go run ./cmd/ipcscan -root .. -status`: the per-channel table that the matrix below is derived from (167 channels: 47 implemented, 48 answers, 37 shim-internal, 23 deferred, 12 orphan).
+- `go test -tags 'gtk3 bdd' ./...`: all packages pass (the godog suite is about 900 scenarios in 88 feature files).
+- `make probe` (Xvfb smoke probe, four scenarios `normal`, `logging`, `fresh`, `webview`): all pass (51, 52, 51 and 94 checks).
+- `go run ./cmd/ipcscan -status`: the per-channel table that the matrix below is derived from (167 channels: 47 implemented, 48 answers, 37 shim-internal, 23 deferred, 12 orphan).
 
 Not run: anything on macOS or Windows, anything against a real Cassandra (the user has tried tracing there), a real SSH bastion (the user has tried one) and a real Vault or OpenBao (the user has tried one), real Docker, the real AxonOps SaaS, the release workflow, installers.
 
@@ -17,7 +17,7 @@ Evidence vocabulary used in the matrix:
 | Label | Meaning |
 |-------|---------|
 | Xvfb | Exercised by the smoke probe in a real WebKitGTK window under Xvfb. The probe covers first paint, the intro and main handshake, logging, encrypt/decrypt, keychain round trip, channel refusals, and the frame/web-window scenario. It never clicks through a workspace, a connection or a query. |
-| BDD | A godog scenario in `go/tests/bdd/features/` drives the IPC registry over the real Go services. For CQL the driver is a fake (`tests/bdd/steps/cql_fake_test.go`), SSH uses an in-process test SSH server, Docker uses a scripted command runner. No browser is involved. |
+| BDD | A godog scenario in `tests/bdd/features/` drives the IPC registry over the real Go services. For CQL the driver is a fake (`tests/bdd/steps/cql_fake_test.go`), SSH uses an in-process test SSH server, Docker uses a scripted command runner. No browser is involved. |
 | Unit | Go unit test of one service or handler only. |
 | Verified by the user | The user ran it by hand on their own machine and said it works; not repeatable here, and the platform and server are the user's. |
 | Not verified | Code exists, nothing exercises it end to end, or it needs a platform or system this environment does not have. |
@@ -93,7 +93,7 @@ A "BDD" or "Unit" row means the Go side is tested. It does not mean the renderer
 | 58 | First-run config file (D1) and merge of new default keys on upgrade (D2) | Yes | Works (BDD, Xvfb `firstrun` and `upgrade` scenarios) | `config-first-run.feature`, `config-upgrade.feature`. |
 | 59 | Saved SSH key and TLS files kept as paths by the Electron app (D3, D4) | Yes | Works (BDD with generated files) | Read once from the stored record, never from a path the page sends; a missing file asks for a new pick. No data folder made by Electron was used (R9). |
 | 60 | Other `cqlsh.rc` options (D5) | Yes | Partly | Connect and request timeouts are applied; the other options are named in one log line and not applied. |
-| 61 | Browser-side state: query history, shortcuts, zoom (D7) | Yes | Lost on upgrade, kept from then on | Documented in `go/README.md`; the Go build keeps its own localStorage (Xvfb `storage-write`/`storage-read`). |
+| 61 | Browser-side state: query history, shortcuts, zoom (D7) | Yes | Lost on upgrade, kept from then on | Documented in `docs/development.md`; the Go build keeps its own localStorage (Xvfb `storage-write`/`storage-read`). |
 | 62 | macOS keychain items made by Electron (D8) | Yes | Not verified | Needs a Mac; see the keychain notes in the gap analysis. |
 | 63 | Second launch focuses the first window (W1); window size, background, icon (W2); Linux window identity (W3) | Yes | Works under Xvfb (Linux only) | W4 (Windows exe icon and manifest) is missing. |
 | 64 | Distribution channels: apt/yum, Homebrew, MSI, SBOM (P3, P2) | Yes | Missing | Gap analysis P2, P3. |
@@ -113,7 +113,7 @@ A "BDD" or "Unit" row means the Go side is tested. It does not mean the renderer
 
 ### 2.1 Set-up and record-keeping
 
-Build under test: the unsigned release build from CI (`make -C go release`), plus one `make -C go run-clean` dev run on Linux for log access. Installers do not exist, so the test starts from the bare binary: on macOS expect Gatekeeper quarantine (`xattr -d com.apple.quarantine`), on Windows expect SmartScreen, and note both as findings for #1109, not as test failures.
+Build under test: the unsigned release build from CI (`make release`), plus one `make run-clean` dev run on Linux for log access. Installers do not exist, so the test starts from the bare binary: on macOS expect Gatekeeper quarantine (`xattr -d com.apple.quarantine`), on Windows expect SmartScreen, and note both as findings for #1109, not as test failures.
 
 Test bed: a real Cassandra 4.x or 5.x with password auth (and a second one with TLS and client certificate if available), reachable only through an SSH bastion (password login and key login, key with and without passphrase), a second direct node for the non-SSH cases, Docker Desktop or Docker Engine on each OS, a copy of an Electron-era data directory (workspaces with saved connections and an exported workspace folder), and a GitHub-Releases-like newer tag for the update check (any newer public release works).
 

@@ -44,12 +44,12 @@ https://docs.github.com/en/authentication/managing-commit-signature-verification
 4. **Run the test suite** before submitting your PR:
    ```sh
    # Go unit tests and the Gherkin scenarios
-   make -C go test
-   make -C go bdd
+   make test
+   make bdd
 
    # Formatting and vet (also for Windows and macOS)
-   make -C go fmt-check
-   make -C go vet
+   make fmt-check
+   make vet
 
    # jest tests of the renderer helpers
    npm test

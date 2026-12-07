@@ -61,7 +61,7 @@ No Go channel was added or changed, so there are no new Go tests; the two render
 
 ## 5. nodescan baseline
 
-`go/internal/nodescan/baseline.json` counts `require(`, `FS.*Sync(`, `__goIPC` and `<webview>`. No counted `require(` or `FS.*Sync(` could be removed in this slice: the sites in class a are the Electron branches the renderer still has to carry, and class c are Electron files. Two `go_ipc` counts went up, by hand, each for a new Go branch described in section 3:
+`internal/nodescan/baseline.json` counts `require(`, `FS.*Sync(`, `__goIPC` and `<webview>`. No counted `require(` or `FS.*Sync(` could be removed in this slice: the sites in class a are the Electron branches the renderer still has to carry, and class c are Electron files. Two `go_ipc` counts went up, by hand, each for a new Go branch described in section 3:
 
 | File | go_ipc | Why |
 |------|--------|-----|

@@ -95,7 +95,12 @@ dmgsrc="$work/dmg"
 mkdir -p "$dmgsrc"
 cp -R "$app" "$dmgsrc/"
 ln -s /Applications "$dmgsrc/Applications"
-hdiutil create -volname "AxonOps Workbench $VERSION" -srcfolder "$dmgsrc" -ov -format UDZO "$out/$base.dmg"
+# hdiutil sizes the image from the folder and can come out too small ("No space
+# left on device" with the disk far from full), so give it room; UDZO
+# compresses the free space away.
+dmgmb=$(( $(du -sm "$dmgsrc" | cut -f1) * 3 / 2 + 50 ))
+hdiutil create -volname "AxonOps Workbench $VERSION" -srcfolder "$dmgsrc" -fs HFS+ -size "${dmgmb}m" \
+  -ov -format UDZO "$out/$base.dmg" || { df -h "$work" "$out" >&2; exit 1; }
 if [ -n "$signed" ]; then
   codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$out/$base.dmg"
   notarise "$out/$base.dmg"

@@ -276,7 +276,8 @@ jobs:
           bash scripts/verify-macos.sh dist/packages "$VERSION" "$arch"
       - name: Remove the signing keychain
         if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
-        run: bash scripts/macos-keychain.sh delete
+        # always() also runs when the job is cancelled before the checkout finished
+        run: if [ -f scripts/macos-keychain.sh ]; then bash scripts/macos-keychain.sh delete; fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

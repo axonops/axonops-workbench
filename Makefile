@@ -38,7 +38,6 @@ ifeq ($(HOST_OS),windows)
 EXE := .exe
 endif
 BIN       := bin/workbench$(EXE)
-BIN_CQLAI := bin/workbench-cqlai$(EXE)
 
 .DEFAULT_GOAL := help
 .PHONY: help bundle build run run-clean build-cqlai run-cqlai test bdd probe vet \
@@ -64,9 +63,12 @@ help: ## List the targets
 bundle: ## Bundle the renderer pages (esbuild) into cmd/workbench/bundles
 	$(NODE) $(REPO)/tools/bundle/build.mjs
 
-build: bundle ## Bundle the renderer, then build bin/workbench (tags: gtk3 dev on Linux, dev elsewhere)
+# The app is built with the real CQL driver. CQLAI_TAG= builds without it, and
+# connecting then fails as unsupported. The first build needs the cqlai modules
+# (go mod download, with network).
+build: bundle ## Bundle the renderer, then build bin/workbench (tags: gtk3 dev on Linux, dev elsewhere, and cqlai_public)
 	@mkdir -p bin
-	$(GO) build -tags '$(TAGS)' -o $(BIN) ./cmd/workbench
+	$(GO) build -tags '$(TAGS) $(CQLAI_TAG)' -o $(BIN) ./cmd/workbench
 
 # The app reads and writes config/, data/ and internal_data/ in the root, and
 # in a dev build the root is the source tree: this edits the repo's own
@@ -89,13 +91,9 @@ run-clean: build ## Build, then launch with a throwaway data root (KEEP=1 to kee
 	XDG_CONFIG_HOME="$$d/xdg/config" XDG_DATA_HOME="$$d/xdg/data" XDG_CACHE_HOME="$$d/xdg/cache" \
 	./$(BIN) $(ARGS)
 
-# Needs the cqlai module graph in the module cache (go mod download, with network, once).
-build-cqlai: bundle ## Bundle the renderer, then build bin/workbench-cqlai with the real CQL driver
-	@mkdir -p bin
-	$(GO) build -tags '$(TAGS) $(CQLAI_TAG)' -o $(BIN_CQLAI) ./cmd/workbench
-
-run-cqlai: build-cqlai ## Build with the real CQL driver, then launch like run
-	AXONOPS_WORKBENCH_ROOT="$${AXONOPS_WORKBENCH_ROOT:-$(REPO)}" ./$(BIN_CQLAI) $(ARGS)
+# Old names, kept so that existing habits and scripts still work.
+build-cqlai: build
+run-cqlai: run
 
 test: ## go test -race ./... (BDD excluded), plus the packaged-build variant of cmd/workbench
 	$(GO) test -race -tags '$(TAGS)' $(TESTARGS) ./...

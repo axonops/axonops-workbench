@@ -44,7 +44,7 @@ Writes `dist/workbench-<os>-<arch>/` (binary, `data/credits.db`, `go-modules.txt
 `BUILD-INFO.txt`, `SHA256SUMS`). The binary is made with `-tags production` (never `dev` or
 `probe`; refused at several levels), `-trimpath`, `-ldflags '-s -w'`, and embeds the renderer.
 It ignores `AXONOPS_WORKBENCH_ROOT` and refuses to run with the web inspector on.
-`REQUIRE_CQLAI=1 REQUIRE_SQLITE=1` fail the build when the CQL driver or the SQLite driver
+The CQL driver is required (`REQUIRE_CQLAI=0` allows a build without it) and `REQUIRE_SQLITE=1` fails the build when the SQLite driver
 (`modernc.org/sqlite`, for the About credits; add it to `go.mod`) cannot be linked,
 instead of dropping them with a warning. Installers, signing and the release workflow
 (`.github/workflows/go-release.yml`) are described in `docs/go-packaging.md`.

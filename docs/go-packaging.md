@@ -58,7 +58,7 @@ What the recipe does and refuses:
   **`modernc.org/sqlite` is not in `go.mod` yet**: until `go get modernc.org/sqlite`
   and `go mod tidy` are run with network, a release has no About credits
   (`ErrUnavailable`). A release without `cqlai_public` cannot connect to a cluster,
-  so the release workflow must set `REQUIRE_CQLAI=1`.
+  so `release.sh` fails without it unless `REQUIRE_CQLAI=0`.
 - Size: the binary is about 79 MB on linux/arm64: 51 MB of staged renderer plus 14 MB of
   bundles, uncompressed. The 20-40 MB goal of the epic is not met; compression of the
   embedded tree or dropping the files the bundles make redundant is a follow-up.

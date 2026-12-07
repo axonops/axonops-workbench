@@ -120,3 +120,17 @@ func (s *Service) Status(ctx context.Context, id string) (Status, error) {
 	r, err := s.m.Status(ctx, id)
 	return r, public(err)
 }
+
+// Ask turns a question in plain language into CQL on a session's schema. The
+// CQL is returned, never run. The provider and its key are read in Go.
+func (s *Service) Ask(ctx context.Context, id, question string) (AIAnswer, error) {
+	r, err := s.m.Ask(ctx, id, question)
+	return r, public(err)
+}
+
+// Reply answers a clarification, or asks a follow-up, in a conversation Ask
+// started on the same session.
+func (s *Service) Reply(ctx context.Context, id, conversationID, reply string) (AIAnswer, error) {
+	r, err := s.m.Reply(ctx, id, conversationID, reply)
+	return r, public(err)
+}

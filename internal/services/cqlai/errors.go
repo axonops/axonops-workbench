@@ -58,6 +58,7 @@ var sentinels = []error{
 	ErrInvalidRequest, ErrUnsupported, ErrTooMany, ErrNotFound, ErrBusy, ErrConnect, ErrAuth,
 	ErrTLS, ErrCredentials, ErrTunnel, ErrGrant, ErrAmbientConfig, ErrExecute,
 	ErrResultTooLarge, ErrTimeout, ErrCanceled, ErrNoTrace, ErrClosed,
+	ErrAINotConfigured, ErrAIUnavailable, ErrAIProvider, ErrAIAuth, ErrAIModel, ErrAIRateLimit, ErrAINetwork, ErrAIRequest,
 }
 
 // public keeps only this package's sentinels, so no library error text
@@ -67,6 +68,11 @@ var sentinels = []error{
 func public(err error) error {
 	if err == nil {
 		return nil
+	}
+	// A provider failure keeps the provider's words, which carry no key.
+	var f *AIFailure
+	if errors.As(err, &f) {
+		return f
 	}
 	for _, s := range sentinels {
 		if errors.Is(err, s) {

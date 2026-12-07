@@ -1007,6 +1007,17 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                               </button>
                                             </div>
                                             <div class="actions-right-side">
+                                            <div class="session-action ai-mode" action="ai-mode">
+                                            <button class="btn btn-secondary btn-rounded" type="button" data-mdb-ripple-color="light">
+                                              <ion-icon name="ai"></ion-icon>
+                                              <span class="button-label"><span mulang="mode">mode</span>:</span>
+                                              <span class="mode" style="margin-left: 7px;">CQL</span>
+                                              <div class="tooltip-info" style="transform: translateY(1px) translateX(5px);" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
+                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it" capitalize-first data-tippy-delay="[300, 0]">
+                                                <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
+                                              </div>
+                                            </button>
+                                            </div>
                                             <div class="session-action query-tracing" action="query-tracing">
                                             <button class="btn btn-secondary btn-rounded" type="button" data-mdb-ripple-color="light">
                                               <ion-icon name="query-tracing"></ion-icon>
@@ -4447,9 +4458,53 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                         // Clicks the statement's execution button
                         executeBtn.on('click', function(e, oldStatement = '') {
+                          // CQL the AI mode generated runs as a typed statement
+                          let isAIRun = workareaElement.data('aiRunning') == true
+
+                          workareaElement.removeData('aiRunning')
+
                           // If the button is disabled then skip the upcoming code and end the process
                           if ($(this).attr('disabled') != undefined || $(this).parent().hasClass('busy'))
                             return
+
+                          // In AI mode the input is a question, answered above the editor
+                          if (workareaElement.hasClass('ai-mode') && !isAIRun) {
+                            let conversationID = workareaElement.data('aiConversationID'),
+                              setStatement = (cql) => {
+                                statementInputField.val(cql).trigger('input')
+
+                                try {
+                                  consoleEditor.setValue(cql)
+                                } catch (e) {}
+                              }
+
+                            workareaElement.removeData('aiConversationID')
+
+                            aiQuestion({
+                              workarea: workareaElement,
+                              sessionContainer,
+                              connectionID,
+                              text: statementInputField.val(),
+                              conversationID,
+                              run: (cql) => {
+                                setStatement(cql)
+
+                                workareaElement.data('aiRunning', true)
+
+                                setTimeout(() => executeBtn.trigger('click', ''))
+                              },
+                              edit: (cql) => {
+                                if (workareaElement.hasClass('ai-mode'))
+                                  workareaElement.find('div.session-action[action="ai-mode"] button.btn').click()
+
+                                setStatement(cql)
+                              }
+                            })
+
+                            setTimeout(() => setStatement(''))
+
+                            return
+                          }
 
                           // Get the statement
                           let statement = statementInputField.val()
@@ -4881,8 +4936,19 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                               // Decide whether or not the execution button should be disabled
                               isExecutionButtonDisabled = minifiedStatement.length <= 0 || ((!isCQLSHCommand && !isQuitCommand && !isClearCommand && !isConsistencyCommand) && !minifiedStatement.endsWith(';'))
 
+                            // A question in AI mode needs no closing semicolon
+                            if (workareaElement.hasClass('ai-mode'))
+                              isExecutionButtonDisabled = minifiedStatement.length <= 0
+
                             // Disable/enable the execution button
                             executeBtn.attr('disabled', isExecutionButtonDisabled ? '' : null)
+                          }
+
+                          // CQL suggestions do not apply to a question
+                          if (workareaElement.hasClass('ai-mode')) {
+                            suggestionsList.children('span.suggestion').remove()
+
+                            return
                           }
 
                           /**
@@ -5413,7 +5479,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             monaco.languages.registerCompletionItemProvider('sql', {
                               triggerCharacters: [' ', '.', '"', '*', ';'],
                               provideCompletionItems: function(model, position) {
-                                if (model != consoleEditor.getModel())
+                                if (model != consoleEditor.getModel() || workareaElement.hasClass('ai-mode'))
                                   return {
                                     suggestions: []
                                   }
@@ -7302,6 +7368,40 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           } catch (e) {
                             changePaginationSize.find('button').addClass('disabled')
                           }
+                        })
+                      }
+
+                      {
+                        let aiModeActionContainer = $(this).find('div.session-action[action="ai-mode"]')
+
+                        aiModeActionContainer.find('button.btn').click(function() {
+                          let isAIMode = !workareaElement.hasClass('ai-mode'),
+                            inputLabel = workareaElement.find(`textarea#_${cqlshSessionStatementInputID}`).parent().find('label.form-label span[mulang]')
+
+                          workareaElement.toggleClass('ai-mode', isAIMode)
+
+                          workareaElement.removeData('aiConversationID')
+
+                          aiModeActionContainer.find('span.mode').text(isAIMode ? 'AI' : 'CQL')
+
+                          try {
+                            inputLabel.attr('mulang', isAIMode ? 'ask a question about your data, e.g. how many users signed up today?' : 'execute a cql statement')
+
+                            Modules.Localization.applyLanguageSpecific(inputLabel)
+                          } catch (e) {}
+
+                          // A question gets no CQL suggestions
+                          try {
+                            consoleEditor.updateOptions({
+                              quickSuggestions: !isAIMode,
+                              suggestOnTriggerCharacters: !isAIMode
+                            })
+
+                            consoleEditor.trigger('ai-mode', 'hideSuggestWidget', {})
+                          } catch (e) {}
+
+                          // The execution button follows the mode's rules
+                          workareaElement.find(`textarea#_${cqlshSessionStatementInputID}`).trigger('input')
                         })
                       }
 

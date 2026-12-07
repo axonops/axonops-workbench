@@ -59,9 +59,14 @@ type fakeCQL struct {
 	traceRes  cqlai.QueryTrace
 	traceErr  error
 	traceN    int
-	traceIDs  []string
-	opened    int
-	started   chan struct{}
+
+	aiAnswer cqlai.AIAnswer
+	aiErr    error
+	// aiCalls are the session, conversation and text of each Ask and Reply.
+	aiCalls  [][3]string
+	traceIDs []string
+	opened   int
+	started  chan struct{}
 }
 
 func newFakeCQL() *fakeCQL { return &fakeCQL{started: make(chan struct{}, 32)} }
@@ -143,6 +148,20 @@ func (f *fakeCQL) QueryTrace(_ context.Context, _, traceID string) (cqlai.QueryT
 	f.traceN++
 	f.traceIDs = append(f.traceIDs, traceID)
 	return f.traceRes, f.traceErr
+}
+
+func (f *fakeCQL) Ask(_ context.Context, id, question string) (cqlai.AIAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.aiCalls = append(f.aiCalls, [3]string{id, "", question})
+	return f.aiAnswer, f.aiErr
+}
+
+func (f *fakeCQL) Reply(_ context.Context, id, conversationID, reply string) (cqlai.AIAnswer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.aiCalls = append(f.aiCalls, [3]string{id, conversationID, reply})
+	return f.aiAnswer, f.aiErr
 }
 
 func (f *fakeCQL) DDL(_ context.Context, id, kind, keyspace, name string) (string, error) {

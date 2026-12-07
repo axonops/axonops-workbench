@@ -18,6 +18,7 @@ import (
 
 	"github.com/axonops/axonops-workbench/internal/ipc"
 	"github.com/axonops/axonops-workbench/internal/ipc/chanscan"
+	"github.com/axonops/axonops-workbench/internal/services/aisettings"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -401,20 +402,21 @@ func (w *world) theBoundIPCServiceEmbedsNothing() error {
 
 func boundServiceTypes() map[string]reflect.Type {
 	return map[string]reflect.Type{
-		"config":    reflect.TypeFor[*config.Service](),
-		"logging":   reflect.TypeFor[*logging.Service](),
-		"crypto":    reflect.TypeFor[*crypto.Service](),
-		"keychain":  reflect.TypeFor[*keychain.Service](),
-		"files":     reflect.TypeFor[*files.Service](),
-		"sshtunnel": reflect.TypeFor[*sshtunnel.Service](),
-		"credits":   reflect.TypeFor[*credits.Service](),
-		"cqlai":     reflect.TypeFor[*cqlai.Service](),
-		"docker":    reflect.TypeFor[*docker.Service](),
-		"transform": reflect.TypeFor[*transform.Service](),
-		"toolpaths": reflect.TypeFor[*toolpaths.Service](),
-		"scripts":   reflect.TypeFor[*scripts.Service](),
-		"machineid": reflect.TypeFor[*machineid.Service](),
-		"updater":   reflect.TypeFor[*updater.Service](),
+		"config":     reflect.TypeFor[*config.Service](),
+		"logging":    reflect.TypeFor[*logging.Service](),
+		"crypto":     reflect.TypeFor[*crypto.Service](),
+		"keychain":   reflect.TypeFor[*keychain.Service](),
+		"files":      reflect.TypeFor[*files.Service](),
+		"sshtunnel":  reflect.TypeFor[*sshtunnel.Service](),
+		"credits":    reflect.TypeFor[*credits.Service](),
+		"cqlai":      reflect.TypeFor[*cqlai.Service](),
+		"docker":     reflect.TypeFor[*docker.Service](),
+		"transform":  reflect.TypeFor[*transform.Service](),
+		"toolpaths":  reflect.TypeFor[*toolpaths.Service](),
+		"scripts":    reflect.TypeFor[*scripts.Service](),
+		"machineid":  reflect.TypeFor[*machineid.Service](),
+		"updater":    reflect.TypeFor[*updater.Service](),
+		"aisettings": reflect.TypeFor[*aisettings.Service](),
 	}
 }
 

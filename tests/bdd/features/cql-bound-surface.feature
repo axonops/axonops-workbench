@@ -8,6 +8,7 @@ Feature: Bound surface of the cqlai service
 
   Scenario: The web view can call exactly these methods
     Then the cqlai service can be called from the web view only through these methods:
+      | Ask            |
       | Cancel         |
       | Close          |
       | CloseAll       |
@@ -19,6 +20,7 @@ Feature: Bound surface of the cqlai service
       | NextPage       |
       | Objects        |
       | QueryTrace     |
+      | Reply          |
       | Status         |
       | Table          |
       | Tables         |

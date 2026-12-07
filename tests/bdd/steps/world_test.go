@@ -249,6 +249,8 @@ var failureKinds = map[string]error{
 	"a cql canceled error":            cqlai.ErrCanceled,
 	"a cql no trace error":            cqlai.ErrNoTrace,
 	"a cql shut down error":           cqlai.ErrClosed,
+	"a cql ai not configured error":   cqlai.ErrAINotConfigured,
+	"a cql ai provider error":         cqlai.ErrAIProvider,
 
 	"a rejected local cluster request error": docker.ErrInvalidRequest,
 	"an unknown local cluster error":         docker.ErrNotFound,

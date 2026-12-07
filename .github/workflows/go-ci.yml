@@ -208,7 +208,6 @@ jobs:
           - { name: windows-amd64, os: windows-latest, tags: 'production' }
           # macOS: WKWebView through cgo (Xcode command line tools are on the runner).
           - { name: macos-arm64, os: macos-latest, tags: 'production' }
-          - { name: macos-amd64, os: macos-15-intel, tags: 'production' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

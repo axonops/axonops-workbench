@@ -23,12 +23,6 @@ required AxonOps.Workbench-@VERSION@-mac-arm64.dmg
 required AxonOps.Workbench-@VERSION@-mac-arm64.dmg.sha256sum
 required AxonOps.Workbench-@VERSION@-mac-arm64.pkg
 required AxonOps.Workbench-@VERSION@-mac-arm64.pkg.sha256sum
-required AxonOps.Workbench-@VERSION@-mac-x64.zip
-required AxonOps.Workbench-@VERSION@-mac-x64.zip.sha256sum
-required AxonOps.Workbench-@VERSION@-mac-x64.dmg
-required AxonOps.Workbench-@VERSION@-mac-x64.dmg.sha256sum
-required AxonOps.Workbench-@VERSION@-mac-x64.pkg
-required AxonOps.Workbench-@VERSION@-mac-x64.pkg.sha256sum
 required AxonOps.Workbench-@VERSION@-win-x64.exe
 required AxonOps.Workbench-@VERSION@-win-x64.exe.sha256sum
 required AxonOps.Workbench-@VERSION@-win-x64.msi

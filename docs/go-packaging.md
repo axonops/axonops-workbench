@@ -14,7 +14,7 @@ not been run.
 | `.github/workflows/go-ci.yml` | Parsed as YAML only; never run on GitHub |
 | Windows and macOS cross-compile (`go build`/`go vet`) | Verified from Linux (windows with cgo off, darwin with `-tags purego` and cgo off). The native macOS/cgo build and any run are not verified |
 | Linux deb, rpm, tar.gz (nfpm 2.43.1) | Built on linux/arm64; deb listed with `dpkg-deb -I/-c`, rpm headers and file list read; binary run from the extracted deb under Xvfb. x86_64 not built here |
-| macOS `.app`, zip, dmg, pkg (arm64 and x64), signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
+| macOS `.app`, zip, dmg, pkg (arm64 only), signing, notarisation | Written (`scripts/package-macos.sh`); flow exercised only with stub tools on Linux. Never run on macOS |
 | Windows NSIS installer | Built with makensis 3.11 from a cross-built exe (no warnings). Not run on Windows; signing not run |
 | Windows MSI (WiX 3) | `installer.wxs` is well-formed XML; never compiled (no WiX here), never run |
 | `.github/workflows/go-release.yml` | YAML parsed (js-yaml) and every bash step passed `bash -n`; actionlint not available offline; never run on GitHub |
@@ -87,7 +87,7 @@ Jobs: `lint` (gofmt, vet for linux gtk3, linux production, windows, darwin pureg
 `test` (`-race -tags 'bdd gtk3'`, and the packaged variant of `cmd/workbench`),
 `nodescan` (baseline), `release-build` (bundle, `make release`, `make repro-check`,
 checksum check, unsigned artifact), `compile` (linux-arm64, windows-amd64,
-macos-arm64, macos-amd64, compile only), `security` (govulncheck blocking,
+macos-arm64, compile only), `security` (govulncheck blocking,
 staticcheck and gosec informational). Workflow-level `permissions: contents: read`,
 no secrets, no hosted-action secrets, `persist-credentials: false`,
 `timeout-minutes` on every job, concurrency cancel.
@@ -107,17 +107,11 @@ Run `make release` first, then the target for the platform you built on. All tak
 |--------|---------------------------|-------|
 | `make package-linux` | `AxonOps.Workbench-<ver>-linux-{amd64,arm64}.deb`, `-{x86_64,aarch64}.rpm`, `-{x64,arm64}.tar.gz`, `.sha256sum` each | Go (nfpm runs through `go run`, or `NFPM=<path>`) |
 | `make package-windows` | `AxonOps.Workbench-<ver>-win-x64.exe` (NSIS) and `.msi` (WiX 3) | `makensis`; WiX 3 `candle` and `light` (`REQUIRE_MSI=1` fails without them, otherwise the MSI is skipped with a warning); a release built with `GOOS=windows` (cgo off works from Linux) |
-| `make package-macos` | `AxonOps.Workbench-<ver>-mac-<arch>.{zip,dmg,pkg}`, `.sha256sum` each; `<arch>` is `arm64` or `x64` from the release folder | macOS; one run per architecture; unsigned (pkg included) unless the variables below are set |
+| `make package-macos` | `AxonOps.Workbench-<ver>-mac-<arch>.{zip,dmg,pkg}`, `.sha256sum` each; `<arch>` is `arm64` (Intel Macs are not supported) | macOS; one run; unsigned (pkg included) unless the variables below are set |
 | `make sbom VERSION=x.y.z` | `sbom.spdx.json`, `sbom.cyclonedx.json` in `dist/packages` | python3; reads every `dist/workbench-*/go-modules.txt` |
 | `make check-assets VERSION=x.y.z` | none; fails when `dist/packages` differs from `packaging/assets.txt` | bash |
 
-macOS, the two architectures on one Apple silicon Mac (the x64 build is a cgo cross-build with the Xcode toolchain):
-
-```
-make release && make package-macos                                        # arm64
-make deps-node bundle stage-assets
-GOARCH=amd64 CGO_ENABLED=1 make release-build package-macos REQUIRE_CQLAI=1      # x64
-```
+macOS is built for Apple silicon only: `make release && make package-macos`.
 
 Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
 symlink (the binary resolves its real path, so the data is found), `.desktop` file, hicolor
@@ -134,7 +128,7 @@ the update dialog expects, as the Electron release did. Jobs:
 
 - `meta`: version and mode. A tag push gives the tag, `dry=false` and `publish=true`; a manual run gives `0.0.0-dryrun.<run number>`
   (or the `version` input), `dry=true` and `publish=false`. On a tag push it fails first if any of the eleven signing secrets is empty.
-- `build` (Linux amd64 and arm64 on ubuntu-24.04, macOS arm64 and x64 on macos-15, Windows x64): `make release REQUIRE_CQLAI=1`
+- `build` (Linux amd64 and arm64 on ubuntu-24.04, macOS arm64 on macos-15, Windows x64): `make release REQUIRE_CQLAI=1`
   (macOS: bundle and stage, then `release-build` with `GOARCH` for the leg), package, sign when the secrets exist,
   upload `packages-<name>` and `modules-<name>` (the `go-modules.txt` lists). The Wails CLI is not used: the shell is built
   with `go build` and the tags above.
@@ -179,7 +173,7 @@ Consequences, all covered by `internal/services/updater/assets_test.go`:
 
 - Names stay `AxonOps.Workbench-<ver>-<linux|mac|win>-<arch>.<ext>` (`packaging/assets.txt` is the list; `check-assets.sh` enforces it in the workflow).
 - `SHA256SUMS` and the SBOMs carry no platform word, so they are never offered.
-- macOS files are `-mac-arm64` and `-mac-x64`: Apple silicon is offered the arm64 set, Intel the x64 set, as in the Electron release.
+- macOS files are `-mac-arm64` only. Intel Macs are not supported; the update dialog of an Intel install falls back to listing the arm64 files, which do not run there.
 - Windows is offered the `-win-x64.exe` and `-win-x64.msi`.
 - The rpm names (`x86_64`, `aarch64`) match neither architecture word, as in the Electron release: Linux users see the deb and the tar.gz only.
   Fixing that means changing the shared renderer rule.
@@ -220,7 +214,7 @@ section. Record the data directory, the connections and their saved secrets befo
 Before any machine: take the files from the dry run (unsigned) or from a test tag (signed); verify
 `sha256sum -c SHA256SUMS` (`shasum -a 256 -c` on a Mac) and the matching `.sha256sum`.
 
-### macOS, arm64 and x64 (one Mac each; on Apple silicon the x64 build runs under Rosetta, which proves little: use an Intel Mac for x64 if one exists)
+### macOS (Apple silicon)
 
 1. `lipo -archs "AxonOps Workbench.app/Contents/MacOS/workbench"` prints `arm64` (arm64 file) or `x86_64` (x64 file).
 2. Signed builds: `codesign --verify --deep --strict -vv`, `codesign -d --entitlements - <app>` shows the keychain access groups
@@ -234,7 +228,7 @@ Before any machine: take the files from the dry run (unsigned) or from a test ta
    saved secrets are still readable (open a connection that uses one) and no new keychain prompt for the old entries, or one
    prompt that is accepted once. A refusal means the signing identity or the provisioning profile differs from the Electron app: compare step 2.
 6. Uninstall (drag to the bin): nothing in the home directory is removed.
-7. Update dialog: with the previous version installed, the dialog lists only `-mac-arm64.*` on Apple silicon, only `-mac-x64.*` on Intel, and no `sha256sum`, `sbom` or `SHA256SUMS`.
+7. Update dialog: with the previous version installed, the dialog lists only `-mac-arm64.*` on Apple silicon, and no `sha256sum`, `sbom` or `SHA256SUMS`.
 
 ### Windows (10 or 11, x64; a clean user account and one with the Electron app installed)
 

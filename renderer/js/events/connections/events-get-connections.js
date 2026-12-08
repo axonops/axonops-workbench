@@ -1309,7 +1309,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let queryContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(queryContent.search(searchValue))
+                            $(this).toggle(queryContent.includes(searchValue))
                           })
                         })
                       })
@@ -1334,7 +1334,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let blockContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(blockContent.search(searchValue))
+                            $(this).toggle(blockContent.includes(searchValue))
                           })
                         })
                       })
@@ -1365,7 +1365,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let descriptionContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(descriptionContent.search(searchValue))
+                            $(this).toggle(descriptionContent.includes(searchValue))
                           })
                         })
 

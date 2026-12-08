@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/axonops/axonops-workbench/internal/httpclient"
 	"github.com/axonops/axonops-workbench/internal/ipc"
@@ -328,12 +329,15 @@ func run() error {
 	bindServices(app, ipcSvc)
 	term := deps.Terminator()
 	quit.set(term)
-	// The keychain is read before any window shows, so the wait is short.
-	startCtx, cancelStart := context.WithTimeout(context.Background(), startKeychainTimeout)
-	newWindows(app, term, mainWindowOptionsAtStart(startCtx, runtime.GOOS, keychainSvc, func(msg string) {
-		_ = logMgr.AddLog(context.Background(), "error", msg)
-	}))
-	cancelStart()
+	mainWin := newWindows(app, term)
+	// Read once the app runs and the window exists, in the background with the
+	// keychain's own time limit, so a keychain prompt never holds the window
+	// back.
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go applySavedContentProtection(context.Background(), runtime.GOOS, keychainSvc,
+			func(on bool) { mainWin.SetContentProtection(on) },
+			func(msg string) { _ = logMgr.AddLog(context.Background(), "error", msg) })
+	})
 	installProbe(app)
 	if err := app.Run(); err != nil {
 		return err

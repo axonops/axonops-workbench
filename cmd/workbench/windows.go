@@ -5,7 +5,6 @@ import (
 	_ "embed"
 	"errors"
 	"runtime"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -61,29 +60,29 @@ func mainWindowOptions() application.WebviewWindowOptions {
 	}
 }
 
-// startKeychainTimeout bounds the keychain read made before the main window
-// exists.
-const startKeychainTimeout = 10 * time.Second
-
-// mainWindowOptionsAtStart is mainWindowOptions with the content protection
-// saved in Settings (the keychain slot, "true" when on). The renderer sends
-// the setting only when Settings is saved, so without this it was off after
-// every start. A missing slot or an error means off; an error other than a
-// missing slot is passed to logf. On Linux the setting is hidden and Wails
-// cannot apply it, so the keychain is not read there.
-func mainWindowOptionsAtStart(ctx context.Context, goos string, kc interface {
+// applySavedContentProtection turns content protection on for the main window
+// when Settings saved it on (the keychain slot holds "true"). The renderer
+// sends the setting only when Settings is saved, so without this it was off
+// after every start. It runs after the window exists, in the background, so a
+// keychain prompt never holds the window back. A missing slot or an error
+// means off; an error other than a missing slot is passed to logf. On Linux
+// the setting is hidden and Wails cannot apply it, so the keychain is not read.
+func applySavedContentProtection(ctx context.Context, goos string, kc interface {
 	Get(ctx context.Context, slot, id string) (string, error)
-}, logf func(string)) application.WebviewWindowOptions {
-	o := mainWindowOptions()
+}, protect func(on bool), logf func(string)) {
 	if goos == "linux" {
-		return o
+		return
 	}
 	v, err := kc.Get(ctx, keychain.SlotContentProtection, "")
-	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
-		logf("Content protection could not be read from the keychain; the window starts unprotected. Details: " + err.Error())
+	if err != nil {
+		if !errors.Is(err, keychain.ErrNotFound) {
+			logf("Content protection could not be read from the keychain; the window stays unprotected. Details: " + err.Error())
+		}
+		return
 	}
-	o.ContentProtectionEnabled = err == nil && v == "true"
-	return o
+	if v == "true" {
+		protect(true)
+	}
 }
 
 func introWindowOptions() application.WebviewWindowOptions {
@@ -103,15 +102,16 @@ func introWindowOptions() application.WebviewWindowOptions {
 }
 
 // newWindows creates the two windows the Electron app showed at start-up: the
-// main window (made with mainOpts), hidden until the renderer reports it is
-// initialized, and the small frameless intro window shown meanwhile (it is
-// closed by the lifecycle handshake). The hidden background-processes window
+// main window (returned), hidden until the renderer reports it is initialized,
+// and the small frameless intro window shown meanwhile (it is closed by the
+// lifecycle handshake). The hidden background-processes window
 // of Electron has no counterpart: its work is done by Go services.
-func newWindows(app *application.App, term *ipc.Terminator, mainOpts application.WebviewWindowOptions) {
-	mainWin := app.Window.NewWithOptions(mainOpts)
+func newWindows(app *application.App, term *ipc.Terminator) application.Window {
+	mainWin := app.Window.NewWithOptions(mainWindowOptions())
 	guardNavigation(mainWin, mainPage)
 	holdClose(mainWin, term)
 	guardNavigation(app.Window.NewWithOptions(introWindowOptions()), introPage)
+	return mainWin
 }
 
 // holdClose cancels the first close of the main window so the page can close

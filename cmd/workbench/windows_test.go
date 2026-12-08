@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -80,33 +81,34 @@ func (g *slotGetter) Get(_ context.Context, slot, id string) (string, error) {
 }
 
 // The content protection saved in Settings applies from the start, not only
-// after Settings is saved again. A missing slot or an error means off; an
-// error other than a missing slot is logged.
+// after Settings is saved again. It is read after the window exists, and only
+// "true" turns it on: a missing slot or an error leaves it off, and an error
+// other than a missing slot is logged.
 func TestMainWindow_AppliesSavedContentProtection(t *testing.T) {
 	for _, c := range []struct {
-		name   string
-		goos   string
-		saved  *slotGetter
-		want   bool
-		logged bool
-		reads  int
+		name    string
+		goos    string
+		saved   *slotGetter
+		applied []bool
+		logged  bool
+		reads   int
 	}{
-		{"on", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, true, false, 1},
-		{"off", "windows", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "false"}}, false, false, 1},
-		{"never set", "darwin", &slotGetter{}, false, false, 1},
-		{"not a flag", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "yes"}}, false, false, 1},
-		{"keychain unavailable", "darwin", &slotGetter{err: keychain.ErrUnavailable}, false, true, 1},
-		// Linux hides the setting and Wails cannot apply it there, so the
-		// keychain is not read before the window exists.
-		{"linux", "linux", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, false, false, 0},
+		{"on", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, []bool{true}, false, 1},
+		{"off", "windows", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "false"}}, nil, false, 1},
+		{"never set", "darwin", &slotGetter{}, nil, false, 1},
+		{"not a flag", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "yes"}}, nil, false, 1},
+		{"keychain unavailable", "darwin", &slotGetter{err: keychain.ErrUnavailable}, nil, true, 1},
+		// Linux hides the setting and Wails cannot apply it there.
+		{"linux", "linux", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, nil, false, 0},
 	} {
 		var logs []string
-		got := mainWindowOptionsAtStart(context.Background(), c.goos, c.saved, func(msg string) { logs = append(logs, msg) }).ContentProtectionEnabled
-		if got != c.want || (len(logs) > 0) != c.logged || c.saved.calls != c.reads {
-			t.Errorf("%s: ContentProtectionEnabled = %v (want %v), logs %q (want logged %v), reads %d (want %d)", c.name, got, c.want, logs, c.logged, c.saved.calls, c.reads)
+		var applied []bool
+		applySavedContentProtection(context.Background(), c.goos, c.saved, func(on bool) { applied = append(applied, on) }, func(msg string) { logs = append(logs, msg) })
+		if !slices.Equal(applied, c.applied) || (len(logs) > 0) != c.logged || c.saved.calls != c.reads {
+			t.Errorf("%s: applied %v (want %v), logs %q (want logged %v), reads %d (want %d)", c.name, applied, c.applied, logs, c.logged, c.saved.calls, c.reads)
 		}
 	}
 	if mainWindowOptions().ContentProtectionEnabled {
-		t.Error("the default main window is protected")
+		t.Error("the main window is created protected; the saved setting is applied after it exists")
 	}
 }

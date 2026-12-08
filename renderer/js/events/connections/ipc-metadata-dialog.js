@@ -1019,7 +1019,7 @@
           } catch (e) {}
         })
 
-        let updateActionStatusForUDTs
+        let updateActionStatusForUDTs, lockOriginalUDTField
 
         {
           let getFieldElement = (keyspaceUDTs = []) => {
@@ -1163,6 +1163,13 @@
               })
             }
 
+          // An existing field of a type can be renamed only: Cassandra drops no field and changes no field's type
+          lockOriginalUDTField = (row) => setTimeout(() => {
+            row.find('a[action="delete-udt"]').addClass('disabled')
+
+            row.find('input.fieldDataType, input.collectionItemType, input.collectionKeyType').attr('disabled', '').parent().css('pointer-events', 'none')
+          })
+
           updateActionStatusForUDTs = () => {
             try {
               clearTimeout(mainFunctionTimeOut)
@@ -1203,66 +1210,9 @@
                     fieldName = addDoubleQuotes(rowElement.find('input.fieldName').attr('data-original-value')),
                     fieldType = addDoubleQuotes(rowElement.find('input.fieldDataType').attr('data-original-value'))
 
-                  // Deleting a field is the first thing to be checked
-                  if (rowElement.hasClass('deleted')) {
-                    statements.push(`ALTER TYPE ${keyspaceName}.${udtName} DROP ${fieldName};`)
+                  // Cassandra cannot drop a field of a type or change its type (CASSANDRA-12443), so an existing field is only renamed
+                  if (rowElement.hasClass('deleted'))
                     continue
-                  }
-
-                  // The type of the field has been changed
-                  {
-                    let isChangeInTypeDetected = false
-
-                    try {
-                      for (let typeRelatedField of [rowElement.find('input.fieldDataType'), rowElement.find('input.collectionItemType'), rowElement.find('input.collectionKeyType')]) {
-                        let setValue = typeRelatedField.val(),
-                          originalValue = typeRelatedField.attr('data-original-value')
-
-                        if (setValue != originalValue && originalValue != undefined) {
-                          isChangeInTypeDetected = true
-                          break
-                        }
-                      }
-                    } catch (e) {}
-
-                    try {
-                      if (!isChangeInTypeDetected)
-                        throw 0
-
-                      // Second is altering the type of the field
-                      let newFieldType = rowElement.find('input.fieldDataType').val()
-
-                      if (!([newFieldType, fieldName].some((data) => data == undefined))) {
-                        try {
-                          if (['map', 'set', 'list'].some((type) => newFieldType == type))
-                            throw 0
-
-                          let finalNewFieldType = addDoubleQuotes(`${newFieldType}`)
-
-                          if (rowElement.parent().hasClass('data-udt-fields'))
-                            finalNewFieldType = `frozen<${finalNewFieldType}>`
-
-                          statements.push(`ALTER TYPE ${keyspaceName}.${udtName} ALTER ${fieldName} TYPE ${finalNewFieldType};`)
-                        } catch (e) {}
-
-                        try {
-                          if (!(['map', 'set', 'list'].some((type) => newFieldType == type)))
-                            throw 0
-
-                          let collectionItemType = addDoubleQuotes(rowElement.find('input.collectionItemType').val())
-
-                          if (`${newFieldType}` != 'map') {
-                            statements.push(`ALTER TYPE ${keyspaceName}.${udtName} ALTER ${fieldName} TYPE ${newFieldType}<${collectionItemType}>;`)
-                            throw 0
-                          }
-
-                          let collectionKeyType = addDoubleQuotes(rowElement.find('input.collectionKeyType').val())
-
-                          statements.push(`ALTER TYPE ${keyspaceName}.${udtName} ALTER ${fieldName} TYPE ${newFieldType}<${collectionKeyType}, ${collectionItemType}>;`)
-                        } catch (e) {}
-                      }
-                    } catch (e) {}
-                  }
 
                   // The field's name has been changed
                   {
@@ -1415,6 +1365,8 @@
                   let row = $(this)
 
                   row.attr('data-original-field', 'true')
+
+                  lockOriginalUDTField(row)
 
                   setTimeout(() => {
                     let dropDownMDBObject = getElementMDBObject(row.find(`div.dropdown[for-select]`), 'Dropdown')
@@ -1865,6 +1817,8 @@
                   let row = $(this)
 
                   row.attr('data-original-field', 'true')
+
+                  lockOriginalUDTField(row)
 
                   setTimeout(() => {
                     let dropDownMDBObject = getElementMDBObject(row.find(`div.dropdown[for-select]`), 'Dropdown')

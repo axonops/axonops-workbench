@@ -1,6 +1,10 @@
 package docker
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 func TestComposePorts(t *testing.T) {
 	cases := []struct {
@@ -8,8 +12,8 @@ func TestComposePorts(t *testing.T) {
 		text string
 		want Ports
 	}{
-		{"generated", composeYAML(true, []int{41000, 41001}), Ports{AxonOps: axonopsHostPort, Cassandra: 41000}},
-		{"without axonops", composeYAML(false, []int{41000}), Ports{Cassandra: 41000}},
+		{"generated", composeYAML(true, "5.0", []int{41000, 41001}), Ports{AxonOps: axonopsHostPort, Cassandra: 41000}},
+		{"without axonops", composeYAML(false, "5.0", []int{41000}), Ports{Cassandra: 41000}},
 		{"js-yaml style", "services:\n  axon-dash:\n    ports:\n      - '33787:3000'\n  cassandra-0:\n    ports:\n      - '54543:54543'\n", Ports{AxonOps: 33787, Cassandra: 54543}},
 		{"same indent list", "services:\n  cassandra-0:\n    ports:\n    - \"7000:9042\"\n    - \"7001:9043\"\n", Ports{Cassandra: 7000}},
 		{"ip prefix", "services:\n  cassandra-0:\n    ports:\n      - 127.0.0.1:7100:9042\n", Ports{Cassandra: 7100}},
@@ -28,6 +32,23 @@ func TestComposePorts(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := composePorts([]byte(c.text)); got != c.want {
 				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestComposeUsesChosenCassandraVersion(t *testing.T) {
+	e := newEnv(t)
+	for _, v := range []string{"4.0", "4.1", "5.0"} {
+		t.Run(v, func(t *testing.T) {
+			p, err := e.m.Create(context.Background(), CreateRequest{CassandraVersion: v, Nodes: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			data := e.readFile(p.Folder + "/" + composeFile)
+			want := "image: registry.axonops.com/axonops-public/axonops-docker/cassandra:" + v + "\n"
+			if n := strings.Count(data, want); n != 2 {
+				t.Fatalf("%d nodes use %q, want 2:\n%s", n, strings.TrimSpace(want), data)
 			}
 		})
 	}

@@ -89,6 +89,7 @@ func TestCreate_InvalidRequests(t *testing.T) {
 		"version text":      {CassandraVersion: "latest"},
 		"version injection": {CassandraVersion: "5.0\nimage: evil"},
 		"version long":      {CassandraVersion: "1.2.3.4"},
+		"version no image":  {CassandraVersion: "3.11"},
 		"name control":      {Name: "a\x00b"},
 		"name newline":      {Name: "a\nb"},
 		"name too long":     {Name: strings.Repeat("x", maxNameBytes+1)},
@@ -583,7 +584,7 @@ func TestStart_MigratesOldComposeWithBackup(t *testing.T) {
 
 func TestMigrate_NotNeeded(t *testing.T) {
 	for name, text := range map[string]string{
-		"new format":   composeYAML(true, []int{40001}),
+		"new format":   composeYAML(true, "5.0", []int{40001}),
 		"sed comment":  "services:\n  axon-dash:\n    # sed -i private_endpoints /etc/axonops/axon-dash.yml\n    image: x\n",
 		"no endpoints": "services:\n  axon-dash:\n    command: sed -i /etc/axonops/axon-dash.yml\n",
 	} {

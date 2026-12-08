@@ -141,7 +141,8 @@ func (m *Manager) projectDir(ctx context.Context, folder string) (string, error)
 type CreateRequest struct {
 	// Name is an optional display name.
 	Name string `json:"name"`
-	// CassandraVersion is recorded with the project; it defaults to 5.0.
+	// CassandraVersion is the image tag of every node, one of
+	// cassandraVersions; it defaults to 5.0.
 	CassandraVersion string `json:"cassandraVersion"`
 	// Nodes is the number of Cassandra nodes, 1 to 20; 0 means 3.
 	Nodes int `json:"nodes"`
@@ -157,7 +158,7 @@ func (r CreateRequest) normalize() (CreateRequest, error) {
 	if r.CassandraVersion == "" {
 		r.CassandraVersion = defaultVersion
 	}
-	if !reVersion.MatchString(r.CassandraVersion) {
+	if !slices.Contains(cassandraVersions, r.CassandraVersion) {
 		return r, ErrInvalidRequest
 	}
 	if r.Nodes == 0 {
@@ -208,7 +209,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Project, error
 	if err != nil {
 		return Project{}, ErrStorage
 	}
-	text := composeYAML(install, ports)
+	text := composeYAML(install, req.CassandraVersion, ports)
 	if err := m.files.Mkdir(ctx, rootName, folder+"/snapshots"); err != nil {
 		return Project{}, storageErr(ctx, err)
 	}

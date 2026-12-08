@@ -383,7 +383,7 @@ func TestMigrate_OtherServicesMentioningDashAreLeftAlone(t *testing.T) {
 }
 
 func TestCompose_PortsBoundToLoopback(t *testing.T) {
-	text := composeYAML(true, []int{41000, 41001})
+	text := composeYAML(true, "5.0", []int{41000, 41001})
 	for _, line := range strings.Split(text, "\n") {
 		t2 := strings.TrimSpace(line)
 		if strings.HasPrefix(t2, "- '") && len(t2) > 3 && t2[3] >= '0' && t2[3] <= '9' && strings.Contains(t2, ":") && !strings.HasPrefix(t2, "- '127.0.0.1:") {

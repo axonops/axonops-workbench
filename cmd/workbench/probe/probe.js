@@ -296,7 +296,7 @@
     add('edit-menu.selection-adds-cut-copy', b.prevented && roles(b) === 'cut,copy,paste,selectAll', roles(b))
     add('edit-menu.password-has-no-cut-copy', c.prevented && roles(c) === 'paste,selectAll', roles(c))
     add('edit-menu.read-only-has-no-cut-paste', d.prevented && roles(d) === 'copy,selectAll', roles(d))
-    add('edit-menu.other-elements-untouched', !e.prevented && sent.length === n, 'prevented=' + e.prevented)
+    add('edit-menu.other-elements-no-engine-menu', e.prevented && sent.length === n, 'prevented=' + e.prevented)
     window.IPCRenderer.send = realSend
     host.remove()
   }

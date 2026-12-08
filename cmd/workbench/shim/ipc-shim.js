@@ -180,8 +180,11 @@
   // context menu offered: Cut, Copy, Paste and Select All. The shell pops a
   // native menu up whose items run the webview's own editing commands, so the
   // clipboard never passes through the page. A field that has a menu of its own
-  // (the code editor) and every other element keep what they had; password
-  // fields offer neither Cut nor Copy. Only the main window may ask for a menu.
+  // (the code editor) keeps it; password fields offer neither Cut nor Copy.
+  // Everywhere else the engine's menu is suppressed, as Electron had none: the
+  // page's own handlers (the tree views) still run and open their menus, which
+  // a debug build's engine menu would otherwise cover. Only the main window may
+  // ask for a menu.
   function editMenuItems(target) {
     var field = target && typeof target.closest === 'function' ? target.closest('input, textarea, [contenteditable=""], [contenteditable="true"]') : null
     if (!field || field.closest('.monaco-editor')) return null
@@ -207,7 +210,10 @@
   if (!/\/intro\.html$/.test(location.pathname)) {
     document.addEventListener('contextmenu', function (e) {
       var items = editMenuItems(e.target)
-      if (!items) return
+      if (!items) {
+        e.preventDefault()
+        return
+      }
       // The engine's own menu (and the framework's) is replaced by this one.
       e.preventDefault()
       e.stopImmediatePropagation()

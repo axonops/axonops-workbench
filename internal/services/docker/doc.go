@@ -60,8 +60,9 @@
 // the image tag of every Cassandra node (the Electron template hard-coded 5.0
 // and ignored it), so it must be one the create dialog offers: 4.0, 4.1 or 5.0,
 // the tags of the AxonOps Cassandra image. The AxonOps dashboard host port is a
-// free port picked per project, like the Cassandra ports, and all of them are
-// distinct; the Electron app gave every project 33787, as the template's port
+// free port picked per project, like the Cassandra ports, and the ports of a
+// project are distinct (they are not checked against other saved projects,
+// which hold no port while stopped); the Electron app gave every project 33787, as the template's port
 // placeholders never matched, so a second project with AxonOps could not start.
 // Ports are read back from the compose file, so projects made before keep
 // 33787. Leaving AxonOps out removes opensearch and its volume as well as

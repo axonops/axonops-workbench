@@ -64,3 +64,10 @@ describe('the Delete Row/Column menu item', () => {
     expect(translation['delete row/colum']).toBeUndefined()
   })
 })
+
+describe('the content protection setting', () => {
+  // The Go build asks for no OS password when the setting is toggled
+  test('has no admin privileges hint', () => {
+    expect(read('renderer/views/index.html')).not.toContain('requires admin privileges')
+  })
+})

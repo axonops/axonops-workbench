@@ -169,7 +169,7 @@ const adapterPlugin = {
     build.onResolve({ filter: /^node:/ }, (args) => build.resolve(args.path.slice(5), { kind: args.kind, resolveDir: args.resolveDir, importer: args.importer }))
     build.onResolve({ filter: /^\.\.\/main\/(config|logging)$/ }, (args) => (shims[args.path] ? { path: shims[args.path] } : null))
     const names = [...Object.keys(adapterFiles), ...unavailableModules, ...fsModules, ...standIns]
-    build.onResolve({ filter: new RegExp(`^(${names.map((n) => n.replace(/[-/.]/g, '\\$&')).join('|')})$`) }, (args) => ({ path: args.path, namespace: 'adapter' }))
+    build.onResolve({ filter: new RegExp(`^(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')).join('|')})$`) }, (args) => ({ path: args.path, namespace: 'adapter' }))
     build.onLoad({ filter: /.*/, namespace: 'adapter' }, (args) => {
       const name = args.path
       let contents

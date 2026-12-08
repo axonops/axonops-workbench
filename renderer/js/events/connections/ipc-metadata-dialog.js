@@ -8937,7 +8937,7 @@
                         if (!isInsertionAsJSON)
                           throw 0
 
-                        subFieldName = `${subFieldName}`.replace(/"/g, '\\"')
+                        subFieldName = `${subFieldName}`.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
                         subFieldName = `"${subFieldName}"`
                       } catch (e) {}
@@ -9102,7 +9102,7 @@
                 name = addDoubleQuotes(name)
 
                 try {
-                  name = `${name}`.replace(/"/g, '\\"')
+                  name = `${name}`.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
                 } catch (e) {}
 
                 return `"${name}"`

@@ -339,7 +339,7 @@
       var pre = keys[i].slice(0, star), post = keys[i].slice(star + 1)
       if (sub.indexOf(pre) === 0 && sub.length >= pre.length + post.length && sub.slice(sub.length - post.length) === post) {
         var t = pickTarget(exp[keys[i]])
-        return t && t.replace('*', sub.slice(pre.length, sub.length - post.length))
+        return t && t.split('*').join(sub.slice(pre.length, sub.length - post.length))
       }
     }
     return null

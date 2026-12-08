@@ -7871,7 +7871,7 @@ let updateActionStatusForInsertRow,
                               <span mulang="extra" capitalize></span>
                               <ion-icon name="right-arrow-filled"></ion-icon>
                             </span>
-                            <button type="button" id="${aggregateFunctionsBtnID}" data-column-name="${$(node).attr('name')}" class="btn btn-light btn-rounded btn-sm ripple-surface-dark aggregate-functions-btn" style="width: 40px;"><ion-icon name="cogs" style="font-size: 150%; margin-right: 0; transform: translateX(-5px);"></ion-icon></button>
+                            <button type="button" id="${aggregateFunctionsBtnID}" data-column-name="${escapeHTMLAttribute($(node).attr('name'))}" class="btn btn-light btn-rounded btn-sm ripple-surface-dark aggregate-functions-btn" style="width: 40px;"><ion-icon name="cogs" style="font-size: 150%; margin-right: 0; transform: translateX(-5px);"></ion-icon></button>
                             <div class="dropdown" multiple for-select="${aggregateFunctionsBtnID}" style="position: absolute; left: 45px; top: 0;">
                             <button class="btn dropdown-toggle" type="button" data-mdb-toggle="dropdown"></button>
                             <ul class="dropdown-menu for-aggregate-functions top-margin less multiple">
@@ -7993,7 +7993,7 @@ let updateActionStatusForInsertRow,
                           let orderType = $(node).attr('is-reversed') == 'true' ? 'desc' : 'asc'
 
                           $(node).find('div.input-group').find('div.input-group-text.for-aggregate-functions').append($(`
-                            <button type="button" class="btn btn-light btn-rounded btn-sm ripple-surface-dark column-order-type disabled" style="margin-right: -5px;" data-column-name="${$(node).attr('name')}" data-original-order="${orderType}" data-current-order="${orderType}" disabled><ion-icon name="sort-${orderType}" style="margin-right: 0px;"></ion-icon> <span>${orderType}</span></button>
+                            <button type="button" class="btn btn-light btn-rounded btn-sm ripple-surface-dark column-order-type disabled" style="margin-right: -5px;" data-column-name="${escapeHTMLAttribute($(node).attr('name'))}" data-original-order="${orderType}" data-current-order="${orderType}" disabled><ion-icon name="sort-${orderType}" style="margin-right: 0px;"></ion-icon> <span>${orderType}</span></button>
                             `).click(function(_, internal = false) {
                             let isActive = $(this).hasClass('active-order'),
                               currentOrder = !isActive ? 'inactive' : $(this).attr('data-current-order'),

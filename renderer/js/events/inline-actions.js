@@ -51,9 +51,9 @@
       delay = parseInt($(this).attr('data-click-delay'))
 
     if (isNaN(delay))
-      $(target).click()
+      $(document).find(target).click()
     else
-      setTimeout(() => $(target).click(), delay)
+      setTimeout(() => $(document).find(target).click(), delay)
   })
 
   $(document).on('click', '[data-click-do]', function() {

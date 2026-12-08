@@ -1712,6 +1712,9 @@ let addDoubleQuotes = (text) => {
 
 let escapeSingleQuotes = (text) => text.replace(/(^|[^'])'([^']|$)/g, "$1''$2")
 
+// Quoted CQL identifiers may hold any character, so they are escaped before going into markup
+let escapeHTMLAttribute = (text) => `${text ?? ''}`.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
 let getBlobType = (blobHEXString, callback) => {
   let blobBytes = []
 

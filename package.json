@@ -91,7 +91,7 @@
     "zxcvbn": "^4.4.2"
   },
   "overrides": {
-    "dompurify": "^3.4.14",
+    "dompurify": "^3.5.0",
     "browserslist": "^4.28.8",
     "undici": "^8.10.1",
     "@istanbuljs/load-nyc-config": {

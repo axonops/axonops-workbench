@@ -75,9 +75,8 @@ func TestCreate_Defaults_AndWithoutAxonOps(t *testing.T) {
 			t.Errorf("compose still has %q", n)
 		}
 	}
-	// As in the Electron app, the opensearch service stays.
-	if !strings.Contains(data, "image: opensearchproject/opensearch") {
-		t.Error("opensearch was dropped")
+	if strings.Contains(data, "opensearch") {
+		t.Error("compose still has opensearch")
 	}
 }
 

@@ -81,3 +81,19 @@ func TestComposeAxonOpsPortIsPerCluster(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeWithoutAxonOpsOmitsOpenSearch(t *testing.T) {
+	text := composeYAML(false, "5.0", 0, []int{41000})
+	for _, s := range []string{"opensearch", "  axon-server:", "  axon-dash:"} {
+		if strings.Contains(text, s) {
+			t.Errorf("compose without AxonOps mentions %q:\n%s", s, text)
+		}
+	}
+	if !strings.Contains(text, "volumes:\n  cassandra-0:\n") {
+		t.Errorf("volumes are wrong:\n%s", text)
+	}
+	with := composeYAML(true, "5.0", 41001, []int{41000})
+	if !strings.Contains(with, "  opensearch:\n    image: opensearchproject/opensearch") || !strings.Contains(with, "volumes:\n  opensearch:\n") {
+		t.Errorf("compose with AxonOps lacks opensearch:\n%s", with)
+	}
+}

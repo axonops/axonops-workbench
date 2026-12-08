@@ -112,23 +112,26 @@ const composeNode = `  cassandra-%[1]d:
       start_period: 60s
 `
 
-// composeYAML renders the project file: the OpenSearch service, the AxonOps
-// services (unless left out) with the dashboard on axonopsPort, one Cassandra service per port with the image
-// of the given Cassandra version, and the volumes. Node 0 uses ports[0]. When AxonOps is left out the Electron app
-// removed axon-dash, axon-server and "elasticsearch", but the template's
-// service is named opensearch, so that one stayed (and its volume); this is
-// kept, see the follow-up in doc.go.
+// composeYAML renders the project file: the OpenSearch and AxonOps services
+// (unless AxonOps is left out) with the dashboard on axonopsPort, one
+// Cassandra service per port with the image of the given Cassandra version,
+// and the volumes. Node 0 uses ports[0]. OpenSearch is only used by
+// axon-server, so it and its volume go with AxonOps; the Electron app
+// removed a service called "elasticsearch" instead, which left opensearch.
 func composeYAML(installAxonOps bool, version string, axonopsPort int, ports []int) string {
 	var b strings.Builder
 	b.WriteString(composeHead)
-	b.WriteString(composeOpenSearch)
 	if installAxonOps {
+		b.WriteString(composeOpenSearch)
 		fmt.Fprintf(&b, composeAxonOps, axonopsPort)
 	}
 	for i, p := range ports {
 		fmt.Fprintf(&b, composeNode, i, p, version)
 	}
-	b.WriteString("volumes:\n  opensearch:\n")
+	b.WriteString("volumes:\n")
+	if installAxonOps {
+		b.WriteString("  opensearch:\n")
+	}
 	for i := range ports {
 		fmt.Fprintf(&b, "  cassandra-%d:\n", i)
 	}

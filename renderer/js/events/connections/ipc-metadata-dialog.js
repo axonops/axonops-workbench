@@ -1165,7 +1165,7 @@
 
           // An existing field of a type can be renamed only: Cassandra drops no field and changes no field's type
           lockOriginalUDTField = (row) => setTimeout(() => {
-            row.find('a[action="delete-udt"]').addClass('disabled')
+            row.find('a[action="delete-udt"]').addClass('disabled').attr({ tabindex: '-1', 'aria-disabled': 'true' })
 
             row.find('input.fieldDataType, input.collectionItemType, input.collectionKeyType').attr('disabled', '').parent().css('pointer-events', 'none')
           })
@@ -1451,6 +1451,10 @@
                     }
 
                     $(this).find(`a[action="delete-udt"]`).click(function() {
+                      // An existing field cannot be dropped
+                      if (row.attr('data-original-field') != undefined)
+                        return
+
                       row.toggleClass('deleted')
 
                       try {
@@ -1902,6 +1906,10 @@
                     }
 
                     $(this).find(`a[action="delete-udt"]`).click(function() {
+                      // An existing field cannot be dropped
+                      if (row.attr('data-original-field') != undefined)
+                        return
+
                       row.toggleClass('deleted')
 
                       try {

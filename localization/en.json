@@ -789,7 +789,7 @@
       "the keychain or the configuration file could not be written; see the log for the cause": "the keychain or the configuration file could not be written; see the log for the cause",
       "the stored key has been removed": "the stored key has been removed",
       "mode": "mode",
-      "in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it": "in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it",
+      "in AI mode the editor takes a question in plain language and answers with CQL. Nothing runs until you click Run; a statement that reads then runs without a confirmation, and one that may change data or schema asks for confirmation first": "in AI mode the editor takes a question in plain language and answers with CQL. Nothing runs until you click Run; a statement that reads then runs without a confirmation, and one that may change data or schema asks for confirmation first",
       "ask a question about your data, e.g. how many users signed up today?": "ask a question about your data, e.g. how many users signed up today?",
       "thinking": "thinking",
       "run": "run",

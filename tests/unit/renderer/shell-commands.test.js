@@ -55,3 +55,17 @@ describe('the search boxes of a work area', () => {
     expect(shows('selectfromusers', '.*')).toBe(false)
   })
 })
+
+// The schema tree's context menu, taken from the source as it is
+describe('the context menu of a system keyspace', () => {
+  const match = /if \(isSystemKeyspace\)\n\s+(.+)$/m.exec(source)
+  const filter = new Function('commands', 'contextMenu', `${match[1]}\nreturn { commands, contextMenu }`)
+
+  test('offers no Drop Keyspace', () => {
+    const drop = { action: 'dropKeyspace' }, alter = { action: 'alterKeyspace' }
+    const { commands, contextMenu } = filter({ ddl: [alter, drop] }, [])
+
+    expect(commands.ddl).toEqual([alter])
+    expect(contextMenu).toEqual([])
+  })
+})

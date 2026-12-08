@@ -2751,7 +2751,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   ])
 
                                   if (isSystemKeyspace)
-                                    contextMenu = contextMenu.filter((item) => item.action != 'dropKeyspace')
+                                    commands.ddl = commands.ddl.filter((item) => item.action != 'dropKeyspace')
                                 } catch (e) {}
 
                                 // If the node type is a column

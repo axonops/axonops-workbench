@@ -2648,7 +2648,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   })
 
                                   commands.dml.push({
-                                    label: I18next.capitalize(I18next.t('delete row/colum')),
+                                    label: I18next.capitalize(I18next.t('delete row/column')),
                                     action: 'insertRow',
                                     click: `() => views.main.webContents.send('delete-row-column', {
                                                  tableName: '${clickedNode.attr('name')}',

@@ -259,7 +259,6 @@
       "delete data older than timestamp": "حذف البيانات الأقدم من الطابع الزمني",
       "delete item": "حذف العنصر",
       "delete local cluster": "حذف العنقود المحلي",
-      "delete row/colum": "حدف صف/عمود",
       "delete row/column": "حذف صف/عمود",
       "delete schema snapshot": "حذف النسخة الاحتياطية للمخطط",
       "delete selected snapshots": "حذف النسخ الاحتياطية المحددة",

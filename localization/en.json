@@ -269,7 +269,6 @@
       "delete data older than timestamp": "delete data older than timestamp",
       "delete item": "delete item",
       "delete local cluster": "delete local cluster",
-      "delete row/colum": "delete row/colum",
       "delete row/column": "delete row/column",
       "delete schema snapshot": "delete schema snapshot",
       "delete selected snapshots": "delete selected snapshots",

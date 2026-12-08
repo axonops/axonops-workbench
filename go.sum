@@ -2,8 +2,8 @@ github.com/anthropics/anthropic-sdk-go v1.79.1 h1:R+DGl2fpI8mIg7OGjEEHpr1WN7HOja
 github.com/anthropics/anthropic-sdk-go v1.79.1/go.mod h1:x+lPk/cCl48uRegeP0hlYYBN1b7bEBTveInIMgLicnY=
 github.com/apache/cassandra-gocql-driver/v2 v2.2.0 h1:t/tcCpYdBQuyPy0E52SNsyKRG/61Pv2V8+429gKYKzw=
 github.com/apache/cassandra-gocql-driver/v2 v2.2.0/go.mod h1:YrDMQWYKILVs27u3u0VOdOqssyx5FnIaVEisehz7KL8=
-github.com/axonops/cqlai v0.4.7-0.20261207184854-97ea99921c90 h1:c0NttPX3j1rOp6zOL+6b+gXapoLqinrcfHLB30THOv8=
-github.com/axonops/cqlai v0.4.7-0.20261207184854-97ea99921c90/go.mod h1:AzchonKR/ZPPKmVERcQIZZwhNs28N/KgkgD777//YOk=
+github.com/axonops/cqlai v0.4.7 h1:bn12iMtw6Y/FQqpWvKVNw05Wk8VTMvmc6ESLvU47JRA=
+github.com/axonops/cqlai v0.4.7/go.mod h1:AzchonKR/ZPPKmVERcQIZZwhNs28N/KgkgD777//YOk=
 github.com/bahlo/generic-list-go v0.2.0 h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
 github.com/bahlo/generic-list-go v0.2.0/go.mod h1:2KvAjgMlE5NNynlg/5iLrrCCZ2+5xWbdbCW3pNTGyYg=
 github.com/buger/jsonparser v1.6.1 h1:I0phFv0PlbLHnM7TZAVjZ2MJ2/eWRTDyuO7GLR98IEs=

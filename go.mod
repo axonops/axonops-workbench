@@ -7,7 +7,7 @@ ignore node_modules
 
 require (
 	github.com/apache/cassandra-gocql-driver/v2 v2.2.0
-	github.com/axonops/cqlai v0.4.7-0.20261207184854-97ea99921c90
+	github.com/axonops/cqlai v0.4.7
 	github.com/cucumber/godog v0.16.0
 	github.com/danieljoos/wincred v1.2.3
 	github.com/godbus/dbus/v5 v5.2.2

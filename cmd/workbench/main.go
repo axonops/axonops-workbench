@@ -328,7 +328,12 @@ func run() error {
 	bindServices(app, ipcSvc)
 	term := deps.Terminator()
 	quit.set(term)
-	newWindows(app, term, mainWindowOptionsAtStart(context.Background(), keychainSvc))
+	// The keychain is read before any window shows, so the wait is short.
+	startCtx, cancelStart := context.WithTimeout(context.Background(), startKeychainTimeout)
+	newWindows(app, term, mainWindowOptionsAtStart(startCtx, runtime.GOOS, keychainSvc, func(msg string) {
+		_ = logMgr.AddLog(context.Background(), "error", msg)
+	}))
+	cancelStart()
 	installProbe(app)
 	if err := app.Run(); err != nil {
 		return err

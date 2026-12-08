@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"runtime"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -59,15 +61,27 @@ func mainWindowOptions() application.WebviewWindowOptions {
 	}
 }
 
+// startKeychainTimeout bounds the keychain read made before the main window
+// exists.
+const startKeychainTimeout = 10 * time.Second
+
 // mainWindowOptionsAtStart is mainWindowOptions with the content protection
 // saved in Settings (the keychain slot, "true" when on). The renderer sends
 // the setting only when Settings is saved, so without this it was off after
-// every start.
-func mainWindowOptionsAtStart(ctx context.Context, kc interface {
+// every start. A missing slot or an error means off; an error other than a
+// missing slot is passed to logf. On Linux the setting is hidden and Wails
+// cannot apply it, so the keychain is not read there.
+func mainWindowOptionsAtStart(ctx context.Context, goos string, kc interface {
 	Get(ctx context.Context, slot, id string) (string, error)
-}) application.WebviewWindowOptions {
+}, logf func(string)) application.WebviewWindowOptions {
 	o := mainWindowOptions()
+	if goos == "linux" {
+		return o
+	}
 	v, err := kc.Get(ctx, keychain.SlotContentProtection, "")
+	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
+		logf("Content protection could not be read from the keychain; the window starts unprotected. Details: " + err.Error())
+	}
 	o.ContentProtectionEnabled = err == nil && v == "true"
 	return o
 }
@@ -91,8 +105,8 @@ func introWindowOptions() application.WebviewWindowOptions {
 // newWindows creates the two windows the Electron app showed at start-up: the
 // main window (made with mainOpts), hidden until the renderer reports it is
 // initialized, and the small frameless intro window shown meanwhile (it is
-// closed by the lifecycle handshake). The hidden background-processes window of Electron
-// has no counterpart: its work is done by Go services.
+// closed by the lifecycle handshake). The hidden background-processes window
+// of Electron has no counterpart: its work is done by Go services.
 func newWindows(app *application.App, term *ipc.Terminator, mainOpts application.WebviewWindowOptions) {
 	mainWin := app.Window.NewWithOptions(mainOpts)
 	guardNavigation(mainWin, mainPage)

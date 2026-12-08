@@ -62,29 +62,48 @@ func TestWindowIcon_IsThePNGTheRendererShips(t *testing.T) {
 	}
 }
 
-type slotGetter map[string]string
+type slotGetter struct {
+	values map[string]string
+	err    error // returned instead of a value when set
+	calls  int
+}
 
-func (g slotGetter) Get(_ context.Context, slot, id string) (string, error) {
-	if v, ok := g[slot]; ok && id == "" {
+func (g *slotGetter) Get(_ context.Context, slot, id string) (string, error) {
+	g.calls++
+	if g.err != nil {
+		return "", g.err
+	}
+	if v, ok := g.values[slot]; ok && id == "" {
 		return v, nil
 	}
 	return "", keychain.ErrNotFound
 }
 
 // The content protection saved in Settings applies from the start, not only
-// after Settings is saved again.
+// after Settings is saved again. A missing slot or an error means off; an
+// error other than a missing slot is logged.
 func TestMainWindow_AppliesSavedContentProtection(t *testing.T) {
 	for _, c := range []struct {
-		saved slotGetter
-		want  bool
+		name   string
+		goos   string
+		saved  *slotGetter
+		want   bool
+		logged bool
+		reads  int
 	}{
-		{slotGetter{keychain.SlotContentProtection: "true"}, true},
-		{slotGetter{keychain.SlotContentProtection: "false"}, false},
-		{slotGetter{}, false},
-		{slotGetter{keychain.SlotContentProtection: "yes"}, false},
+		{"on", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, true, false, 1},
+		{"off", "windows", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "false"}}, false, false, 1},
+		{"never set", "darwin", &slotGetter{}, false, false, 1},
+		{"not a flag", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "yes"}}, false, false, 1},
+		{"keychain unavailable", "darwin", &slotGetter{err: keychain.ErrUnavailable}, false, true, 1},
+		// Linux hides the setting and Wails cannot apply it there, so the
+		// keychain is not read before the window exists.
+		{"linux", "linux", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, false, false, 0},
 	} {
-		if got := mainWindowOptionsAtStart(context.Background(), c.saved).ContentProtectionEnabled; got != c.want {
-			t.Errorf("saved %v: ContentProtectionEnabled = %v, want %v", c.saved, got, c.want)
+		var logs []string
+		got := mainWindowOptionsAtStart(context.Background(), c.goos, c.saved, func(msg string) { logs = append(logs, msg) }).ContentProtectionEnabled
+		if got != c.want || (len(logs) > 0) != c.logged || c.saved.calls != c.reads {
+			t.Errorf("%s: ContentProtectionEnabled = %v (want %v), logs %q (want logged %v), reads %d (want %d)", c.name, got, c.want, logs, c.logged, c.saved.calls, c.reads)
 		}
 	}
 	if mainWindowOptions().ContentProtectionEnabled {

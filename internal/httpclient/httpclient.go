@@ -101,6 +101,27 @@ func NewClient(o Options) (*http.Client, error) {
 	return &http.Client{Transport: t, Timeout: o.Timeout, CheckRedirect: o.CheckRedirect}, nil
 }
 
+// NewClientOrFailing is NewClient for a client made once at start-up: when the
+// client cannot be made it returns the error and a client whose every request
+// fails with that error before reaching the network, so a bad CA bundle fails
+// the requests that need the client instead of stopping the application.
+func NewClientOrFailing(o Options) (*http.Client, error) {
+	c, err := NewClient(o)
+	if err != nil {
+		return &http.Client{Transport: failingTransport{err: err}}, err
+	}
+	return c, nil
+}
+
+type failingTransport struct{ err error }
+
+func (t failingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body != nil {
+		_ = r.Body.Close()
+	}
+	return nil, t.err
+}
+
 func firstSet(vals ...string) string {
 	for _, v := range vals {
 		if v = strings.TrimSpace(v); v != "" {

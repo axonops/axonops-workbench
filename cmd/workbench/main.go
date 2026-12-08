@@ -139,10 +139,12 @@ func run() error {
 	}
 	defer closeCQLDriver()
 	// Every request to an AI provider goes through the application's client,
-	// so the proxy and CA settings apply to them.
-	aiHTTP, err := httpclient.NewClient(httpclient.Options{KeepAlives: true})
+	// so the proxy and CA settings apply to them. An unusable CA bundle does
+	// not stop the app: it is logged and every AI request fails with it, as
+	// update checks do.
+	aiHTTP, err := httpclient.NewClientOrFailing(httpclient.Options{KeepAlives: true})
 	if err != nil {
-		return err
+		_ = logMgr.AddLog(context.Background(), "error", "The HTTP client for AI providers could not be made; AI requests will fail. Details: "+err.Error())
 	}
 	aiSettingsMgr := aisettings.NewManager(store, keys, aisettings.WithProber(aiProber{probe: cqlai.NewAIProbe(), client: aiHTTP}),
 		aisettings.WithLog(func(ctx context.Context, msg string) { _ = logMgr.AddLog(ctx, "error", msg) }))

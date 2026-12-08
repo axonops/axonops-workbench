@@ -4512,7 +4512,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           })
 
                           try {
-                            let isClearCommand = (['clear', 'cls']).some((command) => statement.startsWith(minifyText(command)))
+                            let isClearCommand = (['clear', 'cls']).some((command) => minifyText(statement).startsWith(minifyText(command)))
 
                             if (!isClearCommand)
                               throw 0

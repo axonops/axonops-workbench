@@ -9,12 +9,6 @@ import (
 // composeFile is the file name inside a project folder.
 const composeFile = "docker-compose.yml"
 
-// axonopsHostPort is the host port of the AxonOps dashboard in the template.
-// The Electron template had placeholders for a random one, but the template
-// that shipped had a literal port and the replacement never matched, so every
-// project got this one; the behaviour is kept. See the follow-up in doc.go.
-const axonopsHostPort = 33787
-
 const composeHead = `services:
 `
 
@@ -119,17 +113,17 @@ const composeNode = `  cassandra-%[1]d:
 `
 
 // composeYAML renders the project file: the OpenSearch service, the AxonOps
-// services (unless left out), one Cassandra service per port with the image
+// services (unless left out) with the dashboard on axonopsPort, one Cassandra service per port with the image
 // of the given Cassandra version, and the volumes. Node 0 uses ports[0]. When AxonOps is left out the Electron app
 // removed axon-dash, axon-server and "elasticsearch", but the template's
 // service is named opensearch, so that one stayed (and its volume); this is
 // kept, see the follow-up in doc.go.
-func composeYAML(installAxonOps bool, version string, ports []int) string {
+func composeYAML(installAxonOps bool, version string, axonopsPort int, ports []int) string {
 	var b strings.Builder
 	b.WriteString(composeHead)
 	b.WriteString(composeOpenSearch)
 	if installAxonOps {
-		fmt.Fprintf(&b, composeAxonOps, axonopsHostPort)
+		fmt.Fprintf(&b, composeAxonOps, axonopsPort)
 	}
 	for i, p := range ports {
 		fmt.Fprintf(&b, composeNode, i, p, version)

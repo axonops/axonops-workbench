@@ -51,9 +51,6 @@
 // output says a port or name "is already in use". A project's compose file is
 // migrated on start when it is an old one that set the AxonOps server with a
 // sed command (a backup docker-compose.yml.bak.<yyyymmddhh> is kept).
-// Leaving AxonOps out removes axon-dash and axon-server but not opensearch,
-// because the Electron code removed a service called
-// "elasticsearch" that the template does not have.
 //
 // Changed on purpose. IsRunning asks the selected tool instead of always
 // docker, and matches the compose project label exactly instead of a substring
@@ -67,16 +64,18 @@
 // distinct; the Electron app gave every project 33787, as the template's port
 // placeholders never matched, so a second project with AxonOps could not start.
 // Ports are read back from the compose file, so projects made before keep
-// 33787. Delete refuses a project that has containers (ErrRunning; stop it
-// first) where Electron removed the folder and left them running; it writes the
-// list first and removes the folder after, so a cancelled delete cannot leave a
-// listed project without its compose file. A tool that is missing or cannot run
-// does not block a delete; a probe that times out does. The ports in the
-// generated compose file are published on 127.0.0.1 only (Electron published
-// them on every interface); files of projects made before this are not
-// rewritten. The migration of old compose files puts the server address after
-// the last item of an existing environment block and reads it from the sed
-// replacement text.
+// 33787. Leaving AxonOps out removes opensearch and its volume as well as
+// axon-dash and axon-server; the Electron code removed a service called
+// "elasticsearch" that the template does not have, so opensearch stayed. Delete
+// refuses a project that has containers (ErrRunning; stop it first) where
+// Electron removed the folder and left them running; it writes the list first
+// and removes the folder after, so a cancelled delete cannot leave a listed
+// project without its compose file. A tool that is missing or cannot run does
+// not block a delete; a probe that times out does. The ports in the generated
+// compose file are published on 127.0.0.1 only (Electron published them on
+// every interface); files of projects made before this are not rewritten. The
+// migration of old compose files puts the server address after the last item of
+// an existing environment block and reads it from the sed replacement text.
 //
 // The generated compose file is a local sandbox and says so: it turns off
 // the OpenSearch security plugin (DISABLE_SECURITY_PLUGIN=true) and sets

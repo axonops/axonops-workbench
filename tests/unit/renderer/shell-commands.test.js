@@ -69,3 +69,21 @@ describe('the context menu of a system keyspace', () => {
     expect(contextMenu).toEqual([])
   })
 })
+
+// The query tracing table and chart, taken from the source as they are
+describe('the query tracing of a statement', () => {
+  const events = [
+    { source: '10.0.0.1', source_elapsed: 100 },
+    { source: '10.0.0.2', source_elapsed: 40 },
+    { source: '10.0.0.1', source_elapsed: 350 },
+    { source: '10.0.0.2', source_elapsed: 90 }
+  ]
+
+  test('gives each row the time since the previous event of the same node', () => {
+    const [, expression] = /sourceActivity\.source_elapsed_new = (.+)$/m.exec(source)
+    const delta = new Function('sourceActivity', 'result', 'index', `return ${expression}`)
+
+    expect(events.map((event, index) => delta(event, events, index))).toEqual(['0.10ms', '0.04ms', '0.25ms', '0.05ms'])
+  })
+
+})

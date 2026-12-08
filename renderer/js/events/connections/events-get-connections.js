@@ -1828,7 +1828,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                                   sourceActivity.event_id = `${formatTimeUUID(sourceActivity.event_id, true)}`
 
-                                  sourceActivity.source_elapsed_new = `${((index == 0 ? sourceActivity.source_elapsed : sourceActivity.source_elapsed - result[index - 1].source_elapsed) / 1000).toFixed(2)}ms`
+                                  sourceActivity.source_elapsed_new = `${((sourceActivity.source_elapsed - (result.slice(0, index).reverse().find((activity) => activity.source == sourceActivity.source) || { source_elapsed: 0 }).source_elapsed) / 1000).toFixed(2)}ms`
 
                                   return sourceActivity
                                 })

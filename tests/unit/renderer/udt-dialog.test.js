@@ -4,9 +4,17 @@ const path = require('path')
 // The Alter UDT dialog, taken from the source as it is. Cassandra accepts ALTER TYPE ... ADD and RENAME only: dropping
 // a field is not supported and changing a field's type was removed (CASSANDRA-12443)
 const source = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'renderer', 'js', 'events', 'connections', 'ipc-metadata-dialog.js'), 'utf8')
-const builder = source.slice(source.indexOf('updateActionStatusForUDTs = () => {'), source.indexOf('updateActionStatusForUDTs = () => {') + 8000)
+// The statement builder runs from its start to where it hands the statements to the editor
+const builderStart = source.indexOf('updateActionStatusForUDTs = () => {')
+const builderEnd = source.indexOf('actionEditor.setValue(statements.join(OS.EOL))', builderStart)
+const builder = source.slice(builderStart, builderEnd)
 
 describe('the statements of the Alter UDT dialog', () => {
+  test('are found in the source', () => {
+    expect(builderStart).toBeGreaterThan(-1)
+    expect(builderEnd).toBeGreaterThan(builderStart)
+  })
+
   test('never drop a field', () => {
     expect(builder).not.toMatch(/ALTER TYPE \$\{keyspaceName\}\.\$\{udtName\} DROP/)
   })

@@ -65,20 +65,43 @@ describe('the Delete Row/Column menu item', () => {
   })
 })
 
+// The main window's page and the import dialog's rows, rendered in jsdom
+const page = new DOMParser().parseFromString(read('renderer/views/index.html'), 'text/html')
+const importRow = () => {
+  const workspaces = read('renderer/js/events/workspaces.js')
+  const start = workspaces.indexOf('element = `', workspaces.indexOf('importWorkspacesDefaultPathCheckboxInputID')) + 'element = `'.length
+  const template = workspaces.slice(start, workspaces.indexOf('`', start))
+  // Every name the template reads gets a placeholder
+  const scope = new Proxy({}, { has: () => true, get: (_, key) => key === Symbol.unscopables ? undefined : key == 'workspace' ? { name: 'w', path: 'p' } : 'x' })
+  const html = new Function('scope', 'with (scope) { return `' + template + '` }')(scope)
+  const table = document.createElement('table')
+
+  table.innerHTML = `<tbody>${html}</tbody>`
+  return table
+}
+
 describe('the content protection setting', () => {
   // The Go build asks for no OS password when the setting is toggled
   test('has no admin privileges hint', () => {
-    expect(read('renderer/views/index.html')).not.toContain('requires admin privileges')
+    const setting = page.querySelector('input#contentProtection').closest('div.row')
+
+    expect(setting).not.toBeNull()
+    expect([...setting.querySelectorAll('[mulang]')].map((e) => e.getAttribute('mulang'))).not.toContainEqual(expect.stringContaining('admin privileges'))
+    expect(page.querySelector('[mulang*="admin privileges"]')).toBeNull()
   })
 })
 
 describe('the import workspaces dialog', () => {
   // 2.0 always copies an imported workspace into the default location, so the Default Path choice is not shown
   test('hides the Default Path column header', () => {
-    expect(read('renderer/views/index.html')).toMatch(/<th [^>]*hidden[^>]*><input [^>]*id="importWorkspacesDefaultPathCheckbox"/)
+    expect(page.querySelector('#importWorkspacesDefaultPathCheckbox').closest('th').hidden).toBe(true)
   })
 
-  test('hides the Default Path cell of each workspace', () => {
-    expect(read('renderer/js/events/workspaces.js')).toMatch(/<td [^>]*hidden[^>]*>\s*<input type="checkbox" id="_\$\{importWorkspacesDefaultPathCheckboxInputID\}"/)
+  test('hides the Default Path cell of each workspace and shows the others', () => {
+    const row = importRow()
+    const cell = row.querySelector('input[for-default-path]').closest('td')
+
+    expect(cell.hidden).toBe(true)
+    expect(row.querySelector('input[for-selection]').closest('td').hidden).toBe(false)
   })
 })

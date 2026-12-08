@@ -262,7 +262,6 @@
       "delete data older than timestamp": "מחק נתונים ישנים יותר מהחותמת זמן",
       "delete item": "מחק פריט",
       "delete local cluster": "מחיקת אשכול מקומי",
-      "delete row/colum": "מחק שורה/עמודה",
       "delete row/column": "מחק שורה/עמודה",
       "delete schema snapshot": "מחיקת תצלום בזק של סכימה",
       "delete selected snapshots": "מחיקת תצלומי בזק שנבחרו",

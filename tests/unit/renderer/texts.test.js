@@ -48,3 +48,19 @@ describe('the AI query mode tooltip', () => {
       expect(translation[key]).toBeTruthy()
   })
 })
+
+describe('the Delete Row/Column menu item', () => {
+  test('uses the spelled-out key', () => {
+    const source = read('renderer/js/events/connections/events-get-connections.js')
+
+    expect(source).toContain(`I18next.t('delete row/column')`)
+    expect(source).not.toContain(`'delete row/colum'`)
+  })
+
+  test.each(files)('%s has the label and not the misspelled key', (file) => {
+    const translation = translationOf(file)
+
+    expect(translation['delete row/column']).toBeTruthy()
+    expect(translation['delete row/colum']).toBeUndefined()
+  })
+})

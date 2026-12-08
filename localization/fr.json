@@ -262,7 +262,6 @@
       "delete data older than timestamp": "supprimer les données antérieures à l'horodatage",
       "delete item": "supprimer l'élément",
       "delete local cluster": "Supprimer le cluster local",
-      "delete row/colum": "supprimer ligne/colonne",
       "delete row/column": "supprimer ligne/colonne",
       "delete schema snapshot": "Supprimer l’instantané du schéma",
       "delete selected snapshots": "Supprimer les instantanés sélectionnés",

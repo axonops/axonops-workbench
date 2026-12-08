@@ -262,7 +262,6 @@
       "delete data older than timestamp": "删除早于时间戳的数据",
       "delete item": "删除项目",
       "delete local cluster": "删除本地集群",
-      "delete row/colum": "删除行/列",
       "delete row/column": "删除行/列",
       "delete schema snapshot": "删除 Schema 快照",
       "delete selected snapshots": "删除选定的快照",

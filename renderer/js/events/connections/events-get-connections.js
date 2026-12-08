@@ -1738,7 +1738,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             try {
                               let initTime = 0
 
-                              elapsedTime = groupedResult[source].reduce((accumulator, activity) => accumulator + Math.abs(activity.source_elapsed), initTime)
+                              elapsedTime = groupedResult[source].reduce((accumulator, activity) => Math.max(accumulator, Math.abs(activity.source_elapsed)), initTime)
                             } catch (e) {}
 
                             elapsedTime = (elapsedTime / 1000)

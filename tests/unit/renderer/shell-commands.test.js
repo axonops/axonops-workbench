@@ -86,4 +86,12 @@ describe('the query tracing of a statement', () => {
     expect(events.map((event, index) => delta(event, events, index))).toEqual(['0.10ms', '0.04ms', '0.25ms', '0.05ms'])
   })
 
+  test('gives each node its largest elapsed time in the chart', () => {
+    const [, expression] = /elapsedTime = (groupedResult\[source\]\.reduce\(.+)$/m.exec(source)
+    const elapsedOf = new Function('groupedResult', 'source', 'initTime', `return ${expression}`)
+    const groupedResult = { '10.0.0.1': [events[0], events[2]], '10.0.0.2': [events[1], events[3]] }
+
+    expect(elapsedOf(groupedResult, '10.0.0.1', 0)).toBe(350)
+    expect(elapsedOf(groupedResult, '10.0.0.2', 0)).toBe(90)
+  })
 })

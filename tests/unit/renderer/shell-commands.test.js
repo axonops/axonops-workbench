@@ -30,3 +30,28 @@ describe('typed shell commands the renderer handles', () => {
     expect(isClearCommand(statement, minifyText)).toBe(false)
   })
 })
+
+// The query tracing, session and CQL description search boxes, taken from the source as they are
+describe('the search boxes of a work area', () => {
+  const toggles = [...source.matchAll(/\$\(this\)\.toggle\((\w+Content)(\..+searchValue\))\)$/gm)]
+    .map(([, name, rest]) => ({ name, shows: new Function(name, 'searchValue', `return ${name}${rest}`) }))
+
+  test('are all found', () => {
+    expect(toggles.map((toggle) => toggle.name)).toEqual(['queryContent', 'blockContent', 'descriptionContent'])
+  })
+
+  test.each(['queryContent', 'blockContent', 'descriptionContent'])('%s: show what matches, wherever it matches', (name) => {
+    const { shows } = toggles.find((toggle) => toggle.name == name)
+
+    expect(shows('selectfromusers', 'select')).toBe(true)
+    expect(shows('selectfromusers', 'users')).toBe(true)
+    expect(shows('selectfromusers', 'insert')).toBe(false)
+  })
+
+  test.each(['queryContent', 'blockContent', 'descriptionContent'])('%s: take the text as text, not a pattern', (name) => {
+    const { shows } = toggles.find((toggle) => toggle.name == name)
+
+    expect(shows('count(*)', 'count(*)')).toBe(true)
+    expect(shows('selectfromusers', '.*')).toBe(false)
+  })
+})

@@ -53,8 +53,7 @@
 // sed command (a backup docker-compose.yml.bak.<yyyymmddhh> is kept). Every
 // project gets the same AxonOps dashboard host port, 33787, because the
 // template's port placeholders never matched; the Cassandra ports are random
-// and distinct. The version given to Create is only recorded; the image is
-// the template's. Leaving AxonOps out removes axon-dash and axon-server but
+// and distinct. Leaving AxonOps out removes axon-dash and axon-server but
 // not opensearch, because the Electron code removed a service called
 // "elasticsearch" that the template does not have.
 //
@@ -62,9 +61,12 @@
 // docker, and matches the compose project label exactly instead of a
 // substring of the whole listing. The docker group check reads the process's
 // groups instead of parsing `groups`. Folder IDs, versions, names and node
-// counts are validated here, not trusted from the renderer. Delete refuses a
-// project that has containers (ErrRunning; stop it first) where Electron
-// removed the folder and left them running; it writes the list first and
+// counts are validated here, not trusted from the renderer. The version
+// given to Create is the image tag of every Cassandra node (the Electron
+// template hard-coded 5.0 and ignored it), so it must be one the create
+// dialog offers: 4.0, 4.1 or 5.0, the tags of the AxonOps Cassandra image.
+// Delete refuses a project that has containers (ErrRunning; stop it first)
+// where Electron removed the folder and left them running; it writes the list first and
 // removes the folder after, so a cancelled delete cannot leave a listed
 // project without its compose file. A tool that is missing or cannot run
 // does not block a delete; a probe that times out does. The ports in the

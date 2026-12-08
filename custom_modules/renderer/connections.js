@@ -859,13 +859,13 @@ let checkConnectivity = (connectionID, callback) => {
 }
 
 /**
- * Tell that the scripts of a connection are skipped, as the Go build does not run them
+ * Tell that the cqlsh.rc scripts of a connection are skipped, as the Go build runs only approved connection programs
  *
  * @Parameters:
  * {string} `type` either `pre` or `post`
  */
 let warnScriptsSkipped = (type) => {
-  setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t(type)])), I18next.capitalizeFirstLetter(I18next.replaceData('$data-connection scripts are not supported in this build and have been skipped', [I18next.t(type)])) + '.', 'warning'), 50)
+  setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t(type)])), I18next.capitalizeFirstLetter(I18next.replaceData('$data-connection scripts in cqlsh.rc are not run; add the program from the terminal button of the connection card and approve it once', [I18next.t(type)])) + '.', 'warning'), 50)
 }
 
 /**

@@ -109,7 +109,7 @@
       "an error has occurred while executing $data-connection scripts of connection [b]$data[/b]": "Produciuse un erro ao executar scripts de conexión $data de conexión [b]$data[/b]",
       "an error has occurred while executing $data-connection scripts of the connection": "Produciuse un erro ao executar scripts de conexión $data da conexión",
       "an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system": "Produciuse un erro con teclas secretas, consulte os permisos da aplicación e asegúrese de que a función keychain está dispoñible no seu sistema",
-      "$data-connection scripts are not supported in this build and have been skipped": "$data-connection scripts are not supported in this build and have been skipped",
+      "$data-connection scripts in cqlsh.rc are not run; add the program from the terminal button of the connection card and approve it once": "$data-connection scripts in cqlsh.rc are not run; add the program from the terminal button of the connection card and approve it once",
       "connection programs": "connection programs",
       "these programs run with your user rights, without further questions, and only while enabled. Choose only programs you trust": "these programs run with your user rights, without further questions, and only while enabled. Choose only programs you trust",
       "before connecting": "before connecting",

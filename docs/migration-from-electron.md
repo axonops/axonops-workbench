@@ -34,7 +34,7 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 | SSH host keys | A host key is trusted the first time it is seen and the connection is refused when it changes later. |
 | Vault and OpenBao | The token is the one you give the app; it is never read from `VAULT_TOKEN`, `BAO_TOKEN` or `~/.vault-token`. Plain `http` is accepted for local addresses only. |
 | Content protection and AI assistant switches | The operating system password prompt is gone. The switches apply when the settings are saved, and content protection is applied again at each start. |
-| `COPY` encoding | An `ENCODING` other than UTF-8 fails the statement. The Electron release accepted the option and did not read it. |
+| `COPY` options | `DATETIMEFORMAT`, `BOOLSTYLE`, `DECIMALSEP`, `THOUSANDSSEP`, `BEGINTOKEN`, `ENDTOKEN`, `FLOATPRECISION`, `DOUBLEPRECISION`, `SKIPCOLS` and `CONFIGFILE`, and an `ENCODING` other than UTF-8, fail the whole statement. The Electron release accepted these options, ignored them and ran the `COPY`. `ERRFILE` is accepted and ignored. |
 | Linux launcher | The window class is `axonops-workbench`. There is no AppImage (there was none before) and no `--no-sandbox` flag. |
 
 ## What did not come across
@@ -53,12 +53,11 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 
 ## Not supported in either release
 
-The Electron release did not support these either; they are listed so that statements copied from cqlsh are not a surprise.
+The Electron release did not support this either; it is listed so that statements copied from cqlsh are not a surprise.
 
 | Feature | Detail |
 |---------|--------|
 | CQL shell commands | `CAPTURE`, `SHOW`, `LOGIN` and a typed `SOURCE` answer "not available in this build". The Execute file button replaces `SOURCE`. |
-| `COPY` options | `DATETIMEFORMAT`, `BOOLSTYLE`, `DECIMALSEP`, `THOUSANDSSEP`, `BEGINTOKEN` and `ENDTOKEN` fail the statement. `ERRFILE` is accepted and ignored. |
 
 ## Building from source
 

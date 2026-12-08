@@ -355,7 +355,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
         dataCenterStructure = {
           id: dataCenterID,
           parent: dataCentersID,
-          text: `DC: ${dataCenterName} (${(Object.keys(dataCenter) || []).length})`,
+          text: `DC: ${EscapeHTML(dataCenterName)} (${(Object.keys(dataCenter) || []).length})`,
           type: 'default',
           state: {
             opened: false,
@@ -381,7 +381,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
           rackStructure = {
             id: rackID,
             parent: dataCenterID,
-            text: `Rack: ${rackName} (${rack.length})`,
+            text: `Rack: ${EscapeHTML(rackName)} (${rack.length})`,
             type: 'default',
             state: {
               opened: false,
@@ -401,7 +401,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
             rackNodeStructure = {
               id: rackNodeID,
               parent: rackID,
-              text: `${rackNode.address} (${nodeStatus.length <= 0 ? 'N/A' : nodeStatus.slice(1).toUpperCase()})`,
+              text: `${EscapeHTML(rackNode.address)} (${nodeStatus.length <= 0 ? 'N/A' : nodeStatus.slice(1).toUpperCase()})`,
               type: 'default',
               state: {
                 opened: false,
@@ -1484,7 +1484,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
               treeStructure.core.data.push({
                   id: fieldID,
                   parent: userTypeID,
-                  text: `<span>${field}</span>: <span>${EscapeHTML(type)}</span>`,
+                  text: `<span>${EscapeHTML(field)}</span>: <span>${EscapeHTML(type)}</span>`,
                   type: 'default'
                 })
 
@@ -1575,7 +1575,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
               treeStructure.core.data.push({
                   id: argumentID,
                   parent: argumentsID,
-                  text: `<span>${argument}</span>: <span>${EscapeHTML(type)}</span>`,
+                  text: `<span>${EscapeHTML(argument)}</span>: <span>${EscapeHTML(type)}</span>`,
                   type: 'default'
                 })
 
@@ -1624,10 +1624,10 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
             // Define the attributes' text
             let attributes = [
               `Deterministic: <span class="material-icons for-treeview">${aggregate.deterministic ? 'check' : 'close'}</span>`,
-              `Final Function: <span>${aggregate.final_func}</span>`,
-              `Initial Condition: <span>${aggregate.initial_condition}</span>`,
+              `Final Function: <span>${EscapeHTML(aggregate.final_func)}</span>`,
+              `Initial Condition: <span>${EscapeHTML(aggregate.initial_condition)}</span>`,
               `Return Type: <span>${EscapeHTML(aggregate.return_type)}</span>`,
-              `State Function: <span>${aggregate.state_func}</span>`,
+              `State Function: <span>${EscapeHTML(aggregate.state_func)}</span>`,
               `State Type: <span>${EscapeHTML(aggregate.state_type)}</span>`
             ]
 
@@ -1826,7 +1826,7 @@ let buildTreeview = async (metadata, ignoreTitles = false, _workspaceID = '', _c
       treeStructure.core.data.push({
         id: roleID,
         parent: roleObject.is_superuser ? superUsersID : standardUsersID,
-        text: `${roleObject.role}`,
+        text: `${EscapeHTML(roleObject.role)}`,
         type: 'default',
         'icon': normalizePath(Path.join(extraIconsPath, 'user_definitions.png'))
       })

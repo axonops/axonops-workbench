@@ -52,41 +52,8 @@ $(document).ready(() => IPCRenderer.on('extra-resources-path', async (_, path) =
   // Adopt the set path
   extraResourcesPath = path
 
-  // Make sure resources are exist in the correct place
-  try {
-    // Get the app's path
-    let appPath = await IPCRenderer.invoke('app-path:get'),
-      // Define the process type and the associated folders and files
-      processTypes = {
-        // Those files will be checked and created if not exist
-        ensureFile: [
-          ['config', 'app-config.cfg'],
-          ['data', 'localclusters', 'localclusters.json'],
-          ['data', 'logging', 'log.tmp'],
-          ['data', 'workspaces', 'workspaces.json']
-        ]
-      }
-
-    try {
-      /**
-       * For the process `ensureFile`
-       *
-       * Ensure all files exist in parallel
-       */
-      await Promise.all(processTypes.ensureFile.map(async (file) => {
-        try {
-          let basePath = (file[1] == 'logging') ? appPath : (extraResourcesPath || appPath)
-          await FS.ensureFile(Path.join(basePath, ...file))
-        } catch (e) {}
-      }))
-    } catch (e) {} finally {
-      // Now call the `pre-initialize` event for `document`
-      setTimeout(() => $(document).trigger('pre-initialize'))
-    }
-  } catch (e) {
-    // Now call the `pre-initialize` event for `document`
-    setTimeout(() => $(document).trigger('pre-initialize'))
-  }
+  // The main process creates and owns the config and data files
+  setTimeout(() => $(document).trigger('pre-initialize'))
 
   try {
     IPCRenderer.removeAllListeners('extra-resources-path')
@@ -99,7 +66,7 @@ $(document).on('pre-initialize', async () => {
    * Utility files
    * They have global functions that are used throughout the app
    */
-  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'app'])
+  for (let file of ['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'app'])
     $.ajax({ async: false, url: Path.join(__dirname, '..', 'js', 'utils', `${file}.js`), dataType: 'script' })
 
   /**
@@ -152,40 +119,10 @@ $(document).on('pre-initialize', async () => {
     loadScript(Path.join(__dirname, '..', 'js', `${file}.js`))
 
   /**
-   * Extra checking process
-   * Merge the shipped new config file with the old
-   *
-   * Get the app's path
+   * Now call the `initialization` event for `document`
+   * This event will load and initialize the entire app; the main process owns the config file, so there is no old file to merge
    */
-  let appPath = await IPCRenderer.invoke('app-path:get'),
-    // Define the old config file's path
-    oldConfigFilePath = Path.join((extraResourcesPath || appPath), 'config', 'app-config.cfg'),
-    // Define the new config file's path
-    newConfigFilePath = Path.join(appPath, 'config', 'app-config.cfg')
-
-  try {
-    // If the old and new config files' paths' are not the same then skip this try-catch block
-    if (oldConfigFilePath != newConfigFilePath)
-      throw 0
-
-    /**
-     * Now call the `initialization` event for `document`
-     * This event will load and initialize the entire app after getting the path of the extra resources
-     */
-    setTimeout(() => $(document).trigger('initialize'))
-
-    // Skip the upcoming code
-    return
-  } catch (e) {}
-
-  // Merge the two config files, and wait for the callback function to be triggerd
-  Modules.Config.mergeConfigFiles(oldConfigFilePath, newConfigFilePath, () => {
-    /**
-     * Now call the `initialization` event for `document`
-     * This event will load and initialize the entire app after getting the path of the extra resources
-     */
-    setTimeout(() => $(document).trigger('initialize'))
-  })
+  setTimeout(() => $(document).trigger('initialize'))
 })
 
 // Initialize the logging system
@@ -235,7 +172,10 @@ $(document).on('initialize', () => {
 
         $(`div.row.for-logging-info div.logs-info button`).click(function() {
           try {
-            Open($(this).data('path'))
+            // The folder is named by kind and the main process finds it
+            return IPCRenderer.invoke('shell:open-folder', {
+              kind: 'logs'
+            }).catch(() => {})
           } catch (e) {}
         })
       })
@@ -279,83 +219,14 @@ $(document).on('initialize', () => {
       if (!isAIAssistantEnabled)
         return
 
-      // Point at the hidden area
-      let hiddenAreaElement = $('div.main.hidden-area'),
-        // Point at the web view element
-        webviewAIAssistant = $('webview#ai_assistant_webview'),
-        // Point at the web view's navigation's container
-        webviewNavigationContainer = hiddenAreaElement.find('div.webview-navigation'),
-        // Point at the container of the extra actions
-        webviewMoreActionsContainer = hiddenAreaElement.find('div.webview-more-actions'),
-        // Point at the loading element
-        loadingPage = hiddenAreaElement.find('div.loading-page')
-
-      // Point at different buttons related to the hidden area
-      let buttons = {}; // This semicolon is critical here
-
-      // Define the names, loop and point at the buttons
-      ['back', 'forward', 'more', 'refresh', 'logout'].forEach((button) => {
-        buttons[button] = webviewNavigationContainer.add(webviewMoreActionsContainer).find(`div.nav[action="${button}"] button`)
+      // The Go build has no tag for remote pages: the assistant is shown in a window of its own, which Go allows for the assistant's server only
+      $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).click(() => {
+        IPCRenderer.invoke('webview:open', {
+          url: Modules.Consts.URLS.AIAssistantServer
+        }).catch(() => showToast(I18next.capitalize(I18next.t('open in window')), I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
       })
 
-      // Update the web view element `src` with the AI Assistant's server URL
-      // webviewAIAssistant.attr('src', Modules.Consts.URLS.AIAssistantServer)
-
-      // Show/hide the loading spinner based on the status
-      webviewAIAssistant
-        .on('did-start-loading', () => loadingPage.addClass('show'))
-        .on('did-stop-loading', () => loadingPage.removeClass('show'))
-
-      // Go back one page
-      buttons.back.click(() => {
-        try {
-          webviewAIAssistant[0].goBack()
-        } catch (e) {}
-      })
-
-      // Go forward one page
-      buttons.forward.click(() => {
-        try {
-          webviewAIAssistant[0].goForward()
-        } catch (e) {}
-      })
-
-      // Click the `more` button
-      buttons.more.click(() => {
-        // Show/hide the more actions container
-        $(webviewMoreActionsContainer).toggleClass('show')
-
-        // Show the transparent background which prevent interacting with the webview
-        $('div.body div.hidden-area div.content div.more-list-bg').toggle()
-
-        // When clicking outside the more actions container
-        $(webviewMoreActionsContainer).oneClickOutside({
-          callback: () => {
-            // Hide the container
-            $(webviewMoreActionsContainer).removeClass('show')
-
-            // Hide the transparent background
-            $('div.body div.hidden-area div.content div.more-list-bg').hide()
-          },
-          calledFromClickInsideHandler: true
-        })
-      })
-
-      // Refresh the entire webview
-      buttons.refresh.click(() => {
-        try {
-          webviewAIAssistant[0].reloadIgnoringCache()()
-        } catch (e) {}
-      })
-
-      // Logout from the AxonOps AI Chat
-      // buttons.logout.click(() => webviewAIAssistant.attr('src', `${(new URL(Modules.Consts.URLS.AIAssistantServer)).origin}/logout`))
-
-      // Check and enable/disable the back/forward buttons based on the status
-      globalTrackers.intervals.webviewButtonCheck = setInterval(() => {
-        buttons.back.toggleClass('disabled', !webviewAIAssistant[0].canGoBack())
-        buttons.forward.toggleClass('disabled', !webviewAIAssistant[0].canGoForward())
-      }, 500)
+      return
     })
   } catch (e) {}
 })
@@ -970,6 +841,10 @@ $(document).on('initialize', () => {
                     // Point at the input field
                     input = $(`[info-section="${_section}"][info-key="${_key}"]`)
 
+                  // A file picked in the Go build is held in the main process and shown by name only, so the config's value must not replace it
+                  if (typeof input.data('stagedRef') == 'string')
+                    continue
+
                   // Try to set the value using the `setValue` method
                   try {
                     input.val(optionValue)
@@ -999,8 +874,8 @@ $(document).on('initialize', () => {
                     try { let tm = mdbObjectsIndex.get(input[0]); if (tm) tooltipLookup = tm['Tooltip'] } catch (_e) {}
                     let tooltipObject = tooltipLookup ? [{ object: tooltipLookup }] : []
 
-                    // If the path to the file is invalid or inaccessible then don't adopt it
-                    if (!pathIsAccessible(optionValue)) {
+                    // If the path to the file is invalid or inaccessible then don't adopt it; the Go build cannot check a saved path, so only an empty one is treated as unset
+                    if (`${optionValue}`.length <= 0) {
                       // Clear the input's value
                       input.val('')
 
@@ -1053,6 +928,10 @@ $(document).on('initialize', () => {
 
                 // If the input section is `none` then skip it and move to the next key/option
                 if (section_ == 'none')
+                  return
+
+                // A picked file of the Go build is kept as it is
+                if (typeof $(this).data('stagedRef') == 'string')
                   return
 
                 try {
@@ -1375,8 +1254,8 @@ $(document).on('initialize', () => {
   try {
     // Define the events files folder path
     let eventsFilesPath = Path.join(__dirname, '..', 'js', 'events'),
-      // Attempt to read the files insid-e the folder
-      eventsFiles = FS.readdirSync(eventsFilesPath)
+      // Attempt to read the files insid-e the folder; a bundled page (Go build) has the list embedded at build time
+      eventsFiles = (window.__goAssets != undefined ? window.__goAssets.list(eventsFilesPath) : undefined) || FS.readdirSync(eventsFilesPath)
 
     // Loop through events files
     eventsFiles.forEach((eventFile) => {
@@ -1397,7 +1276,6 @@ $(document).on('initialize', () => {
 })
 
 // Clear the temporary files and folders created by the app and its binaries
-$(document).on('initialize', () => clearTemp())
 
 // Get the view content's ID from the main thread
 $(document).on('initialize', () => IPCRenderer.on('view-content-id', (_, contentID) => {
@@ -1516,16 +1394,19 @@ $(document).on('initialize', () => {
    *
    * Get the app's path
    */
-  IPCRenderer.invoke('app-path:get').then((appPath) => {
+  // The Go build has no file system or SQLite here; its service answers the same rows
+  let loadCredits = Promise.all([IPCRenderer.invoke('credits:list'), IPCRenderer.invoke('credits:licenses')]).then(([credits, licenses]) => ({
+      credits,
+      licenses
+    }))
+
+  loadCredits.then(({
+    credits,
+    licenses
+  }) => {
     try {
       // Point at the credits' container in the modal
-      let creditsContainer = $('div.modal#appAbout').find('div.modal-section[section="credits"]'),
-        // Connect with the associated database
-        database = new SQLite3(Path.join(appPath, 'data', 'credits.db')),
-        // Get all records inside the `credits` table
-        credits = database.prepare('SELECT * FROM credits ORDER BY license ASC, name ASC').all(),
-        // Get all records inside the `licenses` table
-        licenses = database.prepare('SELECT * FROM licenses').all()
+      let creditsContainer = $('div.modal#appAbout').find('div.modal-section[section="credits"]')
 
       // Add general license's content to specified `pre` elements
       $('div.modal#appAbout').find('pre[license]').each(function() {
@@ -1584,7 +1465,7 @@ $(document).on('initialize', () => {
         }))
       }
     } catch (e) {}
-  })
+  }).catch(() => {})
 
   // Enable the click event and opening of external links
   $('span.link.general').add($('div.modal#appAbout').find('span.link')).click(function() {
@@ -1611,7 +1492,6 @@ $(document).on('initialize', () => {
     // NOTE: In case we've faced the multi-selection bug on Linux we can enable this line
     setTimeout(() => {
       $('span[selection-feature]').hide()
-      $('div.modal-section div.drag-drop-workspaces').unbind('click').css('cursor', 'default')
     }, 1000)
   } catch (e) {}
 })
@@ -1705,17 +1585,25 @@ $(document).on('initialize', () => {
 
 // Send the `loaded` event to the main thread, and show the `About` dialog/modal
 $(document).on('initialize', () => {
-  $('div#moreAbout').children('div[data-version]:not([data-version="binaries"])').each(function() {
-    try {
-      let version = process.versions[$(this).attr('data-version')]
+  // The Go build reports its own runtime and framework, not Electron's
+  let loadVersions = IPCRenderer.invoke('app:info').then((info) => ({
+      go: info.go,
+      wails: info.wails
+    }))
 
-      if (version == undefined) {
-        $(this).hide()
-        throw 0
-      }
+  loadVersions.catch(() => ({})).then((versions) => {
+    $('div#moreAbout').children('div[data-version]:not([data-version="binaries"])').each(function() {
+      try {
+        let version = versions[$(this).attr('data-version')]
 
-      $(this).children('span').text(version)
-    } catch (e) {}
+        if (version == undefined || version == '') {
+          $(this).hide()
+          throw 0
+        }
+
+        $(this).children('span').text(version)
+      } catch (e) {}
+    })
   })
 
   Modules.Config.getConfig((config) => {
@@ -1729,6 +1617,57 @@ $(document).on('initialize', () => {
     $(document).ready(() => $(document).trigger('checkForUpdates'))
   })
 })
+
+/**
+ * Show the plain-text release notes of an update in an element
+ * Lines starting with `#` become headings and the ones starting with `-` or `*` list items; everything else is a paragraph
+ * Only `textContent` is assigned, so nothing in the notes can add markup, a link or a script
+ *
+ * @Parameters:
+ * {object} `container` the jQuery element to fill
+ * {string} `notes` the notes
+ */
+let renderPlainReleaseNotes = (container, notes) => {
+  let root = container.empty()[0],
+    list = null
+
+  for (let line of `${notes}`.split('\n')) {
+    line = line.replace(/\*\*|__|`/g, '').trim()
+
+    if (line.length <= 0) {
+      list = null
+      continue
+    }
+
+    let heading = /^#{1,6}\s+(.*)$/.exec(line),
+      item = /^[-*]\s+(.*)$/.exec(line),
+      element
+
+    if (heading != null) {
+      list = null
+      element = document.createElement('h6')
+      element.textContent = heading[1]
+    } else if (item != null) {
+      if (list == null) {
+        list = document.createElement('ul')
+        root.appendChild(list)
+      }
+
+      element = document.createElement('li')
+      // GitHub appends "in <address>" to each generated entry
+      element.textContent = `${item[1].replace(/\s*in\s*https.+/gi, '').replace(/\.+$/, '')}.`
+      list.appendChild(element)
+
+      continue
+    } else {
+      list = null
+      element = document.createElement('p')
+      element.textContent = line
+    }
+
+    root.appendChild(element)
+  }
+}
 
 $(document).on('checkForUpdates', function(e, manualCheck = false) {
   IPCRenderer.invoke('check-app-format').then((info) => {
@@ -1756,6 +1695,19 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
         return
 
       Modules.Update.checkForUpdates((result) => {
+        // The Go build reports a failed check; otherwise it would read as having the latest version
+        try {
+          if (!manualCheck || !result.error)
+            throw 0
+
+          showToast(I18next.capitalize(I18next.t('check for updates')), I18next.capitalizeFirstLetter(I18next.t('failed to check for updates')) + '.', 'failure')
+
+          $('button#checkNowForUpdates').removeClass('checking disabled')
+          $(`div[check-result]`).removeClass('show')
+
+          return
+        } catch (e) {}
+
         try {
           ignoreTheUpdate = !result.updateAvailable || (result.dismissed && !manualCheck),
             checkResult = result.updateAvailable ? `there's a new update!` : `you've the latest version`
@@ -1813,6 +1765,17 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
 
             changeLog = changeLog.trim()
 
+            // The Go build gets the notes as plain text: they are put into elements as text, never parsed as HTML or Markdown
+            if (result.releaseInfo.plainText === true) {
+              let content = appUpdateModal.find('div.changelog-content')
+
+              renderPlainReleaseNotes(content, changeLog)
+
+              content.show().parent().parent().toggle(content.text().trim().length > 0)
+
+              throw 0
+            }
+
             changeLog = Marked.parse(changeLog)
 
             appUpdateModal.find('div.changelog-content').html(`${changeLog}`).show(function() {
@@ -1846,7 +1809,7 @@ $(document).on('checkForUpdates', function(e, manualCheck = false) {
             let platform = OS.platform(),
               architectures = [...(OS.arch() == 'x64' ? ['x64', 'amd64'] : [OS.arch()])],
               assetPlatform = (platform == 'win32') ? 'win' : (platform == 'darwin' ? 'mac' : platform),
-              assets = result.releaseInfo.assets.filter((asset) => minifyText(asset.name).includes(assetPlatform) && !`${asset.name}`.search('sha256')) || [],
+              assets = result.releaseInfo.assets.filter((asset) => minifyText(asset.name).includes(assetPlatform) && !`${asset.name}`.toLowerCase().includes('sha256')) || [],
               assetsContainer = appUpdateModal.find(`div.card[content="assets"] div.card-body`)
 
             let filterdAssets = [...assets]

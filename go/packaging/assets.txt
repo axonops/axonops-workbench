@@ -1,0 +1,38 @@
+# Files a release carries, by name. @VERSION@ is the version without the v.
+# Read by scripts/check-assets.sh (the release workflow) and by the updater
+# test (internal/services/updater/assets_test.go), which checks the names
+# against the rules the update dialog uses to pick a download:
+# renderer/js/init.js, "assetPlatform" and "architectures".
+#   required  the release is incomplete without it
+#   optional  may be absent (no entry uses it now)
+required AxonOps.Workbench-@VERSION@-linux-amd64.deb
+required AxonOps.Workbench-@VERSION@-linux-amd64.deb.sha256sum
+required AxonOps.Workbench-@VERSION@-linux-x86_64.rpm
+required AxonOps.Workbench-@VERSION@-linux-x86_64.rpm.sha256sum
+required AxonOps.Workbench-@VERSION@-linux-x64.tar.gz
+required AxonOps.Workbench-@VERSION@-linux-x64.tar.gz.sha256sum
+required AxonOps.Workbench-@VERSION@-linux-arm64.deb
+required AxonOps.Workbench-@VERSION@-linux-arm64.deb.sha256sum
+required AxonOps.Workbench-@VERSION@-linux-aarch64.rpm
+required AxonOps.Workbench-@VERSION@-linux-aarch64.rpm.sha256sum
+required AxonOps.Workbench-@VERSION@-linux-arm64.tar.gz
+required AxonOps.Workbench-@VERSION@-linux-arm64.tar.gz.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-arm64.zip
+required AxonOps.Workbench-@VERSION@-mac-arm64.zip.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-arm64.dmg
+required AxonOps.Workbench-@VERSION@-mac-arm64.dmg.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-arm64.pkg
+required AxonOps.Workbench-@VERSION@-mac-arm64.pkg.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-x64.zip
+required AxonOps.Workbench-@VERSION@-mac-x64.zip.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-x64.dmg
+required AxonOps.Workbench-@VERSION@-mac-x64.dmg.sha256sum
+required AxonOps.Workbench-@VERSION@-mac-x64.pkg
+required AxonOps.Workbench-@VERSION@-mac-x64.pkg.sha256sum
+required AxonOps.Workbench-@VERSION@-win-x64.exe
+required AxonOps.Workbench-@VERSION@-win-x64.exe.sha256sum
+required AxonOps.Workbench-@VERSION@-win-x64.msi
+required AxonOps.Workbench-@VERSION@-win-x64.msi.sha256sum
+required SHA256SUMS
+required sbom.spdx.json
+required sbom.cyclonedx.json

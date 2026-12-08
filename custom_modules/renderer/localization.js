@@ -54,8 +54,15 @@ let loadLocalization = (callback) => {
 
   // Go through the localization folder and get all JSON files there
   try {
-    // Read the localization folder directory and get the list of its files/languages
-    let languages = FS.readdirSync(localizationPath)
+    /**
+     * Read the localization folder directory and get the list of its files/languages
+     * A bundled page (Go build) has the list and the files embedded at build time
+     */
+    let assets = typeof window != 'undefined' ? window.__goAssets : undefined,
+      languages = assets != undefined ? assets.list(localizationPath) : undefined
+
+    if (languages == undefined)
+      languages = FS.readdirSync(localizationPath)
 
     // Loop through files/languages
     for (let language of languages) {
@@ -68,8 +75,8 @@ let loadLocalization = (callback) => {
 
       // Read the content of the current file and push it if needed
       try {
-        // Read the content using `JSONFile` module
-        let langObject = JSONFile.readFileSync(Path.join(localizationPath, language))
+        // Read the content using `JSONFile` module, or take the embedded copy
+        let langObject = (assets != undefined ? assets.json(Path.join(localizationPath, language)) : undefined) || JSONFile.readFileSync(Path.join(localizationPath, language))
 
         // Get the language name
         let langName = langObject.title,

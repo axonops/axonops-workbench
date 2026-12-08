@@ -1,0 +1,4 @@
+36893 /workspace/spike/wails/spike --page /renderer/views/index.html --results evidenc rss_kb=180640
+36945 /usr/lib/aarch64-linux-gnu/webkit2gtk-4.1/WebKitNetworkProcess 2 16  rss_kb=51420
+36947 /usr/lib/aarch64-linux-gnu/webkit2gtk-4.1/WebKitWebProcess 4 16  rss_kb=481616
+total_rss_kb=713676 (sum over tree; shared pages double counted)

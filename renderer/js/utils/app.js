@@ -145,79 +145,284 @@ let getMachineID = async () => {
   // Final result which be returned
   let machineID = ''
 
-  /**
-   * Get the unique machine's ID
-   * Set the `original` property to `true` to avoid getting a hashed value (sha-256)
-   */
+  // The Go build answers with a hash of the machine's ID; the raw ID never reaches the page
   try {
-    machineID = await MachineID({
-      original: true // Set to `true`; to return the original ID value of the machine rather than a hashed value (SHA-256)
-    })
+    machineID = await IPCRenderer.invoke('machine:id')
   } catch (e) {
     try {
       errorLog(e, 'functions')
     } catch (e) {}
   }
 
-  // Return the machine ID
-  return machineID
+  return machineID || ''
 }
 
 /**
- * Clear the temporary files and folders created by the app and its binaries
- * It is called only once in the initialization process of the app
+ * The point of the last mouse press in the window, which is where a context menu opens in the Go build
+ * (Electron opened its menu at the cursor by itself)
  */
-let clearTemp = () => {
-  // Define the OS temp folder
-  let tempFolder = OS.tmpdir()
+let lastPointer = {
+  x: 0,
+  y: 0
+}
 
-  // Add log about this process
-  try {
-    addLog(`Clear temporary files from the last session`, 'process')
-  } catch (e) {}
+try {
+  document.addEventListener('mousedown', (event) => lastPointer = {
+    x: Math.max(0, Math.round(event.clientX)),
+    y: Math.max(0, Math.round(event.clientY))
+  }, true)
+} catch (e) {}
 
-  // Read the temp folder and get all items (files and folders) in it
-  FS.readdir(tempFolder, (err, items) => {
-    // If any error has occurred then end this process
-    if (err) {
-      try {
-        errorLog(err, 'functions')
-      } catch (e) {}
-
-      return
+/**
+ * Read the payload object literal of a menu item's `click` string
+ * The string is built by the renderer itself: an arrow function that sends an event name and an object of keys and values
+ * It is never evaluated: only `'text'` (with the usual backslash escapes), `true`, `false` and whole numbers are understood
+ *
+ * @Parameters:
+ * {string} `body` the text between the braces
+ *
+ * @Return: {object} the payload, or `null` if the text is anything else
+ */
+let parseMenuPayload = (body) => {
+  let payload = {},
+    position = 0,
+    skip = () => {
+      while (position < body.length && /[\s,]/.test(body[position]))
+        position++
+    },
+    escapes = {
+      n: '\n',
+      t: '\t',
+      r: '\r',
+      b: '\b',
+      f: '\f',
+      v: '\v',
+      0: '\0'
     }
 
-    // Loop through detected items in the temp folder
-    for (let item of items) {
-      /**
-       * Check if the item ends with the `.cwb` or `.metadata` extensions
-       * The `.cwb` item is a `cqlsh.rc` config file created for test connection and it should be removed
-       */
-      if (['cwb', 'metadata', 'tmp', 'cqldesc', 'checkconn', 'aocwtmp', '_wb.txt'].some((extension) => item.endsWith(`.${extension}`)) || item.startsWith('preview_item_')) {
-        // Remove that temporary config file
-        try {
-          FS.removeSync(Path.join(tempFolder, item))
-        } catch (e) {}
+  skip()
 
-        // Skip the upcoming code and move to the next item
-        continue
+  while (position < body.length) {
+    let key = /^[A-Za-z_]\w*/.exec(body.slice(position))
+
+    if (key == null)
+      return null
+
+    position += key[0].length
+
+    let separator = /^\s*:\s*/.exec(body.slice(position))
+
+    if (separator == null)
+      return null
+
+    position += separator[0].length
+
+    if (body[position] == "'") {
+      let value = ''
+
+      position++
+
+      while (position < body.length && body[position] != "'") {
+        let char = body[position]
+
+        if (char == '\\') {
+          position++
+
+          let next = body[position]
+
+          if (next == undefined)
+            return null
+
+          if (next == 'u' && /^[0-9a-fA-F]{4}$/.test(body.substr(position + 1, 4))) {
+            value += String.fromCharCode(parseInt(body.substr(position + 1, 4), 16))
+            position += 5
+            continue
+          }
+
+          if (next == 'x' && /^[0-9a-fA-F]{2}$/.test(body.substr(position + 1, 2))) {
+            value += String.fromCharCode(parseInt(body.substr(position + 1, 2), 16))
+            position += 3
+            continue
+          }
+
+          value += escapes[next] != undefined ? escapes[next] : next
+          position++
+          continue
+        }
+
+        value += char
+        position++
       }
 
-      // Deal with the item as a folder and get all items in it
-      FS.readdir(Path.join(tempFolder, item), (err, items) => {
-        // If an error has occurred then skip the upcoming code and move to the next item
-        if (err)
-          return
+      if (body[position] != "'")
+        return null
 
-        // If the current folder contains any of the defined names then remove that folder and all its content
-        if (items.some((item) => ['cassandra', 'secretstorage', 'pytz'].some((name) => item.toLowerCase().indexOf(name) != -1)))
-          try {
-            FS.removeSync(Path.join(tempFolder, item))
-          } catch (e) {}
-      })
+      position++
+      payload[key[0]] = value
+    } else {
+      let literal = /^(true|false|\d{1,9})(?![\w$.])/.exec(body.slice(position))
+
+      if (literal == null)
+        return null
+
+      position += literal[0].length
+      payload[key[0]] = /^\d/.test(literal[0]) ? parseInt(literal[0], 10) : literal[0] == 'true'
     }
+
+    skip()
+  }
+
+  return payload
+}
+
+/**
+ * Convert a menu item of the Electron form to the one the Go build takes: a name of an event and its payload instead of a string of code
+ * An item that cannot be converted is left out
+ *
+ * @Parameters:
+ * {object} `item` the menu item: `label`, `type`, `enabled`, `visible`, `click`, `submenu`
+ *
+ * @Return: {object} the converted item, or `null`
+ */
+let toGoMenuItem = (item) => {
+  if (item == null || typeof item != 'object' || item.visible === false)
+    return null
+
+  if (item.type == 'separator')
+    return {
+      type: 'separator'
+    }
+
+  let converted = {
+    label: `${item.label}`
+  }
+
+  if (item.enabled === false)
+    converted.enabled = false
+
+  if (Array.isArray(item.submenu)) {
+    converted.submenu = item.submenu.map(toGoMenuItem).filter((subItem) => subItem != null)
+
+    return converted
+  }
+
+  if (typeof item.click == 'string' && item.click.trim().length > 0) {
+    let parts = /^\s*\(\)\s*=>\s*views\.main\.webContents\.send\('([A-Za-z0-9:_-]+)',\s*\{([\s\S]*)\}\s*\)\s*$/.exec(item.click),
+      payload = parts != null ? parseMenuPayload(parts[2]) : null
+
+    if (payload == null)
+      return null
+
+    converted.event = parts[1]
+    converted.payload = payload
+  }
+
+  return converted
+}
+
+/**
+ * Pop up a context menu at the cursor
+ * Electron evaluates the `click` strings in the main process; the Go build is given data and builds the menu itself
+ *
+ * @Parameters:
+ * {object} `items` the menu items
+ */
+let showContextMenu = (items) => {
+  IPCRenderer.send('show-context-menu', {
+    items: items.map(toGoMenuItem).filter((item) => item != null),
+    x: lastPointer.x,
+    y: lastPointer.y
   })
 }
+
+/**
+ * The Go build keeps the credentials typed in the connect prompt here, in memory, keyed by the connection's ID
+ * They are never put in the page's attributes, never logged and never saved unless the user confirms saving them
+ * They go to the main process in the payload of the test or connect request, which uses them once
+ */
+let promptedCredentials = {}
+
+let setPromptedCredentials = (connectionID, credentials) => {
+  promptedCredentials[connectionID] = {
+    ...(promptedCredentials[connectionID] || {}),
+    ...credentials
+  }
+}
+
+// Forget the credentials of a connection: the `auth` ones, the `ssh` ones, or all of them
+let forgetPromptedCredentials = (connectionID, section = 'all') => {
+  let fields = {
+    auth: ['username', 'password', 'vaultToken'],
+    ssh: ['sshUsername', 'sshPassword', 'sshPassphrase']
+  }
+
+  if (section == 'all' || promptedCredentials[connectionID] == undefined)
+    return delete promptedCredentials[connectionID]
+
+  for (let field of fields[section] || [])
+    delete promptedCredentials[connectionID][field]
+}
+
+// Which of the five values the prompt takes have been typed for a connection: `[username, password, sshUsername, sshPassword, sshPassphrase]`, with `undefined` for the others
+let getPromptedCredentials = (connectionID) => ['username', 'password', 'sshUsername', 'sshPassword', 'sshPassphrase'].map((field) => (promptedCredentials[connectionID] || {})[field])
+
+// The `credentials` of a test or connect request, or `undefined` when nothing was typed
+let promptedCredentialsPayload = (connectionID) => {
+  let credentials = {}
+
+  for (let field of ['username', 'password', 'vaultToken', 'sshUsername', 'sshPassword', 'sshPassphrase']) {
+    let value = (promptedCredentials[connectionID] || {})[field]
+
+    if (typeof value == 'string' && value.length > 0)
+      credentials[field] = value
+  }
+
+  return Object.keys(credentials).length > 0 ? credentials : undefined
+}
+
+/**
+ * The Go build keeps a file picked for a connection (an SSH private key, a TLS certificate or key) in the main process
+ * The page holds only a reference to it, on the input that shows the file's name, and never the content nor a path
+ * The reference is sent in the `files` of the save, test and connect requests
+ */
+const stagedFileKinds = {
+  'ssh-privatekey': 'sshKey',
+  'certfile': 'tlsCA',
+  'userkey': 'tlsKey',
+  'usercert': 'tlsCert',
+  'vault-cacert': 'vaultCA'
+}
+
+let stagedFileInput = (infoKey) => $(`div.modal#addEditConnectionDialog input[info-key="${infoKey}"]`)
+
+// The references of the files picked in the connection dialog, or `undefined`; a reference counts only while the input still shows the name it was given
+let stagedFileRefs = () => {
+  let refs = {}
+
+  for (let [infoKey, kind] of Object.entries(stagedFileKinds)) {
+    let input = stagedFileInput(infoKey),
+      ref = input.data('stagedRef')
+
+    if (typeof ref == 'string' && ref.length > 0 && input.val() == input.data('stagedName'))
+      refs[kind] = ref
+  }
+
+  return Object.keys(refs).length > 0 ? refs : undefined
+}
+
+// Ask the main process to forget the file of an input, and forget its reference
+let releaseStagedFile = (input) => {
+  let ref = input.data('stagedRef')
+
+  input.removeData('stagedRef').removeData('stagedName')
+
+  if (typeof ref == 'string' && ref.length > 0)
+    IPCRenderer.invoke('files:unstage', {
+      ref
+    }).catch(() => {})
+}
+
+let releaseStagedFiles = () => Object.keys(stagedFileKinds).forEach((infoKey) => releaseStagedFile(stagedFileInput(infoKey)))
 
 /**
  * Excape special characters `. ? * + ^ $ [ ] \ ( ) { } | -` in Regex concept
@@ -605,6 +810,150 @@ let errorLog = (error, process) => {
 }
 
 /**
+ * Save content to a file the user picks in a native save dialog (the Go/Wails build)
+ *
+ * The page never gets a path: the main process answers with a single-use grant, and the content is written through it
+ *
+ * @Parameters:
+ * {string} `title` the dialog's title
+ * {string} `suggestedName` the file name to suggest; only its last component is used
+ * {string|object|function} `content` text, bytes, or a function that is given a callback and calls it with the text or bytes
+ * {object} `callback` called with no arguments if the dialog was cancelled, with `(undefined, true)` once saved, or with `(error)`
+ */
+let saveContentWithDialog = (title, suggestedName, content, callback) => {
+  let dialogID = getRandom.id(10),
+    toPayload = (token, data) => {
+      if (typeof data === 'string')
+        return {
+          token,
+          text: data
+        }
+
+      let bytes = data instanceof Uint8Array ? data : new Uint8Array(data.buffer || data),
+        binary = ''
+
+      for (let i = 0; i < bytes.length; i += 0x8000)
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+
+      return {
+        token,
+        text: btoa(binary),
+        encoding: 'base64'
+      }
+    },
+    write = (token, data) => IPCRenderer.invoke('grant:write', toPayload(token, data)).then(() => callback(undefined, true), (e) => callback(e || new Error('failed')))
+
+  IPCRenderer.on(`dialog:${dialogID}`, (_, grants) => {
+    try {
+      IPCRenderer.removeAllListeners(`dialog:${dialogID}`)
+    } catch (e) {}
+
+    if (!Array.isArray(grants) || grants.length <= 0)
+      return callback()
+
+    try {
+      if (typeof content === 'function')
+        return content((data) => write(grants[0].token, data))
+
+      write(grants[0].token, content)
+    } catch (e) {
+      callback(e)
+    }
+  })
+
+  IPCRenderer.send('dialog:create', {
+    id: dialogID,
+    title,
+    type: 'showSaveDialog',
+    properties: ['showHiddenFiles', 'createDirectory', 'promptToCreate'],
+    defaultPath: `${suggestedName}`
+  })
+}
+
+/**
+ * The AxonOps pages in the Go build
+ *
+ * The Go build has no Electron tag for remote pages. The AxonOps tab of a connection and the AxonOps view of a local cluster
+ * are shown in sandboxed frames, and the same address can be opened in a window of its own through `webview:open`, which is
+ * what a frame cannot show (a server that refuses to be framed, or an address the page's policy does not list).
+ * Electron keeps its tag, and none of this runs there
+ *
+ * What a frame cannot do, against that tag:
+ * - Run a script in the page: the AxonOps tab used `executeJavaScript` to change the route of the page that is already
+ *   loaded; here the frame is sent to the new address
+ * - Hear the page: the `reload-webview` message the page's preload sent when its reload button was clicked is not available,
+ *   and neither is the preload that added that button
+ * - Go back and forward, and reload ignoring the cache: the frame is reloaded by setting its address again
+ */
+let axonOpsFrame = {
+  // A sandboxed frame; the page it shows is another origin, so `allow-same-origin` does not give it the app
+  make: () => $('<iframe title="AxonOps" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer" style="position:absolute;top:0;bottom:0;right:0;left:0;margin:auto;width:100%;height:100%;border:0;"></iframe>'),
+  // The frame of a connection's AxonOps tab; it takes the place of the tag in the tab the first time it is asked for
+  tab: (workareaElement) => {
+    let pane = workareaElement.find('div.tab-pane[tab="axonops-integration"]'),
+      frame = pane.children('iframe')
+
+    if (frame.length > 0)
+      return frame
+
+    pane.children().not('div').remove()
+
+    return axonOpsFrame.make().prependTo(pane)
+  },
+  // Show an address in a frame
+  load: (frame, address) => {
+    $(frame).data('address', `${address}`).attr('src', address)
+  },
+  // Reload what the frame shows
+  reload: (frame) => {
+    let address = $(frame).data('address')
+
+    if (address != undefined)
+      $(frame).attr('src', address)
+  },
+  // Show what the frame shows in a window of its own
+  openInWindow: (frame) => {
+    let title = I18next.capitalize(I18next.t('open in window'))
+
+    IPCRenderer.invoke('webview:open', {
+      url: `${$(frame).data('address') || ''}`
+    }).catch(() => showToast(title, I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
+  },
+  // Add the button that opens the page in a window to a bar of actions
+  addOpenButton: (container, frame) => {
+    let button = $(`
+      <div class="webview-action btn btn-tertiary" data-mdb-ripple-color="light" action="open-window" data-tippy="tooltip" data-mdb-placement="top" data-title data-mulang="open in window" capitalize-first>
+        <ion-icon name="external-link"></ion-icon>
+      </div>`)
+
+    container.append(button)
+
+    button.click(() => axonOpsFrame.openInWindow(frame))
+
+    try {
+      Modules.Localization.applyLanguageSpecific(button)
+      getElementMDBObject(button, 'Tooltip')
+    } catch (e) {}
+
+    return button
+  },
+  // The AxonOps view of a local cluster: a frame in its tab, with its own bar of actions
+  localCluster: (paneElement, address) => {
+    let frame = axonOpsFrame.make().appendTo(paneElement),
+      actions = $('<div class="axonops-webview-actions"></div>').appendTo(paneElement)
+
+    axonOpsFrame.load(frame, address)
+
+    // The page may not be up yet, as with the tag
+    setTimeout(() => axonOpsFrame.reload(frame), 1000)
+
+    axonOpsFrame.addOpenButton(actions, frame)
+
+    return frame
+  }
+}
+
+/**
  * Close all active work areas - connections and sandbox projects -
  * This function is called once the user decides to close all work areas, and on app termination
  */
@@ -616,9 +965,6 @@ let closeAllWorkareas = () => {
   try {
     addLog(`Close all active work areas, count is '${workareas.length}' work area(s)`, 'process')
   } catch (e) {}
-
-  // Loop through each docker/sandbox project and attempt to close it
-  Modules.Docker.getProjects().then((projects) => projects.forEach((project) => Modules.Docker.getDockerInstance(project.folder).stopDockerCompose(undefined, () => {})))
 
   // Loop through all work areas
   workareas.each(function() {
@@ -923,7 +1269,7 @@ let buildTableFieldsTreeview = (keys = [], columns = [], udts = [], keyspaceUDTs
           inputFieldUIElement = `
             <div data-is-main-input="true" class="form-check form-switch form-white ignored-applied null-related">
               <input class="form-check-input checkbox-checked" type="checkbox" role="switch" id="_${switchBtnID}" data-field-type="${nodeObject.type}" data-set-indeterminate="true">
-              <label class="form-check-label uppercase" for="_${switchBtnID}" onclick="handleLabelClickEvent(this)">not set</label>
+              <label class="form-check-label uppercase" for="_${switchBtnID}" data-click-do="label">not set</label>
               <div class="focus-area checkbox"></div>
             </div>`
         } catch (e) {}
@@ -1353,14 +1699,6 @@ let buildTableFieldsTreeview = (keys = [], columns = [], udts = [], keyspaceUDTs
   return groupStructure
 }
 
-/**
- * https://nodejs.org/api/net.html#netisipinput
- * Returns `6` if input is an IPv6 address
- * Returns `4` if input is an IPv4 address in dot-decimal notation with no leading zeroes
- * Otherwise, returns 0
- */
-const isIP = require('net').isIP
-
 const isUUID = require('uuid').validate
 
 let addDoubleQuotes = (text) => {
@@ -1472,6 +1810,12 @@ let setConnectionDialogCredentialsSource = (vault) => {
   $(`input#${vault ? 'credentialsSourceVault' : 'credentialsSourceBasic'}`).prop('checked', true)
 
   toggleCredentialsSourceFields($('div.modal#addEditConnectionDialog div.modal-section[section="authentication"]'), vault)
+
+  // The Go build never reads a token from the environment or ~/.vault-token, so the hint under the token differs
+  let goBuild = window.__goPlatform !== undefined
+
+  $('div.modal#addEditConnectionDialog span[data-vault-hint="env"]').attr('hidden', goBuild ? '' : null)
+  $('div.modal#addEditConnectionDialog span[data-vault-hint="stored"]').attr('hidden', goBuild ? null : '')
 }
 
 /**

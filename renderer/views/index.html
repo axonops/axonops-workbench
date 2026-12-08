@@ -231,7 +231,6 @@
         </div>
 
         <!-- Integrate the AxonOps AI using `webview` tag -->
-        <!-- <webview style="height: calc(100% - 30px); bottom: auto;" class="animate-hide" id="ai_assistant_webview" nodeIntegrationInSubFrames nodeintegration allowpopups preload="../js/axonops/ai-webview.js"></webview> -->
         <webview style="height: calc(100% - 30px); bottom: auto;" class="animate-hide" id="ai_assistant_webview" nodeIntegrationInSubFrames nodeintegration allowpopups></webview>
 
         <div class="more-list-bg"></div>
@@ -308,7 +307,7 @@
     <div class="main right hide-content-info">
       <div class="content-info">
         <div class="_left">
-          <div class="_main" onclick="$('div.body div.left div.content div.switch-workspaces div.workspace.workspace[home]').click()">
+          <div class="_main" data-click-target="div.body div.left div.content div.switch-workspaces div.workspace.workspace[home]">
             <div class="icon">
               <ion-icon name="workspaces"></ion-icon>
             </div>
@@ -336,19 +335,19 @@
           </div>
           <div class="actions-group">
             <div class="_actions _for-workspaces show">
-              <div class="action" action="add" onclick="$('button#addWorkspaceAction').click()">
+              <div class="action" action="add" data-click-target="button#addWorkspaceAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="plus"></ion-icon>
                   <span mulang="add workspace"></span>
                 </button>
               </div>
-              <div class="action" action="refresh" onclick="$('button#refreshWorkspacesAction').click()">
+              <div class="action" action="refresh" data-click-target="button#refreshWorkspacesAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="refresh"></ion-icon>
                   <span mulang="refresh workspaces"></span>
                 </button>
               </div>
-              <div class="action" action="import" onclick="$('button#importWorkspacesAction').click()">
+              <div class="action" action="import" data-click-target="button#importWorkspacesAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="import"></ion-icon>
                   <span mulang="import workspaces"></span>
@@ -357,13 +356,13 @@
             </div>
 
             <div class="_actions _for-connections">
-              <div class="action" action="add" onclick="$('button#addConnectionAction').click()">
+              <div class="action" action="add" data-click-target="button#addConnectionAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="plus"></ion-icon>
                   <span mulang="add connection"></span>
                 </button>
               </div>
-              <div class="action" action="refresh" onclick="$('button#refreshConnectionsAction').click()">
+              <div class="action" action="refresh" data-click-target="button#refreshConnectionsAction">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="refresh"></ion-icon>
                   <span mulang="refresh connections"></span>
@@ -388,7 +387,7 @@
           Indicates the emptiness of workspaces' container -->
           <div class="empty">
             <div class="sub-content">
-              <div class="create-item" onclick="$('#addWorkspaceProcess').click()">
+              <div class="create-item" data-click-target="#addWorkspaceProcess">
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -431,7 +430,7 @@
           <div class="section-actions" hidden>
             <!-- The main action; which shows up the two main actions -->
             <div class="main">
-              <button type="button" class="btn btn-secondary btn-lg btn-floating" onclick="$(this).parent().parent().toggleClass('show')">
+              <button type="button" class="btn btn-secondary btn-lg btn-floating" data-click-do="toggle-grandparent">
                 <ion-icon name="cogs"></ion-icon>
               </button>
             </div>
@@ -469,7 +468,7 @@
           Indicates the emptiness of connections' container -->
           <div class="empty">
             <div class="sub-content">
-              <div class="create-item" onclick="$('#addConnectionProcess').click()">
+              <div class="create-item" data-click-target="#addConnectionProcess">
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -477,7 +476,7 @@
                   <ion-icon name="plus"></ion-icon>
                 </div>
               </div>
-              <div class="create-item" onclick="$('#addSandboxProjectProcess').click()" for-sandbox>
+              <div class="create-item" data-click-target="#addSandboxProjectProcess" for-sandbox>
                 <l-ripples style="--uib-size: 300px; --uib-color: #555; --uib-speed: 4s;">
                   <div class="dot"></div>
                 </l-ripples>
@@ -506,7 +505,7 @@
           <div class="section-actions" hidden>
             <!-- The main action's button; which shows up the two main actions -->
             <div class="main">
-              <button type="button" class="btn btn-secondary btn-lg btn-floating" onclick="$(this).parent().parent().toggleClass('show')">
+              <button type="button" class="btn btn-secondary btn-lg btn-floating" data-click-do="toggle-grandparent">
                 <ion-icon name="cogs"></ion-icon>
               </button>
             </div>
@@ -541,11 +540,11 @@
 
     <!-- All dialogs/modals in the app
     Workspace's dialog; used for adding and editing -->
-    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="addEditWorkspaceDialogTitle">
               <span mulang="add workspace" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal"></button>
@@ -622,11 +621,11 @@
     </div>
 
     <!-- Connection's dialog; used for adding and editing -->
-    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra">
+    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra" role="dialog" aria-modal="true" aria-labelledby="addEditConnectionDialogTitle">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content" style="transition: height 0.2s ease-in-out;">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="addEditConnectionDialogTitle">
               <span mulang="add connection" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -915,7 +914,7 @@
                     <div class="valid-feedback"></div>
                     <div class="invalid-feedback"></div>
                     <div class="form-helper">
-                      <span mulang="hint" capitalize></span>: <span mulang="when left empty, VAULT_TOKEN, BAO_TOKEN or ~/.vault-token is used" capitalize-first></span>
+                      <span mulang="hint" capitalize></span>: <span data-vault-hint="env" mulang="when left empty, VAULT_TOKEN, BAO_TOKEN or ~/.vault-token is used" capitalize-first></span><span data-vault-hint="stored" mulang="the token is kept encrypted with the connection, or asked for when connecting if the credentials are not saved" capitalize-first hidden></span>
                     </div>
                   </div>
                   <div class="row">
@@ -1227,11 +1226,11 @@
     </div>
 
     <!-- Sandbox's dialog; used for creating a docker project -->
-    <div class="modal top fade" id="createSandboxProjectDialog" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="createSandboxProjectDialog" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="createSandboxProjectDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="createSandboxProjectDialogTitle">
               <span mulang="create local cluster" capitalize></span>
             </h5>
             <span class="badge badge-secondary"></span>
@@ -1327,11 +1326,11 @@
     </div>
 
     <!-- App's settings dialog -->
-    <div class="modal top fade fullscreen-mode" id="appSettings" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="appSettings" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appSettingsTitle">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appSettingsTitle">
               <span mulang="app settings" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -1644,6 +1643,19 @@
                         <span mulang="hint" capitalize></span>: <span mulang="paths are separated by a pipe" capitalize-first></span> <code>/part1/|/part2/</code>.
                       </div>
                     </div>
+                    <!-- The Go build: folders are picked in a native dialog and checked by the app, the page only shows them -->
+                    <div class="tool-paths" hidden>
+                      <label class="form-label" style="color: #fbfbfb;">
+                        <span mulang="tool location extra paths" capitalize></span>
+                      </label>
+                      <div class="tool-paths-list"></div>
+                      <button type="button" class="btn btn-tertiary tool-paths-add">
+                        <span mulang="add folder" capitalize></span>
+                      </button>
+                      <div class="form-helper">
+                        <span mulang="folders are added and removed at once, without saving the settings" capitalize-first></span>.
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="row flex margin-bottom more-margin flex-advanced">
@@ -1819,11 +1831,11 @@
     </div>
 
     <!-- Load Snaptshot's dialog for the current active cluster - if there is an active one - -->
-    <div class="modal top fade" id="loadSnapshot" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="loadSnapshot" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="loadSnapshotTitle">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="loadSnapshotTitle">
               <span mulang="load schema snapshot" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close"></button>
@@ -1854,11 +1866,11 @@
     <button type="button" data-mdb-toggle="modal" data-mdb-target="#loadSnapshot" id="showLoadSnapshotDialog" hidden></button>
 
     <!-- Ask for connection's credentials -->
-    <div class="modal top fade" id="connectionCredentials" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade" id="connectionCredentials" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="connectionCredentialsTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title" style="font-size: 1.15rem;"><span mulang="connection" capitalize></span>
+            <h5 class="modal-title" id="connectionCredentialsTitle" style="font-size: 1.15rem;"><span mulang="connection" capitalize></span>
               <connection-name></connection-name>
               <credentials-info></credentials-info> <span mulang="credentials" capitalize></span>
             </h5>
@@ -1979,11 +1991,11 @@
     <button type="button" data-mdb-toggle="modal" data-mdb-target="#connectionCredentials" id="showConnectionCredentialsDialog" hidden></button>
 
     <!-- App's about dialog -->
-    <div class="modal top fade fullscreen-mode" id="appAbout" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="appAbout" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appAboutTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appAboutTitle">
               <span mulang="about" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -2089,6 +2101,12 @@
                         <div data-version="chrome">
                           chrome v<span></span>
                         </div>
+                        <div data-version="go">
+                          go v<span></span>
+                        </div>
+                        <div data-version="wails">
+                          wails v<span></span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2109,11 +2127,11 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="importWorkspaces" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="importWorkspaces" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="importWorkspacesTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="importWorkspacesTitle">
               <span mulang="import workspaces" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -2188,7 +2206,7 @@
               <button type="button" class="btn btn-primary btn-sm" id="importWorkspacesFinish" disabled>
                 <span mulang="import"></span>
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" onclick="setTimeout(() => $('#importWorkspacesReset').click(), 1000)" hidden>
+              <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" data-click-target="#importWorkspacesReset" data-click-delay="1000" hidden>
                 <span mulang="close"></span>
               </button>
             </div>
@@ -2197,11 +2215,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="appUpdate" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="appUpdate" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="appUpdateTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="appUpdateTitle">
               <div class="icon">
                 <ion-icon name="arrow-up-circle"></ion-icon>
               </div>
@@ -2266,11 +2284,11 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="rightClickActionsMetadata" aria-hidden="true" data-mdb-backdrop="static" data-mdb-focus="false" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="rightClickActionsMetadata" aria-hidden="true" data-mdb-backdrop="static" data-mdb-focus="false" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="rightClickActionsMetadataTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="rightClickActionsMetadataTitle">
               <span mulang="create keyspace" capitalize></span>
             </h5>
             <div class="right-side-header">
@@ -3971,11 +3989,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="executeCQLFiles" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="executeCQLFiles" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="executeCQLFilesTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="executeCQLFilesTitle">
               <span mulang="execute CQL files" capitalize></span>
             </h5>
             <span class="badge badge-secondary"></span>
@@ -4008,11 +4026,11 @@
       </div>
     </div>
 
-    <div class="modal top fade" id="generateInsertStatements" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true">
+    <div class="modal top fade" id="generateInsertStatements" aria-hidden="true" data-mdb-backdrop="true" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="generateInsertStatementsTitle">
       <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title">
+            <h5 class="modal-title" id="generateInsertStatementsTitle">
               <span mulang="generate insert statements" capitalize></span>
             </h5>
             <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close"></button>
@@ -4059,12 +4077,12 @@
       </div>
     </div>
 
-    <div class="modal top fade fullscreen-mode" id="cqlSnippets" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true">
+    <div class="modal top fade fullscreen-mode" id="cqlSnippets" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="cqlSnippetsTitle">
       <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
             <div class="left-side-header">
-              <h5 class="modal-title">
+              <h5 class="modal-title" id="cqlSnippetsTitle">
                 CQL <span mulang="snippets" capitalize></span>
               </h5>
               <span class="badge badge-secondary current-scope"></span>
@@ -4277,6 +4295,39 @@
             </button>
             <button type="button" class="btn btn-primary btn-sm changed-bg changed-color">
               <span mulang="confirm"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Programs of a saved connection (the Go build) -->
+    <div class="modal top fade" id="connectionScriptsDialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="connectionScriptsTitle" data-mdb-backdrop="true" data-mdb-keyboard="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-body">
+            <h5 id="connectionScriptsTitle"><span mulang="connection programs" capitalize></span>: <span class="scripts-connection"></span></h5>
+            <p><span mulang="these programs run with your user rights, without further questions, and only while enabled. Choose only programs you trust" capitalize-first></span>.</p>
+            <div class="scripts-phase" data-phase="pre" role="group" aria-labelledby="connectionScriptsPre">
+              <div>
+                <strong id="connectionScriptsPre" mulang="before connecting" capitalize-first></strong>
+                <button type="button" class="btn btn-tertiary btn-sm scripts-add" data-phase="pre"><span mulang="add a program" capitalize-first></span></button>
+              </div>
+              <div class="scripts-list" role="list"></div>
+            </div>
+            <div class="scripts-phase" data-phase="post" role="group" aria-labelledby="connectionScriptsPost">
+              <div>
+                <strong id="connectionScriptsPost" mulang="after disconnecting" capitalize-first></strong>
+                <button type="button" class="btn btn-tertiary btn-sm scripts-add" data-phase="post"><span mulang="add a program" capitalize-first></span></button>
+              </div>
+              <div class="scripts-list" role="list"></div>
+            </div>
+            <p class="scripts-state-line" role="status"><span class="scripts-state"></span></p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary btn-sm scripts-toggle"></button>
+            <button type="button" class="btn btn-primary btn-sm changed-bg changed-color" data-mdb-dismiss="modal">
+              <span mulang="close" capitalize-first></span>
             </button>
           </div>
         </div>

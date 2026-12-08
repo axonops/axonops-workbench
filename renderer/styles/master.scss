@@ -5572,6 +5572,50 @@ div.management-tools-hint {
   }
 }
 
+// The extra folders of the containers tool in the settings dialog (Go build)
+div.tool-paths {
+  div.tool-paths-list {
+    margin-bottom: 8px;
+
+    div.empty {
+      font-size: 85%;
+      opacity: 0.7;
+    }
+
+    div.tool-path {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 2px 8px;
+      margin-bottom: 4px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.05);
+
+      span.path {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      span.message {
+        font-size: 80%;
+      }
+
+      &.is-invalid {
+        border-color: var(--mdb-danger);
+
+        span.path,
+        span.message {
+          color: var(--mdb-danger);
+        }
+      }
+    }
+  }
+}
+
 div.row {
   &.for-logging-info,
   &.row.for-management-tools-settings {

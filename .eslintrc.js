@@ -38,7 +38,6 @@ module.exports = {
     'dist/',
     'custom_modules/',
     'renderer/js/external/',
-    'main/bin/',
     'coverage/',
     '*.min.js'
   ]

@@ -205,11 +205,19 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Project, error
 	if err != nil {
 		return Project{}, err
 	}
-	ports, err := m.nodePorts(req.Nodes)
+	n := req.Nodes
+	if install {
+		n++
+	}
+	ports, err := m.nodePorts(n)
 	if err != nil {
 		return Project{}, ErrStorage
 	}
-	text := composeYAML(install, req.CassandraVersion, ports)
+	axonopsPort := 0
+	if install {
+		axonopsPort, ports = ports[n-1], ports[:n-1]
+	}
+	text := composeYAML(install, req.CassandraVersion, axonopsPort, ports)
 	if err := m.files.Mkdir(ctx, rootName, folder+"/snapshots"); err != nil {
 		return Project{}, storageErr(ctx, err)
 	}
@@ -268,8 +276,8 @@ func (m *Manager) newFolder(ctx context.Context, raws []json.RawMessage) (string
 	return "", ErrStorage
 }
 
-// nodePorts picks one distinct free port per node, none of them the fixed
-// AxonOps one.
+// nodePorts picks n distinct free ports: one per node and, when AxonOps is
+// installed, one for its dashboard.
 func (m *Manager) nodePorts(n int) ([]int, error) {
 	ports := make([]int, 0, n)
 	for tries := 0; len(ports) < n; tries++ {
@@ -280,7 +288,7 @@ func (m *Manager) nodePorts(n int) ([]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		if p == axonopsHostPort || slices.Contains(ports, p) {
+		if slices.Contains(ports, p) {
 			continue
 		}
 		ports = append(ports, p)

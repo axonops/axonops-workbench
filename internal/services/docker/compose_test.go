@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -12,8 +13,8 @@ func TestComposePorts(t *testing.T) {
 		text string
 		want Ports
 	}{
-		{"generated", composeYAML(true, "5.0", []int{41000, 41001}), Ports{AxonOps: axonopsHostPort, Cassandra: 41000}},
-		{"without axonops", composeYAML(false, "5.0", []int{41000}), Ports{Cassandra: 41000}},
+		{"generated", composeYAML(true, "5.0", 41002, []int{41000, 41001}), Ports{AxonOps: 41002, Cassandra: 41000}},
+		{"without axonops", composeYAML(false, "5.0", 0, []int{41000}), Ports{Cassandra: 41000}},
 		{"js-yaml style", "services:\n  axon-dash:\n    ports:\n      - '33787:3000'\n  cassandra-0:\n    ports:\n      - '54543:54543'\n", Ports{AxonOps: 33787, Cassandra: 54543}},
 		{"same indent list", "services:\n  cassandra-0:\n    ports:\n    - \"7000:9042\"\n    - \"7001:9043\"\n", Ports{Cassandra: 7000}},
 		{"ip prefix", "services:\n  cassandra-0:\n    ports:\n      - 127.0.0.1:7100:9042\n", Ports{Cassandra: 7100}},
@@ -51,5 +52,32 @@ func TestComposeUsesChosenCassandraVersion(t *testing.T) {
 				t.Fatalf("%d nodes use %q, want 2:\n%s", n, strings.TrimSpace(want), data)
 			}
 		})
+	}
+}
+
+func TestComposeAxonOpsPortIsPerCluster(t *testing.T) {
+	e := newEnv(t)
+	a, err := e.m.Create(context.Background(), CreateRequest{Nodes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := e.m.Create(context.Background(), CreateRequest{Nodes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Ports.AxonOps == 0 || a.Ports.AxonOps == b.Ports.AxonOps {
+		t.Fatalf("AxonOps ports %d and %d, want two distinct ports", a.Ports.AxonOps, b.Ports.AxonOps)
+	}
+	for _, p := range []Project{a, b} {
+		data := e.readFile(p.Folder + "/" + composeFile)
+		if want := fmt.Sprintf("- '127.0.0.1:%d:3000'", p.Ports.AxonOps); !strings.Contains(data, want) {
+			t.Errorf("compose of %s lacks %s", p.Folder, want)
+		}
+		if p.Ports.AxonOps == p.Ports.Cassandra {
+			t.Errorf("AxonOps and Cassandra share port %d", p.Ports.AxonOps)
+		}
+		if got, _ := e.m.Ports(context.Background(), p.Folder); got != p.Ports {
+			t.Errorf("Ports = %+v, want %+v", got, p.Ports)
+		}
 	}
 }

@@ -334,7 +334,7 @@ func run() error {
 	bindServices(app, ipcSvc)
 	term := deps.Terminator()
 	quit.set(term)
-	newWindows(app, term)
+	newWindows(app, term, mainWindowOptionsAtStart(context.Background(), keychainSvc))
 	installProbe(app)
 	if err := app.Run(); err != nil {
 		return err

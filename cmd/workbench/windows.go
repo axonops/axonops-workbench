@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"runtime"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/axonops/axonops-workbench/internal/ipc"
+	"github.com/axonops/axonops-workbench/internal/services/keychain"
 )
 
 const (
@@ -57,6 +59,19 @@ func mainWindowOptions() application.WebviewWindowOptions {
 	}
 }
 
+// mainWindowOptionsAtStart is mainWindowOptions with the content protection
+// saved in Settings (the keychain slot, "true" when on). The renderer sends
+// the setting only when Settings is saved, so without this it was off after
+// every start.
+func mainWindowOptionsAtStart(ctx context.Context, kc interface {
+	Get(ctx context.Context, slot, id string) (string, error)
+}) application.WebviewWindowOptions {
+	o := mainWindowOptions()
+	v, err := kc.Get(ctx, keychain.SlotContentProtection, "")
+	o.ContentProtectionEnabled = err == nil && v == "true"
+	return o
+}
+
 func introWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
 		Name:            ipc.WindowIntro,
@@ -74,12 +89,12 @@ func introWindowOptions() application.WebviewWindowOptions {
 }
 
 // newWindows creates the two windows the Electron app showed at start-up: the
-// main window, hidden until the renderer reports it is initialized, and the
-// small frameless intro window shown meanwhile (it is closed by the
-// lifecycle handshake). The hidden background-processes window of Electron
+// main window (made with mainOpts), hidden until the renderer reports it is
+// initialized, and the small frameless intro window shown meanwhile (it is
+// closed by the lifecycle handshake). The hidden background-processes window of Electron
 // has no counterpart: its work is done by Go services.
-func newWindows(app *application.App, term *ipc.Terminator) {
-	mainWin := app.Window.NewWithOptions(mainWindowOptions())
+func newWindows(app *application.App, term *ipc.Terminator, mainOpts application.WebviewWindowOptions) {
+	mainWin := app.Window.NewWithOptions(mainOpts)
 	guardNavigation(mainWin, mainPage)
 	holdClose(mainWin, term)
 	guardNavigation(app.Window.NewWithOptions(introWindowOptions()), introPage)

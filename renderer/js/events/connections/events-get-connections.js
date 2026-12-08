@@ -1004,7 +1004,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                               <span class="button-label"><span mulang="mode">mode</span>:</span>
                                               <span class="mode" style="margin-left: 7px;">CQL</span>
                                               <div class="tooltip-info" style="transform: translateY(1px) translateX(5px);" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
-                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it" capitalize-first data-tippy-delay="[300, 0]">
+                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. Nothing runs until you click Run; a statement that reads then runs without a confirmation, and one that may change data or schema asks for confirmation first" capitalize-first data-tippy-delay="[300, 0]">
                                                 <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
                                               </div>
                                             </button>

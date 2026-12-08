@@ -29,3 +29,22 @@ describe('the warning for cqlsh.rc connection scripts', () => {
     expect(Object.keys(translation).filter((k) => k.includes('are not supported in this build and have been skipped'))).toEqual([])
   })
 })
+
+describe('the AI query mode tooltip', () => {
+  const key = 'in AI mode the editor takes a question in plain language and answers with CQL. Nothing runs until you click Run; a statement that reads then runs without a confirmation, and one that may change data or schema asks for confirmation first'
+
+  test('is the one the session shows', () => {
+    const source = read('renderer/js/events/connections/events-get-connections.js')
+
+    expect(source).toContain(`data-mulang="${key}"`)
+    expect(source).not.toContain('A statement that reads runs at once')
+  })
+
+  test.each(files)('%s has no old text, and the new one wherever it had the old', (file) => {
+    const translation = translationOf(file)
+
+    expect(Object.keys(translation).filter((k) => k.includes('A statement that reads runs at once'))).toEqual([])
+    if (file == 'en.json')
+      expect(translation[key]).toBeTruthy()
+  })
+})

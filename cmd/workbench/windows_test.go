@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/axonops/axonops-workbench/internal/services/keychain"
 )
 
 func TestMainWindow_HasElectronProperties(t *testing.T) {
@@ -56,5 +59,35 @@ func TestWindowIcon_IsThePNGTheRendererShips(t *testing.T) {
 	}
 	if !bytes.Equal(src, windowIcon) {
 		t.Error("cmd/workbench/icon is out of date; copy renderer/assets/images/axonops-icon-256x256.png over it")
+	}
+}
+
+type slotGetter map[string]string
+
+func (g slotGetter) Get(_ context.Context, slot, id string) (string, error) {
+	if v, ok := g[slot]; ok && id == "" {
+		return v, nil
+	}
+	return "", keychain.ErrNotFound
+}
+
+// The content protection saved in Settings applies from the start, not only
+// after Settings is saved again.
+func TestMainWindow_AppliesSavedContentProtection(t *testing.T) {
+	for _, c := range []struct {
+		saved slotGetter
+		want  bool
+	}{
+		{slotGetter{keychain.SlotContentProtection: "true"}, true},
+		{slotGetter{keychain.SlotContentProtection: "false"}, false},
+		{slotGetter{}, false},
+		{slotGetter{keychain.SlotContentProtection: "yes"}, false},
+	} {
+		if got := mainWindowOptionsAtStart(context.Background(), c.saved).ContentProtectionEnabled; got != c.want {
+			t.Errorf("saved %v: ContentProtectionEnabled = %v, want %v", c.saved, got, c.want)
+		}
+	}
+	if mainWindowOptions().ContentProtectionEnabled {
+		t.Error("the default main window is protected")
 	}
 }

@@ -215,6 +215,7 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Project, error
 	}
 	axonopsPort := 0
 	if install {
+		// The last port picked is the AxonOps dashboard's.
 		axonopsPort, ports = ports[n-1], ports[:n-1]
 	}
 	text := composeYAML(install, req.CassandraVersion, axonopsPort, ports)

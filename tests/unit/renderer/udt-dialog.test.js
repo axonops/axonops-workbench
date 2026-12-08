@@ -37,6 +37,8 @@ describe('an existing field of the Alter UDT dialog', () => {
     expect(source.match(/lockOriginalUDTField\(row\)/g) || []).toHaveLength(2)
   })
 
+  afterEach(() => jest.useRealTimers())
+
   test('can be renamed but not deleted or retyped', () => {
     jest.useFakeTimers()
     const realJQuery = jest.requireActual('jquery')
@@ -47,17 +49,35 @@ describe('an existing field of the Alter UDT dialog', () => {
         <div class="form-outline"><input class="fieldDataType"></div>
         <div class="form-outline"><input class="collectionItemType"></div>
         <div class="form-outline"><input class="collectionKeyType"></div>
-        <a action="delete-udt" class="btn"></a>
+        <a action="delete-udt" class="btn" href="#"></a>
       </div>`
     const row = realJQuery('div.row')
 
     lock(row)
     jest.runAllTimers()
 
-    expect(row.find('a[action="delete-udt"]').hasClass('disabled')).toBe(true)
+    const deleteLink = row.find('a[action="delete-udt"]')
+
+    // Out of reach of the mouse (class), the keyboard (tabindex) and assistive technology (aria-disabled)
+    expect(deleteLink.hasClass('disabled')).toBe(true)
+    expect(deleteLink.attr('tabindex')).toBe('-1')
+    expect(deleteLink.attr('aria-disabled')).toBe('true')
     for (const name of ['fieldDataType', 'collectionItemType', 'collectionKeyType'])
       expect(row.find(`input.${name}`).is(':disabled')).toBe(true)
     expect(row.find('input.fieldName').is(':disabled')).toBe(false)
-    jest.useRealTimers()
+  })
+
+  // The delete handlers of existing fields, taken from the source as they are
+  test('ignores an activation of its delete link', () => {
+    const handlers = [...source.matchAll(/row\.attr\('data-original-field', 'true'\)[\s\S]*?a\[action="delete-udt"\]`\)\.click\(function\(\) \{\n([\s\S]*?)\n\s*row\.toggleClass\('deleted'\)/g)]
+
+    expect(handlers).toHaveLength(2)
+    for (const [, guard] of handlers) {
+      const row = { attr: (name) => name == 'data-original-field' ? 'true' : undefined, toggleClass: jest.fn() }
+      const run = new Function('row', `${guard}\nrow.toggleClass('deleted')`)
+
+      run(row)
+      expect(row.toggleClass).not.toHaveBeenCalled()
+    }
   })
 })

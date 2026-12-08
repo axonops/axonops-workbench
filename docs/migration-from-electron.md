@@ -51,6 +51,15 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 | Homebrew cask, apt and yum repositories | Not published for the Go release; install from the release page. |
 | Windows installer for all users | An Electron install made for all users (`/allusers`) is not replaced; remove it first. |
 
+## Not supported in either release
+
+The Electron release did not support these either; they are listed so that statements copied from cqlsh are not a surprise.
+
+| Feature | Detail |
+|---------|--------|
+| CQL shell commands | `CAPTURE`, `SHOW`, `LOGIN` and a typed `SOURCE` answer "not available in this build". The Execute file button replaces `SOURCE`. |
+| `COPY` options | `DATETIMEFORMAT`, `BOOLSTYLE`, `DECIMALSEP`, `THOUSANDSSEP`, `BEGINTOKEN` and `ENDTOKEN` fail the statement. `ERRFILE` is accepted and ignored. |
+
 ## Building from source
 
 See [development.md](development.md) and [docs/go-packaging.md](go-packaging.md).

@@ -71,3 +71,14 @@ describe('the content protection setting', () => {
     expect(read('renderer/views/index.html')).not.toContain('requires admin privileges')
   })
 })
+
+describe('the import workspaces dialog', () => {
+  // 2.0 always copies an imported workspace into the default location, so the Default Path choice is not shown
+  test('hides the Default Path column header', () => {
+    expect(read('renderer/views/index.html')).toMatch(/<th [^>]*hidden[^>]*><input [^>]*id="importWorkspacesDefaultPathCheckbox"/)
+  })
+
+  test('hides the Default Path cell of each workspace', () => {
+    expect(read('renderer/js/events/workspaces.js')).toMatch(/<td [^>]*hidden[^>]*>\s*<input type="checkbox" id="_\$\{importWorkspacesDefaultPathCheckboxInputID\}"/)
+  })
+})

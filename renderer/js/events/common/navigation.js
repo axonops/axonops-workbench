@@ -516,6 +516,9 @@
       if (typeof loadAISettings == 'function')
         loadAISettings()
 
+      if (typeof loadBiometricSettings == 'function')
+        loadBiometricSettings()
+
       // Point to the environment variables section
       $(`div.modal#appSettings div.modal-body div.side-left div.sections div.section div.btn[section="variables"]`).click()
 

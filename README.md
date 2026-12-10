@@ -29,7 +29,7 @@
 ### 🔗 Supported Databases
 - **[Apache Cassandra®](https://cassandra.apache.org/)** - The leading open-source distributed database
 - **[DataStax™ Enterprise](https://www.datastax.com/products/datastax-enterprise)** - Enterprise-ready Cassandra distribution
-- **[DataStax™ Astra DB](https://www.datastax.com/products/datastax-astra)** - Serverless Cassandra-as-a-Service
+- **[DataStax™ Astra DB](https://www.datastax.com/products/datastax-astra)** - Not supported in this release: secure connection bundles are refused
 
 ### ✨ Why AxonOps Workbench?
 
@@ -45,7 +45,7 @@
 1. **Download & Install** - Get AxonOps Workbench from [axonops.com/workbench/download](https://axonops.com/workbench/download/)
 2. **Set up Podman or Docker** - Required for running local clusters only
 3. **Create a Workspace** - Organize your clusters and connections
-4. **Connect to Cassandra** - Support for Apache Cassandra, DataStax Enterprise, and Astra DB
+4. **Connect to Cassandra** - Support for Apache Cassandra and DataStax Enterprise
 5. **Start Exploring** - Use the CQL console and query tracing
 
 ---

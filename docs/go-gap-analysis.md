@@ -125,7 +125,7 @@ Columns: ID, area, Electron evidence, Go status and evidence, severity, fix size
 
 | ID | Area | Evidence | Sev | Size | Notes |
 |----|------|----------|-----|------|-------|
-| X1 | User docs promise removed features | `README.md` features list: CLI (`:65`), Vault (`:156`), Astra (`:29-32`), Query Tracing (`:59`), "COPY"-style import/export; `docs/cli.md` whole; build and cleanup sections are Electron-only (`:204-320`) | major | S | **Done.** The README has a "Moving from the Electron release" section, the CLI row and showcase are gone, the development, testing and packaging sections are Go-first, and [migration-from-electron.md](migration-from-electron.md) lists what users keep and lose. `docs/cli.md` says the CLI is not in this release. |
+| X1 | User docs promise removed features | `README.md` features list: CLI (`:65`), Vault (`:156`), Astra (`:29-32`), Query Tracing (`:59`), "COPY"-style import/export; `docs/cli.md` whole; build and cleanup sections are Electron-only (`:204-320`) | major | S | **Done.** The README has a "Moving from the Electron release" section, the CLI row and showcase are gone, the development, testing and packaging sections are Go-first, and [migration-from-electron.md](migration-from-electron.md) lists what users keep and lose. `docs/cli.md` documents `--version` and `--help` only. |
 | X2 | `docs/go-qa-matrix.md` out of date | See section 5 | minor | S | **Done.** Rows 8, 10, 15's channel note (`group_cql.go`), 19, 32, 33, 47, 55, 56 and the channel counts were corrected, rows 58 to 64 added for the missing areas, and a legend entry "Verified by the user" added for tracing, Vault and a real bastion (the user ran them on their machine). R9 still stands. |
 
 ## 4. Checked and equal (no gap)

@@ -42,7 +42,7 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 | Feature | Detail |
 |---------|--------|
 | Astra DB secure connection bundles | Refused with a message. |
-| Command line mode | Only `--version` and `--help` work. `list-workspaces`, `list-connections`, `import-*`, `test-connection` and the other commands of [docs/cli.md](cli.md) exit with status 2. |
+| Command line mode | Only `--version` and `--help` work. `list-workspaces`, `list-connections`, `import-*`, `test-connection` and the other commands of the Electron release exit with status 2 (see [cli.md](cli.md)). |
 | Query history, custom shortcuts and zoom level | These lived in the browser storage of the Electron app and are not imported. The new release keeps them from the first run. The AxonOps integration toggles and the choices made in "do not ask again" dialogs are in the same place and start again. |
 | Dropping workspace folders on the window | Use the folder button of the import dialog. |
 | CQL shell commands | `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND` and a typed `SOURCE` answer "not available in this build". The Execute file button replaces `SOURCE`. |

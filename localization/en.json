@@ -825,7 +825,7 @@
       "the models could not be listed; type the model": "the models could not be listed; type the model",
       "choose a model or type one": "choose a model or type one",
       "touch ID": "touch ID",
-      "ask for Touch ID before saved credentials are used": "ask for Touch ID before saved credentials are used",
+      "use Touch ID to unlock saved credentials": "use Touch ID to unlock saved credentials",
       "changing this asks for Touch ID or your password": "changing this asks for Touch ID or your password",
       "the check did not pass; the setting has not been changed": "the check did not pass; the setting has not been changed",
       "the setting could not be changed; see the log for the cause": "the setting could not be changed; see the log for the cause"

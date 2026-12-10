@@ -47,6 +47,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerIPCUpdater(sc, w)
 	registerIPCToolPaths(sc, w)
 	registerIPCAISettings(sc, w)
+	registerIPCBiometric(sc, w)
 	registerCQLAI(sc, w)
 	registerIPCScripts(sc, w)
 	registerHTTPClient(sc, w)

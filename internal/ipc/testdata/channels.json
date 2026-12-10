@@ -1,6 +1,6 @@
 {
   "rendererVerbs": {
-    "invoke": 67,
+    "invoke": 69,
     "on": 65,
     "push": 37,
     "removeAllListeners": 28,
@@ -111,7 +111,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1768,
+          "line": 1771,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -685,7 +685,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1354,
+          "line": 1357,
           "side": "renderer",
           "window": "main",
           "verb": "push",
@@ -699,7 +699,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1360,
+          "line": 1363,
           "side": "renderer",
           "window": "main",
           "verb": "push",
@@ -1669,7 +1669,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1951,
+          "line": 1954,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1697,7 +1697,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1942,
+          "line": 1945,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -1711,7 +1711,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1928,
+          "line": 1931,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2569,6 +2569,34 @@
       ]
     },
     {
+      "name": "settings:biometric:get",
+      "sites": [
+        {
+          "file": "renderer/js/events/common/biometric-settings.js",
+          "line": 15,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "settings:biometric:get",
+          "args": 0
+        }
+      ]
+    },
+    {
+      "name": "settings:biometric:set",
+      "sites": [
+        {
+          "file": "renderer/js/events/common/biometric-settings.js",
+          "line": 29,
+          "side": "renderer",
+          "window": "main",
+          "verb": "invoke",
+          "channel": "settings:biometric:set",
+          "args": 1
+        }
+      ]
+    },
+    {
       "name": "settings:tool-paths:add",
       "sites": [
         {
@@ -2615,7 +2643,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/navigation.js",
-          "line": 1464,
+          "line": 1467,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",

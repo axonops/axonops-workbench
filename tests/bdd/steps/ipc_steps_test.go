@@ -19,6 +19,7 @@ import (
 	"github.com/axonops/axonops-workbench/internal/ipc"
 	"github.com/axonops/axonops-workbench/internal/ipc/chanscan"
 	"github.com/axonops/axonops-workbench/internal/services/aisettings"
+	"github.com/axonops/axonops-workbench/internal/services/biometric"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -62,6 +63,7 @@ type ipcState struct {
 
 	menuHost    *menuHost // context menu scenarios
 	noMachineID bool
+	bio         *bddTouchID // biometric scenarios; created by the ipc layer when absent
 	launch      recordingLauncher
 	webviews    recordingWebWindows
 	wvSources   fakeWebSources
@@ -417,6 +419,7 @@ func boundServiceTypes() map[string]reflect.Type {
 		"machineid":  reflect.TypeFor[*machineid.Service](),
 		"updater":    reflect.TypeFor[*updater.Service](),
 		"aisettings": reflect.TypeFor[*aisettings.Service](),
+		"biometric":  reflect.TypeFor[*biometric.Service](),
 	}
 }
 

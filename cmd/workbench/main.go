@@ -15,6 +15,7 @@ import (
 	"github.com/axonops/axonops-workbench/internal/httpclient"
 	"github.com/axonops/axonops-workbench/internal/ipc"
 	"github.com/axonops/axonops-workbench/internal/services/aisettings"
+	"github.com/axonops/axonops-workbench/internal/services/biometric"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -282,6 +283,9 @@ func run() error {
 		scripts.WithConfirm(ipc.NewConfirmer(host)),
 		scripts.WithLogger(logMgr),
 	))
+	// Touch ID before saved credentials are used, when the person turned it
+	// on. The switch sits in the keychain, outside the slots the page reaches.
+	bioMgr := biometric.NewManager(keys, biometric.Platform())
 	deps := &ipc.Deps{
 		Host:            host,
 		MinimiseOnClose: runtime.GOOS == "darwin",
@@ -297,18 +301,20 @@ func run() error {
 		LegacyFiles: legacyfile.New(legacyfile.WithProtected(func() []string {
 			return append(fileMgr.RootDirs(), filepath.Dir(cfgPath))
 		})),
-		Credits:     creditsSvc,
-		CQL:         cqlSvc,
-		CQLTransfer: cqlTransfer,
-		Vault:       vaultMgr,
-		Docker:      dockerSvc,
-		Transform:   transformSvc,
-		ToolPaths:   toolPathsSvc,
-		AISettings:  aiSettingsSvc,
-		Scripts:     scriptsSvc,
-		MachineID:   machineid.NewService(),
-		Updater:     updater.NewService(updater.New()),
-		Webviews:    &wailsWebviews{app: app, ext: external},
+		Credits:        creditsSvc,
+		CQL:            cqlSvc,
+		CQLTransfer:    cqlTransfer,
+		Vault:          vaultMgr,
+		Docker:         dockerSvc,
+		Transform:      transformSvc,
+		ToolPaths:      toolPathsSvc,
+		AISettings:     aiSettingsSvc,
+		Scripts:        scriptsSvc,
+		MachineID:      machineid.NewService(),
+		Biometric:      biometric.NewService(bioMgr),
+		CredentialGate: bioMgr,
+		Updater:        updater.NewService(updater.New()),
+		Webviews:       &wailsWebviews{app: app, ext: external},
 	}
 	// Only for the page to show the default workspaces folder.
 	deps.ExtraResourcesPath = dataBase(roots)

@@ -1,0 +1,14 @@
+# Vendored scripts under renderer/js/external that carry no licence header.
+# One per line, tab-separated: path (relative to renderer/js), name, licence,
+# source. tools/notices fails on a header-less script that is not listed here.
+external/datetimepicker/datetimepicker.js	jQuery datetimepicker	not recorded	not recorded
+external/ionicons/esm.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/ionicons/main.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/ionicons/p-206e6cb0.entry.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/ionicons/p-27972752.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/ionicons/p-4372c4bc.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/ionicons/p-6f4eae92.js	Ionicons	MIT	https://github.com/ionic-team/ionicons
+external/json_to_table.js	json_to_table	not recorded	not recorded
+external/jstree/jstree.js	jsTree 3.3.17	MIT	https://github.com/vakata/jstree
+external/s-ago.js	s-ago (modified)	MIT	https://github.com/sebastiansandqvist/s-ago
+external/tippyjs/tippy.js	Tippy.js	MIT	https://github.com/atomiks/tippyjs

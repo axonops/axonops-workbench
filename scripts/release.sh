@@ -9,7 +9,9 @@
 #        REQUIRE_CQLAI=0 (allow a build without the CQL driver), REQUIRE_SQLITE=1
 #        (fail instead of building without),
 #        RELEASE_EXTRA_TAGS (anything but dev or probe),
-#        VERSION (windows only: the version resource; default: version in package.json)
+#        VERSION (windows only: the version resource; default: version in package.json),
+#        BUNDLE_PACKAGES (default dist/bundle-packages.txt, written by make bundle),
+#        BUNDLE_NODE_MODULES (default node_modules)
 set -euo pipefail
 
 out=${1:?usage: release.sh <out-dir>}
@@ -98,6 +100,18 @@ fi
 # 6. The credits database sits next to the executable (creditsPath).
 cp "${REPO:-.}/data/credits.db" "$dest/data/credits.db"
 
+# 6b. The licence, the notice and the third-party notices go into every
+#     package: the licences of the Go modules linked in, of the npm packages
+#     in the bundles and the staged tree, and of the vendored scripts. Paths
+#     without REPO are inside the Go module, the current folder.
+cp "${REPO:-.}/LICENSE" "${REPO:-.}/NOTICE" "$dest/"
+packages_list=${BUNDLE_PACKAGES:-${REPO:-.}/dist/bundle-packages.txt}
+[ -f "$packages_list" ] || { echo "release: $packages_list is missing: run make bundle" >&2; exit 1; }
+$GO run ./tools/notices -modules "$dest/go-modules.txt" -npm "$packages_list" -root "${REPO:-.}" \
+  -module-root . -staged cmd/workbench/embedded/node_modules -node-modules "${BUNDLE_NODE_MODULES:-${REPO:-.}/node_modules}" \
+  -vendored "${REPO:-.}/renderer/js/external" -vendored-list tools/notices/vendored.txt \
+  -out "$dest/THIRD-PARTY-NOTICES.txt"
+
 {
   echo "go:       $($GO version)"
   echo "target:   $goos/$goarch"
@@ -112,6 +126,6 @@ cp "${REPO:-.}/data/credits.db" "$dest/data/credits.db"
 # 7. Checksums over everything shipped, and the module list as the SBOM. The
 #    module list is what the binary embeds (go version -m); a CycloneDX/SPDX
 #    document is a follow-up (docs/go-packaging.md).
-(cd "$dest" && sha256 "workbench$exe" data/credits.db go-modules.txt BUILD-INFO.txt > SHA256SUMS)
+(cd "$dest" && sha256 "workbench$exe" data/credits.db go-modules.txt BUILD-INFO.txt LICENSE NOTICE THIRD-PARTY-NOTICES.txt > SHA256SUMS)
 echo "release: $dest"
 cat "$dest/SHA256SUMS"

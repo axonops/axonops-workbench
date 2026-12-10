@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/axonops/axonops-workbench/internal/services/aisettings"
+	"github.com/axonops/axonops-workbench/internal/services/biometric"
 	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/credits"
@@ -160,6 +161,11 @@ type Deps struct {
 	// connection; without it the scripts channels fail.
 	Scripts   *scripts.Service
 	MachineID *machineid.Service
+	// Biometric answers the settings:biometric channels; without it the check
+	// is reported unavailable. CredentialGate is the Go-only check run before
+	// saved credentials are used; without it they are used as before.
+	Biometric      *biometric.Service
+	CredentialGate CredentialGate
 	// Updater answers updater:check; without it the channel fails.
 	Updater *updater.Service
 

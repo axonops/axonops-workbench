@@ -160,6 +160,7 @@ func cqlGroup(d *Deps) []Entry {
 	if d.Logging != nil {
 		h.logger = d.Logging
 	}
+	h.gate = d.CredentialGate
 	if d.Docker != nil {
 		h.store = sandboxSource{inner: h.store, projects: d.Docker}
 	}
@@ -207,6 +208,9 @@ type cqlHandlers struct {
 	// logger is optional: it receives the names of the cqlsh.rc options that
 	// were not applied.
 	logger blobLogger
+	// gate, when set, runs before the saved credentials of a connection are
+	// used: once per test or connection, in lookup.
+	gate CredentialGate
 
 	mu       sync.Mutex
 	sessions map[cqlKey]*cqlSession
@@ -312,6 +316,7 @@ func failureText(err error) string {
 		{cqlai.ErrInvalidRequest, "the connection settings are not valid", "invalid"},
 		{cqlai.ErrUnsupported, "this option is not supported", "unsupported"},
 		{cqlai.ErrCredentials, "the saved credentials are not available", "credentials"},
+		{ErrCredentialsLocked, "the saved credentials were not unlocked", "locked"},
 		{cqlai.ErrAmbientConfig, "give a username and password explicitly", "ambient"},
 		{cqlai.ErrGrant, "a certificate file could not be used", "grant"},
 		{ErrSCBUnsupported, "secure connection bundles are not supported in this build", "unsupported"},
@@ -541,11 +546,11 @@ func (h *cqlHandlers) runTest(ctx context.Context, window string, p testPayload,
 	noCreds := p.Username == "" && p.Password == ""
 	var sc *storedConnection
 	if p.ConnectionID != "" && (noCreds || p.TLS || p.SSH != nil) {
-		found, err := h.lookup(ctx, p.WorkspaceID, p.ConnectionID)
+		found, err := h.lookupFor(ctx, p.WorkspaceID, p.ConnectionID, p.Host)
 		switch {
 		case err == nil:
 			sc = &found
-		case noCreds:
+		case noCreds, errors.Is(err, ErrCredentialsLocked):
 			return cqlai.TestResult{}, err
 		}
 	}
@@ -747,6 +752,12 @@ func (h *cqlHandlers) terminateTest(_ context.Context, c Call, id string) (Resul
 // ---- saved connections ----
 
 func (h *cqlHandlers) lookup(ctx context.Context, workspaceID, connectionID string) (storedConnection, error) {
+	return h.lookupFor(ctx, workspaceID, connectionID, "")
+}
+
+// lookupFor is lookup for credentials that go to node rather than to the
+// saved host (a test from the edit dialog): the prompt names where they go.
+func (h *cqlHandlers) lookupFor(ctx context.Context, workspaceID, connectionID, node string) (storedConnection, error) {
 	if h.store == nil {
 		return storedConnection{}, cqlai.ErrCredentials
 	}
@@ -755,6 +766,19 @@ func (h *cqlHandlers) lookup(ctx context.Context, workspaceID, connectionID stri
 		return storedConnection{}, err
 	}
 	sc.x = h.newExpander(ctx, workspaceID)
+	if h.gate != nil {
+		// The key and certificate files an earlier version saved by path are
+		// read and kept like the other secrets, so they are guarded too.
+		rc := rcFiles(&sc)
+		if len(sc.Secrets) > 0 || asLegacyPath(rc.KeyFile) || asLegacyPath(rc.CertFile) || asLegacyPath(rc.CAFile) {
+			if node == "" {
+				node = rc.Host
+			}
+			if err := h.gate.Unlock(ctx, node); err != nil {
+				return storedConnection{}, ErrCredentialsLocked
+			}
+		}
+	}
 	return sc, nil
 }
 

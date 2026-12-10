@@ -823,7 +823,12 @@
       "save a key to choose from the provider's models": "save a key to choose from the provider's models",
       "listing the provider's models": "listing the provider's models",
       "the models could not be listed; type the model": "the models could not be listed; type the model",
-      "choose a model or type one": "choose a model or type one"
+      "choose a model or type one": "choose a model or type one",
+      "touch ID": "touch ID",
+      "ask for Touch ID before saved credentials are used": "ask for Touch ID before saved credentials are used",
+      "changing this asks for Touch ID or your password": "changing this asks for Touch ID or your password",
+      "the check did not pass; the setting has not been changed": "the check did not pass; the setting has not been changed",
+      "the setting could not be changed; see the log for the cause": "the setting could not be changed; see the log for the cause"
     }
   }
 }

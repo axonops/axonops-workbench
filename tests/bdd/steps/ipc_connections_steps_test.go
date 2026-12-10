@@ -14,6 +14,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/axonops/axonops-workbench/internal/ipc"
+	"github.com/axonops/axonops-workbench/internal/services/biometric"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/internal/services/files"
@@ -74,6 +75,14 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 		// folders the app keeps its own data in.
 		LegacyFiles: legacyfile.New(legacyfile.WithProtected(mgr.RootDirs)),
 	}
+	// Touch ID is wired into every ipc layer, off until a scenario turns it
+	// on, with its switch in a keychain of its own so the secrets keychain sees
+	// no extra call.
+	if w.ip.bio == nil {
+		w.ip.bio = &bddTouchID{available: true}
+	}
+	bioMgr := biometric.NewManager(keychaintest.New(), w.ip.bio)
+	deps.Biometric, deps.CredentialGate = biometric.NewService(bioMgr), bioMgr
 	if w.ip.cqlTunnel {
 		tm := sshtunnel.NewManager(nil)
 		w.onCleanup(tm.Shutdown)

@@ -313,17 +313,6 @@
               addLog(`Request to test connection that could be added/updated`, 'action')
             } catch (e) {}
 
-            try {
-              // For AstraDB Connection type
-              let isAstraDBConnectionType = $('div#addEditConnectionDialog').attr('data-selected-modal-body') == 'astra-db'
-
-              if (!isAstraDBConnectionType)
-                throw 0
-
-              // The Go/Wails build has no secure connection bundle support yet
-              return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter('testing a connection with a secure connection bundle is not supported in this build yet') + '.', 'failure')
-            } catch (e) {}
-
             // For Apache Cassandra Connection type
             // Get a temporary random ID for the connection which is being tested
             tempConnectionID = getRandom.id(30)
@@ -693,7 +682,7 @@
           })
 
           // Clicks the process termination button
-          $('#terminateConnectionTestProcess').add('#terminateConnectionTestProcessAstraDB').click(() => {
+          $('#terminateConnectionTestProcess').click(() => {
             // The Go/Wails build stops a test by its process ID; the main process answers on the test's reply channel
             IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
 
@@ -1027,185 +1016,6 @@
               }
             }
             // End of the inner function to do processes after saving/updating connection
-
-            // For AstraDB Connection type
-            try {
-              let isAstraDBConnectionType = $('div#addEditConnectionDialog').attr('data-selected-modal-body') == 'astra-db'
-
-              if (!isAstraDBConnectionType)
-                throw 0
-
-              let astraDBConnectionData = {
-                ClientID: $('#astraDBClientID').val(),
-                ClientSecret: $('#astraDBClientSecret').val(),
-                SCBPath: $('#astraDBSCBPath').val()
-              }
-
-              connectionName = $('#astraDBConnectionName').val()
-
-              // For Apache Cassandra Connection type
-              try {
-                // If the provided connection's name is valid then skip this try-catch block
-                if (connectionName.trim().length > 0)
-                  throw 0
-
-                // Add an `invalid` class to the connection name's input field
-                $('#astraDBConnectionName').addClass('is-invalid')
-
-                // Show feedback to the user
-                showToast(I18next.capitalize(I18next.t(!editingMode ? 'add connection' : 'update connection')), I18next.capitalizeFirstLetter(I18next.t('to add a connection, a unique valid name is required to be provided')) + '.', 'failure')
-
-                // Skip the upcoming code - terminate the connection's saving/updating process -
-                return
-              } catch (e) {}
-
-              username = astraDBConnectionData.ClientID
-
-              password = astraDBConnectionData.ClientSecret
-
-              // Disable the buttons in the footer
-              button.add('#testConnection').add('#switchEditor').attr('disabled', 'disabled')
-
-              $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').addClass('disabled')
-
-              // Get all saved connections in the workspace
-              let _connections = await Modules.Connections.getConnections(workspaceID),
-                // Make sure the provided connection's name does not exist - duplication is not allowed -
-                exists = _connections.find((_connection) => (manipulateText(_connection.name) == manipulateText(connectionName)) && (manipulateText(Sanitize(_connection.folder)) == manipulateText(Sanitize(connectionName)))),
-                /**
-                 * If the current state of the dialog is `edit` then make sure to exclude the connection's name from duplication
-                 * `editedConnectionObject` is a global object that is updated with every attempt to edit/update a connection
-                 */
-                extraCondition = editingMode ? connectionName != editedConnectionObject.name : true
-
-              try {
-                if (Sanitize(minifyText(connectionName)).length > 0)
-                  throw 0
-
-                // Enable the buttons in the footer
-                button.add('#testConnection').add('#switchEditor').removeAttr('disabled')
-
-                // Show feedback to the user
-                showToast(I18next.capitalize(I18next.t(!editingMode ? 'add connection' : 'update connection')), I18next.capitalizeFirstLetter(I18next.t('the given name seems invalid, please provide a unique valid name')) + '.', 'failure')
-
-                // Skip the upcoming code - terminate the saving/updating process -
-                return
-              } catch (e) {}
-
-              try {
-                // If there's no duplication then skip this try-catch block
-                if ([undefined, null].includes(exists) || !extraCondition)
-                  throw 0
-
-                // Enable the buttons in the footer
-                button.add('#testConnection').add('#switchEditor').removeAttr('disabled')
-
-                // Show feedback to the user
-                showToast(I18next.capitalize(I18next.t(!editingMode ? 'add connection' : 'update connection')), I18next.capitalizeFirstLetter(I18next.replaceData('a connection is already exists with the given name [b]$data[/b] in workspace [b]$data[/b], please provide a unique valid name', [connectionName, getWorkspaceName(workspaceID)])) + '.', 'failure')
-
-                // Skip the upcoming code - terminate the saving/updating process -
-                return
-              } catch (e) {}
-
-              /**
-               * Reaching here means there's no duplication in the name of the connection
-               *
-               * Set the final connection's object which will be used to save it and its info - secrets, SSH tunneling info, etc... -
-               */
-              finalConnection = {
-                name: connectionName,
-                info: {
-                  id: editingMode ? editedConnectionObject.info.id : `connection-${getRandom.id(10)}`,
-                  datacenter: '',
-                  secureConnectionBundlePath: astraDBConnectionData.SCBPath
-                }
-              }
-
-              // If the current mode is `edit` then add an `original` object of the connection - which is the connection before being edited -
-              if (editingMode)
-                finalConnection.original = editedConnectionObject
-
-              // Determine the proper function to be called based on whether the current mode is `edit` or not
-              let connectionsCallFunction = editingMode ? Modules.Connections.updateConnection : Modules.Connections.saveConnection
-
-              /**
-               * Encrypt all provided secrets - for Apache Cassandra and SSH -
-               *
-               * Create an array of names and values of the secrets
-               */
-              let secrets = [{
-                name: 'username',
-                value: username
-              }, {
-                name: 'password',
-                value: password
-              }]
-
-              try {
-                // Get the apps' public RSA key
-                getRSAKey('public', (key) => {
-                  try {
-                    // If the received key is valid to be used then skip this try-catch block
-                    if (key.length != 0)
-                      throw 0
-
-                    // Show feedback to the user
-                    showToast(I18next.capitalize(I18next.t('secret keys')), I18next.capitalizeFirstLetter(I18next.t('an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system')) + '.', 'failure')
-
-                    // Call the post-process function with `false` - failed to save/update the connection
-                    postProcess(false)
-
-                    // Stop the process; as something is not correct with the generator tool
-                    return
-                  } catch (e) {}
-
-                  // Values will be saved in the `secrets` object
-                  finalConnection.info.secrets = [],
-                    // Array to be a copy from the original secrets before manipulation
-                    savedSecrets = []
-
-                  // Set the `credentials` attribute
-                  finalConnection.info.credentials = {}
-
-                  // Loop through each secret's value
-                  for (let secret of secrets) {
-                    // Make sure there's a value to encrypt
-                    if (secret.value.trim().length != 0 && !([undefined, null].includes(secret.value))) {
-                      // Whether or not the current secret will be saved or the user will be asked to provide this secret next time
-                      let toBeSaved = saveAuthCredentials
-
-                      // This secret/credential will be saved
-                      if (toBeSaved) {
-                        savedSecrets[secret.name] = encryptText(key, secret.value)
-                      } else {
-                        // This credential should be provided by the user next time
-                        finalConnection.info.credentials['auth'] = true
-                      }
-                    }
-                  }
-
-                  // If there are no saved secrets then delete the `secrets` attribute
-                  if (Object.keys(savedSecrets).length <= 0) {
-                    delete finalConnection.info.secrets
-                  } else {
-                    // Otherwise, save it
-                    finalConnection.info.secrets = savedSecrets
-                  }
-
-                  // If ther are no required credentials then delete the `credentials` attribute
-                  if (Object.keys(finalConnection.info.credentials).length <= 0)
-                    delete finalConnection.info.credentials
-
-                  // Call the proper function, then pass the status to the `postProcess` inner function
-                  connectionsCallFunction(workspaceID, finalConnection).then((status) => postProcess(status, editingMode ? {
-                    ...savedSecrets,
-                    ...finalConnection.info.credentials
-                  } : [true, ...secrets]))
-                })
-              } catch (e) {}
-
-              return
-            } catch (e) {}
 
             // For Apache Cassandra Connection type
             try {
@@ -1642,12 +1452,9 @@
             }
           }
 
-          if ($(this).attr('id') == 'astraDBSCBPath')
-            title = 'select the secure connection bundle zip file'
-
           // The Go build keeps SSH keys and TLS files in the main process; the other files are not supported yet
-          if ((stagedFileKinds[key] == undefined || $(this).attr('id') == 'astraDBSCBPath'))
-            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, secure connection bundles and Cassandra credentials files cannot be selected') + '.', 'failure')
+          if (stagedFileKinds[key] == undefined)
+            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, Cassandra credentials files cannot be selected') + '.', 'failure')
 
           // Set other attributes to be used to create the dialog
           let data = {

@@ -29,7 +29,6 @@
 ### 🔗 Supported Databases
 - **[Apache Cassandra®](https://cassandra.apache.org/)** - The leading open-source distributed database
 - **[DataStax™ Enterprise](https://www.datastax.com/products/datastax-enterprise)** - Enterprise-ready Cassandra distribution
-- **[DataStax™ Astra DB](https://www.datastax.com/products/datastax-astra)** - Not supported in this release: secure connection bundles are refused
 
 ### ✨ Why AxonOps Workbench?
 
@@ -167,7 +166,7 @@ Not carried over:
 
 | Feature | State |
 |---------|-------|
-| Astra DB secure connection bundles | Refused with a message |
+| DataStax Astra DB | Removed; Astra DB connections saved by the Electron release are listed but refuse to connect, so delete them |
 | Command line mode ([docs/cli.md](docs/cli.md)) | `--version` and `--help` only; the other commands exit with status 2 and a message |
 | CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
 | Some `COPY` options (date format, separators, boolean style, encodings other than UTF-8, token ranges, error file) | Not applied |

@@ -125,6 +125,7 @@ let getConnectionsIPC = async (workspaceID, rawData = false) => {
           folder: connection.folder
         }
 
+        // A DataStax Astra DB connection saved by the Electron release; it cannot connect
         if (connection.scb)
           saved.scb = true
 
@@ -209,10 +210,6 @@ let saveConnectionIPC = async (workspaceID, connection) => {
   } catch (e) {}
 
   try {
-    // A secure connection bundle is a file the page picked; not handled yet
-    if (connection.info.secureConnectionBundlePath != undefined)
-      return false
-
     let saved = await IPCRenderer.invoke('connections:save', {
       workspaceId: workspaceID,
       connection: connectionPayload(connection)
@@ -236,9 +233,6 @@ let updateConnectionIPC = async (workspaceID, connection) => {
   } catch (e) {}
 
   try {
-    if (connection.info.secureConnectionBundlePath != undefined)
-      return false
-
     let request = {
       workspaceId: workspaceID,
       folder: connection.original.folder,

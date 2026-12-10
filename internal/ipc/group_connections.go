@@ -285,20 +285,19 @@ type sshFile struct {
 type connectionView struct {
 	Name    string   `json:"name"`
 	Folder  string   `json:"folder"`
-	SCB     bool     `json:"scb,omitempty"`
+	SCB     bool     `json:"scb,omitempty"` // a DataStax Astra DB connection saved by the Electron release
 	Info    infoView `json:"info"`
 	CQLSHRC string   `json:"cqlshrc"`
 	SSH     *sshFile `json:"ssh,omitempty"`
 }
 
 type infoView struct {
-	ID                         string            `json:"id"`
-	Datacenter                 string            `json:"datacenter"`
-	SecureConnectionBundlePath string            `json:"secureConnectionBundlePath,omitempty"`
-	AxonOpsIntegration         *axonOpsInfo      `json:"axonOpsIntegration,omitempty"`
-	Vault                      *vaultInfo        `json:"vault,omitempty"`
-	Credentials                *credentialsInfo  `json:"credentials,omitempty"`
-	Secrets                    map[string]string `json:"secrets,omitempty"`
+	ID                 string            `json:"id"`
+	Datacenter         string            `json:"datacenter"`
+	AxonOpsIntegration *axonOpsInfo      `json:"axonOpsIntegration,omitempty"`
+	Vault              *vaultInfo        `json:"vault,omitempty"`
+	Credentials        *credentialsInfo  `json:"credentials,omitempty"`
+	Secrets            map[string]string `json:"secrets,omitempty"`
 }
 
 // savedConnection is the answer of save and update: the ciphertexts the page
@@ -902,12 +901,6 @@ func (s *connectionStore) fillInfo(v *connectionView, info map[string]json.RawMe
 			v.Info.Datacenter = dc
 		}
 	}
-	if raw, ok := info["secureConnectionBundlePath"]; ok {
-		if p, ok := rawString(raw); ok && plainText(p, 4096) {
-			// Only the file's name goes to the page.
-			v.Info.SecureConnectionBundlePath = baseName(p)
-		}
-	}
 	var ax axonOpsInfo
 	if raw, ok := info["axonOpsIntegration"]; ok && json.Unmarshal(raw, &ax) == nil && ax.valid() {
 		v.Info.AxonOpsIntegration = &ax
@@ -1290,12 +1283,4 @@ func (s *connectionStore) accessible(ctx context.Context, p connectionRef) (bool
 	}
 	ok, err := s.fs.Exists(ctx, loc.root, loc.dir+"/"+list[i].str("folder"))
 	return err == nil && ok, nil
-}
-
-// baseName is the last component of a path written with / or \.
-func baseName(p string) string {
-	if i := strings.LastIndexAny(p, `/\`); i >= 0 {
-		return p[i+1:]
-	}
-	return p
 }

@@ -31,8 +31,6 @@ var (
 	// ErrStagedFile is returned when a picked file cannot be used for the
 	// purpose it was staged for, or its reference is unknown or lapsed.
 	ErrStagedFile = errors.New("ipc: file cannot be used")
-	// ErrStageUnsupported is returned for a kind of file this build cannot use.
-	ErrStageUnsupported = errors.New("ipc: file kind not supported")
 )
 
 // Kinds of staged file.
@@ -43,9 +41,6 @@ const (
 	stageKey    = "tlsKey"
 	// stageVaultCA is the CA certificate of the Vault or OpenBao server.
 	stageVaultCA = "vaultCA"
-	// stageSCB is a secure connection bundle. The CQL service cannot open
-	// one, so the grant is not redeemed.
-	stageSCB = "scb"
 )
 
 const (
@@ -134,9 +129,6 @@ func validStaged(kind string, data []byte) bool {
 
 // put redeems a grant into a staged file and returns its reference.
 func (s *fileStage) put(ctx context.Context, window, kind, grant string) (string, error) {
-	if kind == stageSCB {
-		return "", ErrStageUnsupported
-	}
 	if _, ok := secretOfKind[kind]; !ok || grant == "" || len(grant) > 128 {
 		return "", ErrBadPayload
 	}
@@ -293,7 +285,7 @@ func stageEntries(st *fileStage) []Entry {
 		Channel: FilesStage, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: stageMaxCall,
 		Timeout: grantWriteTimeout, Targets: []string{"files.Service.ReadGrantBytes"},
 		Note: "keeps a picked key or certificate file in memory under a reference; the page never gets its content or " +
-			"path. Kinds: sshKey, tlsCA, tlsCert, tlsKey, vaultCA. A secure connection bundle (scb) is refused",
+			"path. Kinds: sshKey, tlsCA, tlsCert, tlsKey, vaultCA; any other kind is refused before the grant is used",
 	}
 	unstageSpec := Spec{
 		Channel: FilesUnstage, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: stageMaxCall,

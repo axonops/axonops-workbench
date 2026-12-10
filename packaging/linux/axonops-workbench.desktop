@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AxonOps Workbench
+GenericName=AxonOps Workbench
+Comment=AxonOps Workbench
+Exec=axonops-workbench
+Icon=axonops-workbench
+Terminal=false
+StartupWMClass=axonops-workbench
+Categories=Development;
+Keywords=cassandra;axonops;development;workbench;

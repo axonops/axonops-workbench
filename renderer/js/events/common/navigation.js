@@ -513,6 +513,9 @@
       $('input#cqlSnippetsAuthorName').val(minifyText(cqlSnippetsAuthorName).length <= 0 ? '' : cqlSnippetsAuthorName)
       setTimeout(() => cqlSnippetsAuthorNameObject.update())
 
+      if (typeof loadAISettings == 'function')
+        loadAISettings()
+
       // Point to the environment variables section
       $(`div.modal#appSettings div.modal-body div.side-left div.sections div.section div.btn[section="variables"]`).click()
 
@@ -1074,10 +1077,10 @@
                * The one that has a saved metadata will be fetched and loaded in the tree view
                */
               for (let treeConnectionInfo of data.treeConnectionsInfo) {
-                connectionLatestMetadata = pathIsAccessible(Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'internal_data', `metadata_${treeConnectionInfo.connectionID}.blob`)),
-                  nodeElement = objectsTreeView.find(`a.jstree-anchor[id="${treeConnectionInfo.nodeID}_anchor"]`)
+                // The main process keeps the metadata blob in its own folder and answers an empty text when there is none
+                let nodeElement = objectsTreeView.find(`a.jstree-anchor[id="${treeConnectionInfo.nodeID}_anchor"]`)
 
-                if (!connectionLatestMetadata || nodeElement.length <= 0)
+                if (nodeElement.length <= 0)
                   continue
 
                 cqlSnippets.loadingMetadataNodes.push({
@@ -1361,7 +1364,7 @@
               }
             ]
 
-            IPCRenderer.send('show-context-menu', JSON.stringify(contextMenu))
+            showContextMenu(contextMenu)
           })
         })
       })
@@ -1456,6 +1459,13 @@
         case 'open-folder': {
           Modules.Snippets.getSnippets((scopeBadge.data('scope') || []), true).then((snippetsPath) => {
             try {
+              // The Go build names the place and Go finds the folder
+              if (`${snippetsPath}`.startsWith('go-snippet:'))
+                return IPCRenderer.invoke('shell:open-folder', {
+                  kind: 'snippets',
+                  where: `${snippetsPath}`.slice('go-snippet:'.length)
+                }).catch(() => {})
+
               Open(snippetsPath)
             } catch (e) {}
           })
@@ -1750,12 +1760,12 @@
     $('button#snippetRevertChanges').click(() => snippetsContainer.children('div.snippet.active').find('div.content').trigger('click'))
 
     $('button#clearSnippetFields').click(function() {
-      Modules.Config.getConfig((config) => {
+      Modules.Config.getConfig(async (config) => {
         let authorName = config.get('features', 'cqlSnippetsAuthorName')
 
         try {
           if (authorName == undefined || minifyText(authorName).length <= 0)
-            authorName = OS.userInfo().username
+            authorName = (await IPCRenderer.invoke('app:info')).user
         } catch (e) {
           authorName = ''
         }

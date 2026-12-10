@@ -34,13 +34,13 @@
   IPCRenderer.on('axonops-integration', (_, data) => {
     let workareaElement = $(`div.workarea[workarea-id="${data.workareaID}"]`),
       connectionElement = $(`div.connection[data-id="${data.connectionID}"]`),
-      webviewElement = workareaElement.find('div.tab-pane[tab="axonops-integration"]').find('webview'),
+      // The Go build shows the page in a sandboxed frame, see `axonOpsFrame`
+      webviewElement = axonOpsFrame.tab(workareaElement),
       [integOrg, integClusterName, integURL] = getAttributes(connectionElement, ['data-axonops-integration-organization', 'data-axonops-integration-clustername', 'data-axonops-integration-url']),
       targetElement = data.clusterName != undefined ? 'cluster' : (data.tableName != undefined ? 'table' : 'keyspace'),
       urlHost = integURL == 'axonops-saas' ? Modules.Consts.AxonOpsIntegration.DefaultURL : `${integURL}`,
       urlParams = '',
       finalURL = '',
-      isWebViewLoaded = $(webviewElement).data('isLoaded'),
       getClusterURL = (withParams = false) => {
         try {
           let _urlParams = Modules.Consts.AxonOpsIntegration.Patterns.Cluster
@@ -111,14 +111,9 @@
     } catch (e) {}
 
     try {
-      if (!isWebViewLoaded) {
-        $(webviewElement).attr('src', finalURL)
-        $(webviewElement).data('isLoaded', true)
-      } else {
-        webviewElement[0].executeJavaScript(`
-          window.next.router.replace("${new URL(getClusterURL(true).url).pathname}", undefined, { shallow: true })
-          setTimeout(() => window.next.router.replace("${urlParams}", undefined, { shallow: false }))`)
-      }
+      // A frame has no `executeJavaScript` to change the route of the loaded page: it is sent to the address
+      axonOpsFrame.load(webviewElement, finalURL)
+      $(webviewElement).data('isLoaded', true)
     } catch (e) {}
 
     try {

@@ -120,7 +120,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
         // Workspace UI element structure
         let element = `
             <div class="workspace ${inAccessible ? 'inaccessible' : ''} ${isSandbox ? 'sandbox' : ''}" data-id="${workspaceID}" data-name="${workspace.name}" data-folder="${workspace.folder}" data-color="${workspace.color}"
-              data-folder-path="${workspace.defaultPath ? 'default' : workspace.path}" style="box-shadow: inset 0px 0px 0 3px #161719, inset 0px 0px 0 4px rgb(${color} / 50%);">
+              data-folder-path="${workspace.defaultPath ? 'default' : (workspace.path || workspace.display || workspace.folder)}" style="box-shadow: inset 0px 0px 0 3px #161719, inset 0px 0px 0 4px rgb(${color} / 50%);">
               <ion-icon name="sandbox" ${!isSandbox ? 'hidden' : '' }></ion-icon>
               <div class="header">
                 <div class="title workspace-name">${isSandbox ? '<span mulang="local clusters" capitalize></span>' : workspace.name}</div>
@@ -680,13 +680,11 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
                 // Clicks the folder button
                 $(`div.btn[button-id="${folderBtnID}"]`).click(() => {
-                  // Set the path to open based on whether or not the workspace is the docker/sandbox
-                  let path = !isSandbox ? getWorkspaceFolderPath(workspaceID) : Path.join((extraResourcesPath != null ? Path.join(extraResourcesPath) : Path.join(__dirname, '..', '..')), 'data', 'localclusters')
-
-                  // Open the set path
-                  try {
-                    Open(path)
-                  } catch (e) {}
+                  // The Go build names the workspace and Go finds its folder
+                  return IPCRenderer.invoke('shell:open-folder', {
+                    kind: 'workspace',
+                    workspaceId: workspaceID
+                  }).catch(() => {})
                 })
 
                 // Clicks the settings button
@@ -949,7 +947,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
             inputObject = getElementMDBObject(input)
 
           // Remove its value and remove the `active` class
-          input.val('').removeClass('active is-invalid')
+          input.val('').removeData('grant').removeClass('active is-invalid')
 
           // Update the MDB object
           inputObject.update()
@@ -1050,18 +1048,28 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
             return
           }
 
-          // Test the path accessibility
-          let accessible = pathIsAccessible(path)
+          // The Go build has no path: a folder picked in the dialog is a grant, redeemed when the workspace is saved
+          let grant = folderPath.data('grant')
 
-          // If the path is inaccessible then stop the saving process
-          if (!accessible)
-            return showToast(I18next.capitalize(I18next.t('add workspace')), I18next.capitalizeFirstLetter(I18next.t('the selected path is inaccessible and can\'t be used, please make sure you have read/write permissions')) + '.', 'failure')
+          if (typeof grant == 'string' && grant.length > 0) {
+            workspaceFolderPath = {
+              defaultPath: false,
+              grant
+            }
 
-          // Set the result and the given path
-          workspaceFolderPath = {
-            defaultPath: false,
-            path: path
+            throw 0
           }
+
+          // Editing without picking another folder leaves the location as it is
+          if (editingMode) {
+            workspaceFolderPath = {
+              keep: true
+            }
+
+            throw 0
+          }
+
+          return showToast(I18next.capitalize(I18next.t('add workspace')), I18next.capitalizeFirstLetter(I18next.t('please consider to either select a path for the workspace or set the default path')) + '.', 'failure')
         } catch (e) {}
 
         try {
@@ -1112,6 +1120,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
           // Attempt to Update the workspace
           Modules.Workspaces.updateWorkspace({
+            id: workspaceID,
             name: name.val(),
             color: color.val(),
             originalFolder: getAttributes(workspaceElement, 'data-folder'),
@@ -1262,7 +1271,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
                   inputObject = getElementMDBObject(input)
 
                 // Remove its value and remove the `active` class
-                input.val('').removeClass('active')
+                input.val('').removeData('grant').removeClass('active')
 
                 // Update the MDB object
                 inputObject.update()
@@ -1305,7 +1314,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
   {
     // It'll empty the path input field
     $('div.btn[data-action="defaultPath"][data-reference="workspace"]').click(() => {
-      $('#workspacePath').val($('#workspacePath').attr('data-default-path'))
+      $('#workspacePath').val($('#workspacePath').attr('data-default-path')).removeData('grant')
 
       $('#workspacePath').trigger('inputChanged')
 
@@ -1471,7 +1480,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
     // Send a request to the main thread to create a dialog
     IPCRenderer.send('dialog:create', data)
 
-    // Listen for the response - folders' paths - and call the check workspaces inner function
+    // Listen for the response - folders' paths, or grants in the Go build - and call the check workspaces inner function
     IPCRenderer.on(`dialog:${requestID}`, (_, foldersPaths) => {
       checkWorkspaces(foldersPaths)
 
@@ -1508,45 +1517,8 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
       dragDropWorkspaces.removeClass('drag')
 
-      let dataTransfer = e.originalEvent.dataTransfer,
-        items = []
-
-      // Attempt 1: If we've got a list of files
-      try {
-        if (!(dataTransfer.files && dataTransfer.files.length))
-          throw 0
-
-        for (let file of dataTransfer.files) {
-          let item = WebUtils.getPathForFile(file)
-
-          if (item)
-            items.push(item)
-        }
-      } catch (e) {}
-
-      // Attempt 2: folders and files: decode text/uri-list
-      try {
-        let uriList = dataTransfer.getData?.('text/uri-list') || ''
-
-        if (!uriList)
-          throw 0
-
-        for (const line of uriList.split(/\r?\n/)) {
-          if (!line || line.startsWith('#'))
-            continue
-
-          let item = fileURLToLocalPath(line)
-
-          if (item)
-            items.push(item)
-        }
-      } catch (e) {}
-
-      // Remove any duplication (dedupe)
-      let seenItems = new Set(),
-        absolutePaths = items.filter((item) => (seenItems.has(item) ? false : (seenItems.add(item), true)))
-
-      checkWorkspaces(absolutePaths)
+      // A dropped folder is a path, which the Go build's page never handles; the dialog gives a grant instead
+      return showToast(I18next.capitalize(I18next.t('import workspaces')), I18next.capitalizeFirstLetter(I18next.t('please consider to select the folders of the workspace')) + '.', 'failure')
     })
   }
 
@@ -1560,37 +1532,26 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
     // Loop through each given folder's path
     for (let folderPath of foldersPaths) {
-      // Get the path's base name - the name of the last folder/file -
-      let baseName = Path.basename(folderPath)
-
+      /**
+       * The Go build gets grants: the main process copies the folder aside and answers with a handle and its connections.
+       * Nothing is read by the page
+       */
       try {
-        // If the given path is inaccessible then skip this try-catch block
-        if (!pathIsAccessible(folderPath))
-          throw 0
+        let inspected = await IPCRenderer.invoke('workspaces:import-inspect', {
+            grant: folderPath.token
+          }),
+          displayName = `${folderPath.name}`.replace(/[<>"\u0000-\u001f]/g, '').slice(0, 100)
 
-        // Flag to tell whether or not the given path is directory
-        let isPathDirectory = await FS.lstatSync(folderPath)
-
-        // If not then skip this try-catch block
-        if (!isPathDirectory)
-          throw 0
-
-        // Read the directory's items
-        let content = await FS.readdirSync(folderPath),
-          // The given directory is actually a workspace's directory if `connections.json` file has been found
-          isValidWorkspace = content.some((item) => item == 'connections.json')
-
-        // If the given directory is not a valid workspace then ignore it and skip this try-catch block
-        if (!isValidWorkspace)
-          throw 0
-
-        // Push info regards the current workspace to the `workspaces` array
         workspaces.push({
-          name: baseName,
-          folder: baseName,
-          path: folderPath
+          name: displayName.length > 0 ? displayName : 'Workspace',
+          folder: displayName,
+          path: '',
+          handle: inspected.handle,
+          connections: inspected.connections
         })
       } catch (e) {}
+
+      continue
     }
 
     // If after the looping process no valid workspace has benn found then show feedback to the user and end the process
@@ -1622,7 +1583,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
         workspaceColor = getRandom.color(),
         // Workspace UI element structure
         element = `
-        <tr data-id="${workspaceIndex}" data-connections-path="${workspace.path}">
+        <tr data-id="${workspaceIndex}" data-connections-path="${workspace.path}" data-import-handle="${workspace.handle || ''}">
           <td>
             <input type="checkbox" id="_${importWorkspacesCheckboxInputID}" for-selection class="form-check-input for-import-workspaces" checked="true">
           </td>
@@ -1709,11 +1670,8 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
         // Handle the workspace's connections
         setTimeout(() => {
           try {
-            // Attempt to get the workspace's connections' manifest
-            let connections = FS.readFileSync(Path.join(workspace.path, 'connections.json'), 'utf8')
-
-            // Convert the manifest to a JSON object
-            connections = JSON.parse(connections)
+            // Attempt to get the workspace's connections' manifest; the Go build was given the names by the main process
+            let connections = JSON.parse(JSON.stringify(workspace.connections || []))
 
             $(`button#_${workspaceConnectionsBtnID}`).find('ion-icon').attr('name', 'dash')
 
@@ -1924,83 +1882,8 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
 
     // Check missing values for variables in connections
     try {
-      // Map the workspace's connections' array and keep the `cqlsh.rc` files' paths
-      let connections = [...workspace.connections.map((connection) => Path.join(workspace.path, connection.folder, 'config', 'cqlsh.rc'))],
-        // Get all saved variables
-        savedVariables = await retrieveAllVariables(),
-        // Point at the check's badge if exists
-        checkBadge = $(`td[data-id="_${workspaceChecksID}"]`).find('span[check="variables"]'),
-        connectionIndex = -1
-
-      // Loop through each connection
-      for (let connection of connections) {
-        // Increase the index
-        ++connectionIndex
-
-        try {
-          // Point at the current connection's `tr` element
-          let connectionTRElement = $(`tr[for-workspace-id="${workspaceIndex}"]`).find($(`tr[for-connection-id="${connectionIndex}"]`)),
-            // Get the content of the config file
-            cqlshrcContentString = FS.readFileSync(connection, 'utf8'),
-            // Convert the content to formatted Object
-            cqlshrcContentObject = await Modules.Connections.getCQLSHRCContent(null, cqlshrcContentString, null, false),
-            // Get all sections in the content
-            sections = Object.keys(cqlshrcContentObject),
-            // Define the variable's regex
-            variableRegex = /\${([\s\S]*?)}/gi
-
-          try {
-            connectionTRElement.find('td[data-host-port]').text(`${cqlshrcContentObject.connection.hostname}:${cqlshrcContentObject.connection.port}`)
-          } catch (e) {}
-
-          // Loop through each section
-          for (let section of sections) {
-            // Get the current section's active options
-            options = Object.keys(cqlshrcContentObject[section])
-
-            // If the current section has no options, then skip this section
-            if (options.length <= 0)
-              continue
-
-            // Otherwise, loop through all options
-            for (let _option of options) {
-              // Get the value of the current option
-              let option = cqlshrcContentObject[section][_option],
-                // Search for variables in the option's value
-                match = option.match(variableRegex)
-
-              // If no variable has been found then skip this option
-              if (match == null)
-                continue
-
-              // Keep the variable's name
-              match = match.map((variable) => `${variable.slice(2, variable.length - 1)}`)
-
-              // Determine if there's a missing variable or more in the current connection
-              if (!(match.every((variable) => savedVariables.some((savedVariable) => savedVariable.name == variable && savedVariable.scope.includes('workspace-all')))))
-                isMissingVariableFound = true
-
-              // If there's no missing variable then skip this option
-              if (!isMissingVariableFound)
-                continue
-
-              // Hide the loader
-              loader.hide()
-
-              // Hide the `passed` badge
-              try {
-                $(`td[data-id="_${workspaceChecksID}"]`).find('span[check="passed"]').hide()
-              } catch (e) {}
-
-              // If there's a badge already
-              if (checkBadge.length != 0) {
-                // Show it
-                checkBadge.show()
-              }
-            }
-          }
-        } catch (e) {}
-      }
+      // The page does not read the folder's files
+      throw 0
     } catch (e) {}
     // Missing variables check ends here
 
@@ -2068,6 +1951,16 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
   })
 
   $('button#importWorkspacesReset').click(function() {
+    // Staged copies the user did not import are removed by the main process
+    $('#importWorkspacesValidate').find('tr[data-import-handle]').each(function() {
+      let handle = $(this).attr('data-import-handle')
+
+      if (handle)
+        IPCRenderer.invoke('workspaces:import-cancel', {
+          handle
+        }).catch(() => {})
+    })
+
     $('#importWorkspacesValidate').children('tbody').html('')
 
     $('div.modal#importWorkspaces').find('div.btn[section*="phase-"]:not([section*="phase-1"])').addClass('disabled')
@@ -2090,12 +1983,17 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
     for (let workspace of [...workspacesTRElements]) {
       try {
         let workspaceStructure = {
-          defaultPath: $(workspace).find(`input[type="checkbox"][for-default-path]`).prop('checked'),
+          defaultPath: true,
           name: $(workspace).find(`input.workspace-name`).val(),
           color: $(workspace).find(`input.workspace-color`).val(),
           id: `workspace-${getRandom.id(10)}`,
           connectionsPath: $(workspace).attr('data-connections-path')
         }
+
+        // The staged copy is named by the handle the main process gave
+        workspaceStructure.importHandle = $(workspace).attr('data-import-handle')
+
+        delete workspaceStructure.connectionsPath
 
         if (!workspaceStructure.defaultPath)
           workspaceStructure.path = Path.join(workspaceStructure.connectionsPath, '..')

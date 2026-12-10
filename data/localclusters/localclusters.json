@@ -1,9 +1,12 @@
 [
   {
-    "ports": { "axonops": 54542, "cassandra": 54543 },
-    "axonops": true,
-    "folder": "a0a53",
+    "folder": "3abc0",
     "cassandraVersion": "5.0",
-    "nodes": 1
+    "nodes": 1,
+    "axonops": true,
+    "ports": {
+      "axonops": 33787,
+      "cassandra": 57412
+    }
   }
 ]

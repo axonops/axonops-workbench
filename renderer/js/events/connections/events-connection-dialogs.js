@@ -248,7 +248,7 @@
 
           setConnectionDialogCredentialsSource(isVault)
 
-          // Suggest the Vault address from the environment - same order as cqlai-node - when none has been given yet
+          // Suggest the Vault address from the environment - same order as cqlai-node - when none has been given yet (the Go build's main process puts it in `process.env`)
           try {
             let addrInput = $('div.modal#addEditConnectionDialog [info-section="none"][info-key="vault-addr"]'),
               envAddr = `${process.env.BAO_ADDR || process.env.VAULT_ADDR || ''}`.trim()
@@ -280,11 +280,7 @@
            * Define an initial ID for the connection test process of the to be added/updated connection
            * The value will be updated with every test connection process
            */
-          let testConnectionProcessID,
-            // Define an initial ID for the SSH tunnel creation process as well
-            sshTunnelCreationRequestID,
-            // Flag to tell if an SSH tunnel is needed before connecting with Cassandra connection/node
-            isSSHTunnelNeeded = false
+          let testConnectionProcessID
 
           // Clicks the `TEST CONNECTION` button to do a connection test with the connection before saving/updating it
           $('#testConnection').click(async function() {
@@ -312,9 +308,6 @@
             // Get a random ID for this connection test process
             testConnectionProcessID = getRandom.id(30)
 
-            // Get a random ID for the SSH tunnel creation process
-            sshTunnelCreationRequestID = getRandom.id(30)
-
             // Add log about this request
             try {
               addLog(`Request to test connection that could be added/updated`, 'action')
@@ -327,196 +320,13 @@
               if (!isAstraDBConnectionType)
                 throw 0
 
-              let astraDBConnectionData = {
-                  ClientID: $('#astraDBClientID').val(),
-                  ClientSecret: $('#astraDBClientSecret').val(),
-                  SCBPath: $('#astraDBSCBPath').val()
-                },
-                requestID = getRandom.id(10)
-
-              // Check if there's any missing data
-              let isMissingDataFound = false
-
-              try {
-                for (let key of Object.keys(astraDBConnectionData)) {
-                  let data = astraDBConnectionData[key],
-                    isMissing = minifyText(data).length <= 0
-
-                  $(`#astraDB${key}`).toggleClass('is-invalid', isMissing)
-
-                  if (isMissing)
-                    isMissingDataFound = true
-                }
-              } catch (e) {}
-
-              if (isMissingDataFound)
-                return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter(I18next.t('to test connection with Astra DB, all fields are required, please make sure to provide them all before attempting to test connection again')) + '.', 'failure')
-
-              // The dialog is testing the connection with the connection
-              dialogElement.addClass('test-connection')
-
-              // Show the termination process' button
-              IPCRenderer.removeAllListeners(`process:can-be-terminated:${testConnectionProcessID}`)
-              IPCRenderer.on(`process:can-be-terminated:${testConnectionProcessID}`, () => setTimeout(() => dialogElement.addClass('enable-terminate-process')))
-
-              // Disable all the buttons in the footer
-              button.add('#addConnection').add('#switchEditor').attr('disabled', 'disabled')
-
-              $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').addClass('disabled')
-
-              tempConnectionID = null
-
-              try {
-                // Get the SSH username and password - for Apache Cassandra's authentication -
-                username = astraDBConnectionData.ClientID
-                password = astraDBConnectionData.ClientSecret
-
-                // If both username and password have been provided then they'll be encrypted
-                waitForEncryption = [username, password].every((secret) => secret.trim().length != 0)
-              } catch (e) {}
-
-              getRSAKey('public', async (key) => {
-                try {
-                  // If the received key is valid then skip this try-catch block
-                  if (key.length > 0)
-                    throw 0
-
-                  // Remove the test connection class
-                  dialogElement.removeClass('test-connection enable-terminate-process')
-
-                  // Hide the termination process' button after a set time out
-                  setTimeout(() => dialogElement.removeClass('enable-terminate-process'), ConnectionTestProcessTerminationTimeout)
-
-                  // Enable some buttons in the footer
-                  button.add('#switchEditor').removeAttr('disabled', 'disabled')
-
-                  $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').removeClass('disabled')
-
-                  // Disable the `SAVE CLUSTER` button
-                  $('#addConnection').attr('disabled', getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') == undefined ? 'disabled' : null)
-
-                  // Show feedback to the user
-                  showToast(I18next.capitalize(I18next.t('secret keys')), I18next.capitalizeFirstLetter(I18next.t('an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system')) + '.', 'failure')
-
-                  // Skip the upcoming code - end the process -
-                  return
-                } catch (e) {}
-
-                /**
-                 * Reaching here means the received key is valid
-                 *
-                 * Encrypt both values; username and password
-                 */
-                encryptedUsername = encryptText(key, username)
-                encryptedPassword = encryptText(key, password)
-
-                // Request to test connection based on the provided data
-                IPCRenderer.send('pty:test-connection', {
-                  requestID,
-                  processID: testConnectionProcessID,
-                  secrets: {
-                    username: encryptedUsername,
-                    password: encryptedPassword
-                  },
-                  workspaceID: getActiveWorkspaceID(),
-                  scbFilePath: astraDBConnectionData.SCBPath
-                })
-
-                // In both cases listen to the response about the connection test
-                IPCRenderer.on(`pty:test-connection:${requestID}`, async (_, result) => {
-                  try {
-                    IPCRenderer.removeAllListeners(`pty:test-connection:${requestID}`)
-                  } catch (e) {}
-
-                  setTimeout(async () => {
-                    /**
-                     * If there's a post-connection script(s) to be executed
-                     *
-                     * Set this variable to hold the overall script's execution feedback
-                     */
-                    let executionFeedback = ''
-
-                    // Hold the tested connection's object
-                    testedConnectionObject = result
-
-                    // Hold all detected/seen data centers' names in array
-                    let allDataCenters
-
-                    try {
-                      // Remove the test connection class
-                      dialogElement.removeClass('test-connection enable-terminate-process')
-
-                      // Hide the termination process' button after a set time out
-                      setTimeout(() => dialogElement.removeClass('enable-terminate-process'), ConnectionTestProcessTerminationTimeout)
-
-                      // Enable the `TEST CONNECTION` button
-                      button.add('#switchEditor').removeAttr('disabled', 'disabled')
-
-                      $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').removeClass('disabled')
-
-                      // Determine if the connection test has succeeded or not, or terminated
-                      let notConnected = !result.connected || [undefined, null].includes(result.version) || result.terminated != undefined
-
-                      // Enable or disable the save button based on the test's result
-                      $('#addConnection').attr('disabled', !notConnected || getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') != undefined ? null : 'disabled')
-
-                      // Failed to connect with the connection - process hasn't been terminated -
-                      if (notConnected && result.terminated == undefined) {
-                        // Define the error message
-                        let error = result.error.trim().length != 0 ? ` ${I18next.capitalizeFirstLetter(I18next.t('error details'))}: ${result.error}` : ''
-
-                        // Show feedback to the user
-                        showToast(I18next.capitalize(I18next.t('test connection')), `${I18next.capitalizeFirstLetter(I18next.t('failed to activate connection'))}${error}${executionFeedback}.`, 'failure')
-
-                        // Skip the upcoming code
-                        throw 0
-                      }
-
-                      // If the process has been terminated then skip this try-catch block
-                      if (result.terminated != undefined)
-                        throw 0
-
-                      /**
-                       * Successfully connected with the connection
-                       *
-                       * Get the success feedback suffix
-                       */
-                      let suffix = I18next.t('you may now add it')
-
-                      // Change the suffix if the dialog's current mode is `edit`
-                      if (getAttributes(dialogElement, 'data-edit-connection-id') != undefined)
-                        suffix = I18next.t('you can now complete the update')
-
-                      try {
-                        // If the version of Cassandra is not v3 then skip this try-catch block
-                        if (!result.version.startsWith('3.'))
-                          throw 0
-
-                        // Just warn the user about that unsupported version
-                        setTimeout(() => showToast(I18next.capitalize(I18next.t('unsupported version')), I18next.capitalizeFirstLetter(I18next.replaceData('the detected version of Apache Cassandra is [b]$data[/b], unwanted behaviour and compatibility issues may be encountered', [result.version])) + '.', 'warning'))
-                      } catch (e) {}
-
-                      // Show feedback to the user
-                      showToast(I18next.capitalize(I18next.t('test connection')), `${I18next.capitalizeFirstLetter(I18next.t('connection test has finished with success'))}, ${I18next.capitalizeFirstLetter(suffix)}${executionFeedback}.`, 'success')
-
-                      // Refresh workspaces - to ensure synchronization with the latest data -
-                      $(document).trigger('refreshWorkspaces')
-                    } catch (e) {}
-                  })
-                })
-              })
-
-              return
+              // The Go/Wails build has no secure connection bundle support yet
+              return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter('testing a connection with a secure connection bundle is not supported in this build yet') + '.', 'failure')
             } catch (e) {}
 
             // For Apache Cassandra Connection type
             // Get a temporary random ID for the connection which is being tested
             tempConnectionID = getRandom.id(30)
-
-            // Attempt to close the created SSH tunnel - if exists -
-            try {
-              IPCRenderer.send('ssh-tunnel:close', tempConnectionID)
-            } catch (e) {}
 
             try {
               /**
@@ -617,15 +427,15 @@
                 ssh[value] = $(`[info-section="none"][info-key="ssh-${value}"]`).val()
               })
 
+              // The Go build holds a reference to the picked key, not its content; what the input shows is the file's name
+              ssh.privatekey = ((stagedFileRefs() || {}).sshKey != undefined || ($(`[info-section="none"][info-key="ssh-privatekey"]`).data('saved') === true && $(`[info-section="none"][info-key="ssh-privatekey"]`).val() != '')) ? 'file' : ''
+
               // Check if username has been given but without password nor private key path
               if (ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].every((secret) => secret.trim().length <= 0)))
                 return showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter(I18next.replaceData('username [code]$data[/code] has been provided for creating an SSH tunnel without providing neither a password nor private key, please consider to provide one of them and try again', [ssh.username])) + '.', 'failure')
 
               // If both username and (password or private key) have been provided then an SSH tunnel should be created
               sshTunnel = ssh.username.trim().length != 0 && ([ssh.password, ssh.privatekey].some((secret) => secret.trim().length != 0))
-
-              // Set the flag's value
-              isSSHTunnelNeeded = sshTunnel
             } catch (e) {}
 
             // The dialog is testing the connection with the connection
@@ -675,125 +485,47 @@
               // Inner function inside `afterSSHProcess` function; to start the connection test with connection
               let startTestConnection = async () => {
                 /**
-                 * A custom port might be passed to the `cqlsh` tool in case there's an SSH tunnel creation process
-                 *
-                 * The variable which will have the `port` attribute as an override
+                 * The Go/Wails build: the main process tests what the dialog shows
+                 * The credentials go as typed and are not kept nor echoed; no file is written
                  */
-                let override = null
+                let sshInfo = null
 
-                // If an SSH tunnel creation object has been passed
-                if (sshCreation != null) {
-                  // Override the port
-                  override = {
-                    port: sshCreation.port,
-                    isSSH: true
-                  }
-                }
-
-                // Get variables manifest and values
-                try {
-                  // Define JSON object which will hold the names of the temporary files
-                  let files = {}
-
-                  // Loop through the names of the content
-                  for (let name of ['manifest', 'values']) {
-                    // Get the content from the OS keychain
-                    let content = name == 'manifest' ? await Keytar.findPassword(`AxonOpsWorkbenchVars${I18next.capitalize(name)}`) : JSON.stringify(await retrieveAllVariables(true))
-
-                    // Create a name for the temporary file
-                    files[name] = Path.join(OS.tmpdir(), Sanitize(`${getRandom.id(20)}.aocwtmp`))
-
-                    // Create the temporary file with related content
-                    await FS.writeFileSync(files[name], content || '')
+                if (sshTunnel)
+                  sshInfo = {
+                    host: `${$('[info-section="none"][info-key="ssh-host"]').val()}`.trim(),
+                    port: parseInt($('[info-section="none"][info-key="ssh-port"]').val()) || 22,
+                    username: ssh.username,
+                    password: ssh.password,
+                    passphrase: ssh.passphrase
                   }
 
-                  // Update the creation data to adopt the variables' info
-                  override = {
-                    ...override,
-                    variables: {
-                      ...files
-                    }
-                  }
-                } catch (e) {}
-
-                // If there's a need to wait for the encryption of the username and password before starting the connection test
-                if (waitForEncryption) {
-                  // Get the app's RSA public key - for encryption we use the public key -
-                  getRSAKey('public', async (key) => {
-                    try {
-                      // If the received key is valid then skip this try-catch block
-                      if (key.length > 0)
-                        throw 0
-
-                      // Delete the temp file which contains the `cqlsh.rc` config file's content
-                      try {
-                        await FS.unlinkSync(tempConfigFile)
-                      } catch (e) {
-                        try {
-                          errorLog(e, 'connections')
-                        } catch (e) {}
-                      }
-
-                      // Remove the test connection class
-                      dialogElement.removeClass('test-connection enable-terminate-process')
-
-                      // Hide the termination process' button after a set time out
-                      setTimeout(() => dialogElement.removeClass('enable-terminate-process'), ConnectionTestProcessTerminationTimeout)
-
-                      // Enable some buttons in the footer
-                      button.add('#switchEditor').removeAttr('disabled', 'disabled')
-
-                      $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').removeClass('disabled')
-
-                      // Disable the `SAVE CLUSTER` button
-                      $('#addConnection').attr('disabled', getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') == undefined ? 'disabled' : null)
-
-                      // Show feedback to the user
-                      showToast(I18next.capitalize(I18next.t('secret keys')), I18next.capitalizeFirstLetter(I18next.t('an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system')) + '.', 'failure')
-
-                      // Skip the upcoming code - end the process -
-                      return
-                    } catch (e) {}
-
-                    /**
-                     * Reaching here means the received key is valid
-                     *
-                     * Encrypt both values; username and password
-                     */
-                    encryptedUsername = encryptText(key, username)
-                    encryptedPassword = encryptText(key, password)
-
-                    // Request to test connection based on the provided data
-                    IPCRenderer.send('pty:test-connection', {
-                      requestID: cqlshrc.name,
-                      processID: testConnectionProcessID,
-                      secrets: vault.enabled ? {
-                        vaultToken: encryptText(key, vault.token)
-                      } : {
-                        username: encryptedUsername,
-                        password: encryptedPassword
-                      },
-                      vault: vaultOptions,
-                      workspaceID: getActiveWorkspaceID(),
-                      cqlshrcPath: tempConfigFile,
-                      ...override
-                    })
-                  })
-                } else {
-                  /**
-                   * No need to encrypt any data or wait for an encryption process
-                   *
-                   * Request to test connection based on the provided data
-                   */
-                  IPCRenderer.send('pty:test-connection', {
-                    requestID: cqlshrc.name,
-                    processID: testConnectionProcessID,
-                    ...override,
+                IPCRenderer.send('pty:test-connection', {
+                  requestID: cqlshrc.name,
+                  processID: testConnectionProcessID,
+                  host: `${hostname}`.trim(),
+                  port: parseInt(port),
+                  username: vault.enabled ? '' : `${username}`,
+                  password: vault.enabled ? '' : `${password}`,
+                  tls: `${cqlshValues.connection.ssl}`.toLowerCase() == 'true',
+                  validate: `${(cqlshValues.ssl || {}).validate}`.toLowerCase() != 'false',
+                  // The Vault settings and the token as typed: the main process reads the credentials from Vault and keeps nothing
+                  ...(vault.enabled ? {
                     vault: vaultOptions,
+                    credentials: vault.token.length > 0 ? {
+                      vaultToken: vault.token
+                    } : undefined
+                  } : {}),
+                  ...(sshInfo != null ? {
+                    ssh: sshInfo
+                  } : {}),
+                  ...(stagedFileRefs() != undefined ? {
+                    files: stagedFileRefs()
+                  } : {}),
+                  ...(getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') != undefined ? {
                     workspaceID: getActiveWorkspaceID(),
-                    cqlshrcPath: tempConfigFile
-                  })
-                }
+                    connectionID: getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id')
+                  } : {})
+                })
 
                 // In both cases listen to the response about the connection test
                 IPCRenderer.on(`pty:test-connection:${cqlshrc.name}`, async (_, result) => {
@@ -802,15 +534,6 @@
                   } catch (e) {}
 
                   setTimeout(async () => {
-                    // Delete the temp file which contains the `cqlsh.rc` config file's content
-                    try {
-                      await FS.unlinkSync(tempConfigFile)
-                    } catch (e) {
-                      try {
-                        errorLog(e, 'connections')
-                      } catch (e) {}
-                    }
-
                     /**
                      * If there's a post-connection script(s) to be executed
                      *
@@ -930,161 +653,27 @@
                     } catch (e) {}
 
                     // Check if there are post-connection scripts to be executed after the connection attempt
-                    if (scripts.post.length != 0) {
-                      // Show feedback to the user about starting the execution process
-                      setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), I18next.capitalizeFirstLetter(I18next.t('post-connection scripts are being executed after closing the connection, you\'ll be notified once the process is finished')) + '.'), 50)
-
-                      // Request to execute the post-connection scripts
-                      Modules.Connections.executeScript(0, scripts.post, (executionResult) => {
-                        /**
-                         * All scripts have been successfully executed and all of them have returned `0`
-                         * Show the success feedback to the user and skip the upcoming code
-                         */
-                        if (executionResult.status == 0)
-                          return setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), I18next.capitalizeFirstLetter(I18next.replaceData('all $data-connection scripts of the connection have been successfully executed', [I18next.t('post')])) + '.', 'success'), 50)
-
-                        /**
-                         * There's an issue with one or more script
-                         *
-                         * Define the feedback info
-                         */
-                        let info = `${I18next.t('script "$data" didn\'t return the success code [code]0[/code], but')} <code>${executionResult.status}</code>.`
-
-                        // `-1000` error code means the app couldn't find the script in the given path
-                        if (status == -1000)
-                          info = `${I18next.t('script "$data" seems not exist, please check its path and make sure it has no errors')}.`
-
-                        // Final feedback to be shown to the user
-                        executionFeedback = `${I18next.capitalizeFirstLetter(I18next.replaceData(info, [executionResult.scripts[executionResult.scriptID]]))}`
-
-                        // Show feedback to the user
-                        setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('post')])), `${I18next.capitalizeFirstLetter(I18next.replaceData('an error has occurred while executing $data-connection scripts of the connection', [I18next.t('post')]))}. ${executionFeedback}`, 'failure'), 50)
-                      })
-                    }
+                    if (scripts.post.length != 0)
+                      // The Go build does not run scripts: warn and carry on
+                      Modules.Connections.warnScriptsSkipped('post')
                   })
                 })
               }
 
               /**
                * Define the `cqlsh.rc` file content from the editor, and set its random name
-               * For testing the connection, a temporary file with the editor's content will be created in the OS temp folder
+               * The name is the ID of the test's reply channel
                */
               let cqlshrc = {
                   value: addEditConnectionEditor.getValue(),
-                  name: `${getRandom.id(10)}.cwb` // [C]assandra [W]ork[B]ench
-                },
-                /**
-                 * Get the OS temp folder path
-                 * `OS` module will handle this for all operating systems
-                 */
-                tempConfigFile = Path.join(OS.tmpdir(), cqlshrc.name),
-                // Create the temp `*.cwb` file with the `cqlsh.rc` content from the editor
-                saveTemp = await FS.writeFileSync(tempConfigFile, cqlshrc.value)
-
-              try {
-                // If the app has successfully created the temp file then skip this try-catch block
-                if (saveTemp == undefined)
-                  throw 0
-
-                // Show feedback to the user the about failure to create a necessary temp file for the connection test process
-                showToast(I18next.capitalize(I18next.t('test connection')), `${I18next.capitalizeFirstLetter(I18next.t('failed to complete the test process, please check the privileges of the app to read/write'))}.`, 'failure')
-
-                // Disable the `SAVE CLUSTER` button
-                $('#addConnection').attr('disabled', getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') == undefined ? 'disabled' : null)
-
-                // Skip the upcoming code
-                return
-              } catch (e) {}
+                  // The name is also the ID of the test's reply channel in the Go/Wails build, which takes no file
+                  name: getRandom.id(10) // [C]assandra [W]ork[B]ench
+                }
 
               // Call the function which will start the connection test
               startTestConnection()
             }
             // End of the function `afterSSHProcess`
-
-            // Inner function to check and - based on the check result - create an SSH tunnel
-            let checkAndCreateSSHTunnel = () => {
-
-              let resetDialogStatus = () => {
-                // Remove the test connection class
-                dialogElement.removeClass('test-connection enable-terminate-process')
-
-                // Hide the termination process' button after a set time out
-                setTimeout(() => dialogElement.removeClass('enable-terminate-process'), ConnectionTestProcessTerminationTimeout)
-
-                // Enable the `TEST CONNECTION` button
-                button.add('#switchEditor').removeAttr('disabled', 'disabled')
-
-                $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').removeClass('disabled')
-              }
-
-              /**
-               * There's a need to create an SSH tunnel before testing the connection with the connection
-               *
-               * Check if an SSH client is installed and accessible
-               */
-              tunnelSSH.checkClient((exists) => {
-                // If the SSH client doesn't exist then end the process and show feedback to the user
-                if (!exists) {
-                  showToast(I18next.capitalize(I18next.t('test connection')), I18next.t('SSH client has to be installed and accessible in order to establish SSH tunnel, please make sure to install it on your machine') + '.', 'failure')
-
-                  return resetDialogStatus()
-                }
-
-                // Define the essential SSH tunnel creation info
-                ssh.host = $('[info-section="none"][info-key="ssh-host"]').val()
-                ssh.port = $('[info-section="none"][info-key="ssh-port"]').val() || 22
-                ssh.dstAddr = hostname
-                ssh.dstPort = cqlshContent.connection.port
-                ssh.connectionID = tempConnectionID
-
-                if (minifyText(ssh.host).length <= 0) {
-                  showToast(I18next.capitalize(I18next.t('test connection')), I18next.capitalizeFirstLetter(I18next.t('a valid SSH host is required in order to establish SSH tunnel, please make sure to provide it and try again')) + '.', 'failure')
-
-                  $('[info-section="none"][info-key="ssh-host"]').addClass('is-invalid')
-
-                  // Point at the basic section navigation button in the dialog
-                  let sshTunnelSectionBtn = dialogElement.find('div.btn[section="ssh-tunnel"]')
-
-                  // If the basic section is not the currently active one then show invalid inputs notification
-                  if (!sshTunnelSectionBtn.hasClass('active'))
-                    sshTunnelSectionBtn.children('div.invalid-inputs').fadeIn('fast')
-
-                  return resetDialogStatus()
-                }
-
-                // Add the generated requestID
-                ssh = {
-                  ...ssh,
-                  requestID: sshTunnelCreationRequestID
-                }
-
-                // Create an SSH tunnel
-                tunnelSSH.createTunnel(ssh, (creationResult) => {
-                  // If no error has occurred then perform the after SSH tunnel creation processes, and skip the upcoming code
-                  if (creationResult.error == undefined) {
-                    let host = ssh.dstAddr != '127.0.0.1' ? ssh.dstAddr : ssh.host,
-                      port = ssh.dstPort
-
-                    // Hold the created SSH tunnel's info
-                    testedSSHTunnelObject = {
-                      port: creationResult.port, // The port to be shown to the user
-                      oport: port, // The original port to be used within the creation process
-                      ...creationResult,
-                      host
-                    }
-
-                    // Call the next function in the process and skip the upcoming code
-                    return afterSSHProcess(creationResult)
-                  }
-
-                  resetDialogStatus()
-
-                  // Show feedback to the user
-                  if (!creationResult.terminated)
-                    showToast(I18next.capitalize(I18next.t('test connection')), `${I18next.capitalizeFirstLetter(I18next.t('failed to establish an SSH tunnel for the connection'))}. ${creationResult.error}.`, 'failure')
-                })
-              })
-            }
 
             // Execute pre-connection scripts if needed
             try {
@@ -1092,100 +681,23 @@
               if (scripts.pre.length <= 0)
                 throw 0
 
-              // Show feedback to the user about starting the execution process
-              setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('pre')])), I18next.capitalizeFirstLetter(I18next.t('pre-connection scripts are being executed before starting the connection, you\'ll be notified once the process is finished')) + '.'), 50)
+              // The Go build does not run scripts: warn and carry on
+              Modules.Connections.warnScriptsSkipped('pre')
 
-              // Request to execute the pre-connection script(s)
-              Modules.Connections.executeScript(0, scripts.pre, (executionResult) => {
-                /**
-                 * All scripts have been executed successfully
-                 * Call the function which will start the connection test
-                 */
-                if (executionResult.status == 0) {
-                  // Show success feedback to the uers
-                  setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('pre')])), I18next.capitalizeFirstLetter(I18next.replaceData('all $data-connection scripts of the connection have been successfully executed', [I18next.t('pre')])) + '.', 'success'), 50)
-
-                  // If there's no need to create an SSH tunnel then directly call the `afterSSHProcess` function
-                  if (!sshTunnel)
-                    return afterSSHProcess(null)
-
-                  // Otherwise, call the `checkAndCreateSSHTunnel` function
-                  checkAndCreateSSHTunnel()
-
-                  // Skip the upcoming code
-                  return
-                }
-
-                /**
-                 * There's an issue with one or more script
-                 *
-                 * Define the feedback info
-                 */
-                let info = `${I18next.t('script "$data" didn\'t return the success code [code]0[/code], but')} <code>${executionResult.status}</code>.`
-
-                // `-1000` error code means the app couldn't find the script in the given path
-                if (status == -1000)
-                  info = `${I18next.t('script "$data" seems not exist, please check its path and make sure it has no errors')}.`
-
-                // Show feedback to the user
-                setTimeout(() => showToast(I18next.capitalize(I18next.replaceData('$data-connection scripts execution', [I18next.t('pre')])), `${I18next.capitalizeFirstLetter(I18next.replaceData('an error has occurred while executing $data-connection scripts of the connection', [I18next.t('pre')]))}. ${I18next.capitalizeFirstLetter(I18next.replaceData(info, [executionResult.scripts[executionResult.scriptID]]))}`, 'failure'), 50)
-
-                // Remove the test connection class
-                dialogElement.removeClass('test-connection enable-terminate-process')
-
-                // Hide the termination process' button after a set time out
-                setTimeout(() => dialogElement.removeClass('enable-terminate-process'), ConnectionTestProcessTerminationTimeout)
-
-                // Enable the `TEST CONNECTION` button
-                button.add('#switchEditor').removeAttr('disabled', 'disabled')
-
-                $('div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type').removeClass('disabled')
-
-                // Disable the `SAVE CLUSTER` button
-                $('#addConnection').attr('disabled', getAttributes($('div.modal#addEditConnectionDialog'), 'data-edit-connection-id') == undefined ? 'disabled' : null)
-              })
-
-              // Skip the upcoming code
-              return
+              throw 0
             } catch (e) {}
 
             // Call the `afterSSHProcess` function if there's no need to create an SSH tunnel
-            if (!sshTunnel)
-              return afterSSHProcess(null)
-
-            // Call the `checkAndCreateSSHTunnel` function as there's a need to create an SSH tunnel
-            checkAndCreateSSHTunnel()
+            // The Go/Wails build opens the tunnel of a test in the main process, with the test itself
+            return afterSSHProcess(null)
           })
 
           // Clicks the process termination button
           $('#terminateConnectionTestProcess').add('#terminateConnectionTestProcessAstraDB').click(() => {
-            try {
-              if (!isSSHTunnelNeeded)
-                throw 0
+            // The Go/Wails build stops a test by its process ID; the main process answers on the test's reply channel
+            IPCRenderer.send('pty:test-connection:terminate', testConnectionProcessID)
 
-              // Attempt to close the SSH tunnel if it has already been created
-              try {
-                IPCRenderer.send('ssh-tunnel:close', tempConnectionID)
-              } catch (e) {}
-
-              // Send a request to terminate the SSH tunnel creation process
-              IPCRenderer.send(`ssh-tunnel:terminate`, sshTunnelCreationRequestID)
-
-              // Show success feedback to the user
-              showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process of the connection to be added/edited in workspace [b]$data[/b] has been terminated with success', [getWorkspaceName(getActiveWorkspaceID())]) + '.'), 'success')
-            } catch (e) {}
-
-            // Send request to the main thread to terminate the current ongoing connection test process
-            IPCRenderer.send(`process:terminate:${testConnectionProcessID}`)
-
-            // Send request to the main thread to terminate the connection test process - if there's any -
-            try {
-              IPCRenderer.send(`pty:test-connection:terminate`, checkCassandraProcessID)
-            } catch (e) {}
-
-            // Once the termination status is received
-            if (!isSSHTunnelNeeded)
-              IPCRenderer.on(`process:terminate:${testConnectionProcessID}:result`, (_, status) => showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData(status ? 'the testing process of the connection to be added/edited in workspace [b]$data[/b] has been terminated with success' : 'something went wrong, failed to terminate the testing process of the connection to be added/edited in workspace [b]$data[/b]', [getWorkspaceName(getActiveWorkspaceID())]) + '.'), status ? 'success' : 'failure'))
+            return showToast(I18next.capitalize(I18next.t('terminate test process')), I18next.capitalizeFirstLetter(I18next.replaceData('the testing process of the connection to be added/edited in workspace [b]$data[/b] has been terminated with success', [getWorkspaceName(getActiveWorkspaceID())]) + '.'), 'success')
           })
         }
 
@@ -1401,16 +913,19 @@
                 } catch (e) {}
 
                 try {
+                  // `secrets` is null when the update kept no credential
+                  let kept = secrets || {}
+
                   // Update secrets data for the connection - Apache Cassandra's authentication and SSH credentials -
                   connectionUI.attr({
-                    'data-username': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.username : null) : null,
-                    'data-password': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.password : null) : null,
-                    'data-vault-token': saveAuthCredentials && secrets.auth == undefined ? (secrets != null ? secrets.vaultToken : null) : null,
-                    'data-ssh-username': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshUsername : null) : null,
-                    'data-ssh-password': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshPassword : null) : null,
-                    'data-ssh-passphrase': saveSSHCredentials && secrets.ssh == undefined ? (secrets != null ? secrets.sshPassphrase : null) : null,
-                    'data-credentials-auth': secrets.auth != undefined || (!saveAuthCredentials && (secrets != null && secrets.username != null && secrets.password != null)) ? 'true' : null,
-                    'data-credentials-ssh': secrets.ssh != undefined || !saveSSHCredentials && (secrets != null && secrets.sshUsername != null && secrets.sshPassword != null) ? 'true' : null,
+                    'data-username': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.username : null) : null,
+                    'data-password': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.password : null) : null,
+                    'data-vault-token': saveAuthCredentials && kept.auth == undefined ? (secrets != null ? secrets.vaultToken : null) : null,
+                    'data-ssh-username': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshUsername : null) : null,
+                    'data-ssh-password': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshPassword : null) : null,
+                    'data-ssh-passphrase': saveSSHCredentials && kept.ssh == undefined ? (secrets != null ? secrets.sshPassphrase : null) : null,
+                    'data-credentials-auth': kept.auth != undefined || (!saveAuthCredentials && (secrets != null && secrets.username != null && secrets.password != null)) ? 'true' : null,
+                    'data-credentials-ssh': kept.ssh != undefined || !saveSSHCredentials && (secrets != null && secrets.sshUsername != null && secrets.sshPassword != null) ? 'true' : null,
                   })
                 } catch (e) {
                   try {
@@ -1445,33 +960,6 @@
                     testConnectionBtn = connectionElement.children('div.footer').children('div.button').children('button.test-connection'),
                     // Point at the status element - the flashing circle at the top right -
                     statusElement = connectionElement.children('div.status')
-
-                  try {
-                    if (!secrets[0])
-                      throw 0
-
-                    getRSAKey('public', (key) => {
-                      try {
-                        // If the received key is valid to be used then skip this try-catch block
-                        if (key.length <= 0)
-                          throw 0
-
-                        for (secret of secrets) {
-                          if (typeof secret !== 'object')
-                            continue
-
-                          try {
-                            if (`${secret.value}`.length <= 0)
-                              throw 0
-
-                            let value = encryptText(key, secret.value)
-
-                            connectionElement.attr(`data-${secret.name.toLowerCase().replace('ssh', 'ssh-').replace('vaulttoken', 'vault-token')}`, value)
-                          } catch (e) {}
-                        }
-                      } catch (e) {}
-                    })
-                  } catch (e) {}
 
                   try {
                     if (tempConnectionID == null)
@@ -1835,28 +1323,25 @@
               finalConnection.original = editedConnectionObject
 
             try {
-              /**
-               * Check username and password for both; Apache Cassandra and SSH tunnel
-               *
-               * Define the secrets to be checked
-               */
-              let values = ['username', 'password', 'ssh-sshUsername', 'ssh-sshPassword', 'ssh-sshPrivatekey', 'ssh-sshPassphrase']
+              // Check username and password for both; Apache Cassandra and SSH tunnel, getting each secret's value from the related input field
+              let readSecret = (key) => `${$(`[info-section="none"][info-key="${key}"]`).val()}`
 
-              // Loop through each secret
-              values.forEach((value) => {
-                /**
-                 * Get the secret's value from the related input field
-                 * Using `eval` here won't affect the performance at all
-                 */
-                eval(`${value.replace('ssh-', '')} = "${$(`[info-section="none"][info-key="${(value.replace('-ssh', '-')).toLowerCase()}"]`).val()}"`)
-              })
+              username = readSecret('username')
+              password = readSecret('password')
+              sshUsername = readSecret('ssh-username')
+              sshPassword = readSecret('ssh-password')
+              sshPrivatekey = readSecret('ssh-privatekey')
+              sshPassphrase = readSecret('ssh-passphrase')
+
+              // The Go build holds a reference to the picked key, not its content; what the input shows is the file's name
+              sshPrivatekey = ''
 
               // If Apache Cassandra's username and password have been provided then the encryption process must be executed
               if ([username, password].every((secret) => secret.trim().length != 0))
                 waitForEncryption = true
 
               // If SSH's username and password have been provided then the encryption process must be executed, and add the tunnel creation info to the connection's object
-              if (sshUsername.trim().length != 0 && [sshPassword, sshPrivatekey].some((secret) => secret.trim().length != 0)) {
+              if (sshUsername.trim().length != 0 && ([sshPassword, sshPrivatekey].some((secret) => secret.trim().length != 0) || (((stagedFileRefs() || {}).sshKey != undefined || ($(`[info-section="none"][info-key="ssh-privatekey"]`).data('saved') === true && $(`[info-section="none"][info-key="ssh-privatekey"]`).val() != ''))))) {
                 waitForEncryption = true
                 sshTunnel = true
               }
@@ -1934,6 +1419,10 @@
               } catch (e) {}
             }
 
+            // The Go build passes the references of the picked SSH key and TLS files; the main process reads them
+            if (stagedFileRefs() != undefined)
+              finalConnection.files = stagedFileRefs()
+
             // Determine the proper function to be called based on whether the current mode is `edit` or not
             let connectionsCallFunction = editingMode ? Modules.Connections.updateConnection : Modules.Connections.saveConnection
 
@@ -1970,7 +1459,7 @@
                 throw 0
 
               // Get the apps' public RSA key
-              getRSAKey('public', (key) => {
+              getSecretsKey((key) => {
                 try {
                   // If the received key is valid to be used then skip this try-catch block
                   if (key.length != 0)
@@ -2003,7 +1492,7 @@
 
                     // This secret/credential will be saved
                     if (toBeSaved) {
-                      savedSecrets[secret.name] = encryptText(key, secret.value)
+                      savedSecrets[secret.name] = sealSecret(key, secret.value)
                     } else {
                       // This credential should be provided by the user next time
                       finalConnection.info.credentials[secret.name.indexOf('ssh') != -1 ? 'ssh' : 'auth'] = true
@@ -2027,7 +1516,7 @@
                 connectionsCallFunction(workspaceID, finalConnection).then((status) => postProcess(status, editingMode ? {
                   ...savedSecrets,
                   ...finalConnection.info.credentials
-                } : [true, ...secrets]))
+                } : ([true])))
               })
 
               // Skip the upcoming code
@@ -2050,8 +1539,6 @@
         $('div.form-outline div.clickable').click(function() {
           // Get the input key's name
           let key = getAttributes($(this), 'for-info-key') || getAttributes($(this), 'for-input'),
-            // Whether or not empty value is allowed
-            allowEmptyValue = getAttributes($(this), 'data-empty-not-allowed') == undefined,
             id = getRandom.id(5), // Get random ID for the selection file dialog
             title = '' // Define the file selection dialog's title
 
@@ -2075,27 +1562,36 @@
 
           // Listen for the response
           IPCRenderer.on(`dialog:${id}`, (_, selected) => {
-            // The received value is either a path or convert it to an empty string
-            selected = selected || ``
+            /**
+             * The Go build answers with grants, not paths: the page keeps the
+             * token on the input and shows the folder's name. The token is
+             * redeemed by the main process when the workspace is saved
+             */
+            let grant = Array.isArray(selected) && selected.length > 0 ? selected[0] : null
 
-            if (!allowEmptyValue && selected.length <= 0)
+            if (grant == null || typeof grant.token != 'string')
               return
 
-            // Get the MDB object for the current input field
-            let inputObject = getElementMDBObject($(this).parent().children('input'))
+            let input = $(this).parent().children('input')
+
+            input.data('grant', grant.token)
+            input.val(`${grant.display || grant.name}`)
 
             try {
-              // Update the input's value
-              $(this).parent().children('input').val(selected)
-
-              // Trigger a custom event
-              $(this).parent().children('input').trigger('inputChanged')
-
-              // Update its state
-              inputObject.update()
+              input.trigger('inputChanged')
+              getElementMDBObject(input).update()
             } catch (e) {}
+
+            return
           })
         })
+
+        // The Go build forgets the files picked in the dialog once it is closed
+        try {
+          $('div.modal#addEditConnectionDialog')[0].addEventListener('hidden.mdb.modal', () => {
+            releaseStagedFiles()
+          })
+        } catch (e) {}
 
         /**
          * This input is related to select files regards SSH, SSL, and Cassandra authentication
@@ -2149,6 +1645,10 @@
           if ($(this).attr('id') == 'astraDBSCBPath')
             title = 'select the secure connection bundle zip file'
 
+          // The Go build keeps SSH keys and TLS files in the main process; the other files are not supported yet
+          if ((stagedFileKinds[key] == undefined || $(this).attr('id') == 'astraDBSCBPath'))
+            return showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('this kind of file is not supported in this build yet, secure connection bundles and Cassandra credentials files cannot be selected') + '.', 'failure')
+
           // Set other attributes to be used to create the dialog
           let data = {
             id,
@@ -2159,43 +1659,47 @@
           // Send a request to the main thread to create a dialog
           IPCRenderer.send('dialog:create', data)
 
-          // Listen for the response
-          IPCRenderer.on(`dialog:${id}`, (_, selected) => {
-            // The received value is either a path or convert it to an empty string
-            selected = selected || ``
+          // The Go build answers with grants; the main process turns the grant into a reference to the file, and the page shows only its name
+          let input = $(this)
 
-            /**
-             * Update the tooltip's content and state
-             * Get the object
-             */
-            let tooltipObject = getElementMDBObject($(this), 'Tooltip')
-
-            // If the path to the file is invalid or inaccessible then don't adopt it
-            if (!pathIsAccessible(selected[0])) {
-              // Clear the input's value
-              $(this).val('').trigger('input')
-
-              // CLear the file's name preview
-              $(this).parent().attr('file-name', '-')
-
-              try {
-                // Disable the tooltip
-                tooltipObject.disable()
-              } catch (e) {}
-
-              // Skip the upcoming code
-              return
-            }
-
+          return IPCRenderer.on(`dialog:${id}`, (_, selected) => {
             try {
-              // Enable the tooltip and update its content
-              tooltipObject.enable()
-              tooltipObject.setContent(selected[0])
+              IPCRenderer.removeAllListeners(`dialog:${id}`)
             } catch (e) {}
 
-            // Set the selected file's path
-            $(this).val(selected[0]).trigger('input')
-            $(this).parent().attr('file-name', Path.basename(selected[0]))
+            let grant = Array.isArray(selected) && selected.length > 0 ? selected[0] : null
+
+            if (grant == null || typeof grant.token != 'string')
+              return
+
+            IPCRenderer.invoke('files:stage', {
+              grant: grant.token,
+              kind: stagedFileKinds[key]
+            }).then((staged) => {
+              releaseStagedFile(input)
+
+              // The reference counts only while the input shows this text, see `stagedFileRefs`
+              let shown = `${grant.display || grant.name}`
+
+              input.data('stagedRef', staged.ref).data('stagedName', shown)
+
+              try {
+                let tooltipObject = getElementMDBObject(input, 'Tooltip')
+
+                tooltipObject.enable()
+                tooltipObject.setContent(`${grant.name}`)
+              } catch (e) {}
+
+              input.val(shown).trigger('input')
+              input.parent().attr('file-name', `${grant.name}`)
+            }, () => {
+              releaseStagedFile(input)
+
+              input.val('').trigger('input')
+              input.parent().attr('file-name', '-')
+
+              showToast(I18next.capitalize(I18next.t('select file')), I18next.capitalizeFirstLetter('the selected file cannot be used for this purpose, please select a valid file') + '.', 'failure')
+            })
           })
         })
       }

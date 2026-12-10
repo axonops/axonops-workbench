@@ -221,6 +221,17 @@ let printMessageInBasicTerminal = (terminal, type, message, hideIcon = false) =>
 }
 
 /**
+ * In the Go/Wails build the page has no key to encrypt with: the secrets of a
+ * connection go to the main process as typed and are encrypted there, and only
+ * the ciphertexts come back. These two stand in for `getRSAKey('public', ...)`
+ * and `encryptText(key, text)` where a secret is saved. The Electron build is
+ * unchanged.
+ */
+let getSecretsKey = (callback) => callback('main-process')
+
+let sealSecret = (key, text) => key == 'main-process' ? text : encryptText(key, text)
+
+/**
  * Get the public/private key to be used for encryption/decryption
  *
  * @Parameters:
@@ -236,6 +247,10 @@ let getRSAKey = async (type, callback, called = false) => {
   try {
     addLog(`Obtain the ${type} key for encryption or decryption`, 'process')
   } catch (e) {}
+
+  // The Go build keeps the private key in the main process and never hands it out
+  if (type == 'private')
+    return callback('')
 
   try {
     // If the key's type is not `private` then skip this try-catch block

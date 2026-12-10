@@ -2,6 +2,8 @@
 
 The AxonOps Workbench CLI provides a powerful command-line interface that can be enabled by passing supported arguments while calling the workbench from CMD/Terminal.
 
+> This release has no command line mode: only `--version` and `--help` work, and every other command below exits with status 2 and a message. See [go-gap-analysis.md](go-gap-analysis.md), F7.
+
 ## 🚀 Getting Started
 
 From terminal/CMD, start the AxonOps Workbench and pass one or more of the following supported arguments. The workbench will automatically switch to CLI mode, otherwise the regular GUI mode will be started as usual.

@@ -1,0 +1,373 @@
+# Release packages for the Go + Wails build: the only release workflow.
+# Runs on v* tags, builds the matrix (Linux x64 and arm64, macOS arm64 (Apple silicon only),
+# Windows x64) and uploads the file names the update dialog expects to the
+# release (zip, dmg, pkg, deb, rpm, tar.gz, exe, msi, one .sha256sum each, plus
+# sbom.spdx.json and sbom.cyclonedx.json). Signing (Developer ID, notarisation
+# and stapling on macOS; AzureSignTool on Windows) is verified after it
+# (codesign, spctl, stapler, pkgutil, Get-AuthenticodeSignature).
+# A tag push fails at the start if any signing secret is empty, so an unsigned
+# release is never published; the dry run is never signed.
+#
+# Publishing: a tag push creates the draft release when it does not exist,
+# uploads, then publishes it.
+#
+# Dry run: Actions > Go release > Run workflow, on any branch. Builds everything
+# with a made-up version (default 0.0.0-dryrun.<run number>), never signs, never
+# touches a release, and leaves the files in the "release-files" artifact.
+#
+# Not in this workflow: the Homebrew cask and the apt and yum repository
+# uploads of the Electron release, which wrote to other repositories.
+name: Go release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Dry run version label, x.y.z or x.y.z-suffix (default 0.0.0-dryrun.<run number>)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  meta:
+    name: version and mode
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      dry: ${{ steps.v.outputs.dry }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            tag=$REF_NAME
+            version=${tag#v}
+            dry=false
+            publish=true
+          else
+            version=${INPUT_VERSION:-0.0.0-dryrun.$RUN_NUMBER}
+            version=${version#v}
+            tag=v$version
+            dry=true
+            publish=false
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "$tag is not vX.Y.Z[-suffix]" >&2; exit 1
+          fi
+          {
+            echo "tag=$tag"; echo "version=$version"; echo "dry=$dry"; echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "tag $tag, version $version, dry run $dry, publish $publish"
+      # A release that is going to be published is never unsigned.
+      - name: Signing secrets are present
+        if: github.event_name == 'push'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.CSC_INSTALLER_LINK }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.CSC_INSTALLER_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_KEY_VAULT_URI: ${{ secrets.AZURE_KEY_VAULT_URI }}
+          AZURE_KEYVAULT_CERT_NAME: ${{ secrets.AZURE_KEYVAULT_CERT_NAME }}
+        run: |
+          missing=""
+          for n in CSC_LINK CSC_KEY_PASSWORD CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD \
+                   APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID \
+                   AZURE_CREDENTIALS AZURE_TENANT_ID AZURE_KEY_VAULT_URI AZURE_KEYVAULT_CERT_NAME; do
+            if [ -z "${!n}" ]; then missing="$missing $n"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "a release is never published unsigned, these secrets are empty:$missing" >&2; exit 1
+          fi
+
+  build:
+    name: package (${{ matrix.name }})
+    needs: [meta]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-24.04: the runner sets the glibc and WebKitGTK the packages are built against.
+          - { name: linux-amd64, os: ubuntu-24.04, kind: linux }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, kind: linux }
+          - { name: macos-arm64, os: macos-15, kind: macos, goarch: arm64 }
+          - { name: windows-amd64, os: windows-latest, kind: windows }
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      HAVE_APPLE: ${{ needs.meta.outputs.dry != 'true' && secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
+      HAVE_AZURE: ${{ needs.meta.outputs.dry != 'true' && secrets.AZURE_CREDENTIALS != '' && secrets.AZURE_KEY_VAULT_URI != '' && secrets.AZURE_KEYVAULT_CERT_NAME != '' && secrets.AZURE_TENANT_ID != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install GTK and WebKitGTK headers
+        if: matrix.kind == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install make, NSIS and WiX
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) { choco install make -y --no-progress }
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # WiX 3 (candle, light) builds the MSI. Use the one on the image, else install it.
+          $wix = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3.*\bin\candle.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $wix -and -not (Get-Command candle -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset --version 3.14.1 -y --no-progress
+            $wix = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3.*\bin\candle.exe" | Select-Object -First 1
+          }
+          if ($wix) { $wix.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
+
+      # The packaged binary needs the real CQL driver. The SQLite driver is not
+      # in go.mod yet, so REQUIRE_SQLITE is left off (docs/go-packaging.md).
+      - name: make release
+        if: matrix.kind != 'macos'
+        run: make release REQUIRE_CQLAI=1
+      # macOS: bundle and stage the renderer, then build the architecture of
+      # this leg (amd64 is a cgo cross-build on the arm64 runner).
+      - name: make release (macOS)
+        if: matrix.kind == 'macos'
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '1'
+        run: |
+          make deps-node bundle stage-assets
+          make release-build REQUIRE_CQLAI=1
+
+      - name: Install AzureSignTool
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        run: dotnet tool install --no-cache --global AzureSignTool --version 6.0.1
+      - name: Azure login
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+      - name: Azure token for AzureSignTool
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: pwsh
+        run: |
+          $token = az account get-access-token --scope https://vault.azure.net/.default --query accessToken --output tsv
+          Write-Output "::add-mask::$token"
+          "AZ_TOKEN=$token" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_TENANT_ID=${{ secrets.AZURE_TENANT_ID }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_KEY_VAULT_URI=${{ secrets.AZURE_KEY_VAULT_URI }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AZURE_KEYVAULT_CERT_NAME=${{ secrets.AZURE_KEYVAULT_CERT_NAME }}" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "SIGN_CMD=$env:GITHUB_WORKSPACE\scripts\azsign.cmd" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Sign workbench.exe
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: cmd
+        run: call "%SIGN_CMD%" dist\workbench-windows-amd64\workbench.exe
+
+      - name: Package (linux)
+        if: matrix.kind == 'linux'
+        run: make package-linux
+      # SIGN_CMD (set above when signing) also signs the uninstaller that
+      # makensis builds into the installer.
+      - name: Package (windows)
+        if: matrix.kind == 'windows'
+        env:
+          REQUIRE_MSI: '1'
+        run: make package-windows
+      - name: Sign the installers
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: cmd
+        run: |
+          call "%SIGN_CMD%" "dist\packages\AxonOps.Workbench-%VERSION%-win-x64.exe" || exit /b 1
+          call "%SIGN_CMD%" "dist\packages\AxonOps.Workbench-%VERSION%-win-x64.msi" || exit /b 1
+      # Every file we ship must carry a valid signature: the exe the installer
+      # puts down, the uninstaller, the installer and the msi.
+      - name: Verify the signatures (windows)
+        if: matrix.kind == 'windows' && env.HAVE_AZURE == 'true'
+        shell: pwsh
+        run: |
+          $files = @("dist/workbench-windows-amd64/workbench.exe", "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe", "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.msi")
+          $target = Join-Path $env:RUNNER_TEMP "inst"
+          $p = Start-Process -FilePath "dist/packages/AxonOps.Workbench-$env:VERSION-win-x64.exe" -ArgumentList "/S", "/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "silent install failed: $($p.ExitCode)" }
+          $files += (Join-Path $target "AxonOps Workbench.exe"), (Join-Path $target "Uninstall AxonOps Workbench.exe")
+          $bad = 0
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f
+            "{0}: {1}, timestamp {2}" -f $f, $sig.Status, ($null -ne $sig.TimeStamperCertificate)
+            if ($sig.Status -ne 'Valid' -or $null -eq $sig.TimeStamperCertificate) { $bad++ }
+          }
+          Start-Process -FilePath (Join-Path $target "Uninstall AxonOps Workbench.exe") -ArgumentList "/currentuser", "/S" -Wait | Out-Null
+          if ($bad -gt 0) { throw "$bad file(s) without a valid, timestamped signature" }
+      - name: Checksum (windows)
+        if: matrix.kind == 'windows'
+        run: |
+          cd dist/packages
+          for f in *.exe *.msi; do sha256sum "$f" > "$f.sha256sum"; done
+
+      - name: Import the signing certificates (macOS)
+        if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.CSC_INSTALLER_LINK }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.CSC_INSTALLER_KEY_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          export KEYCHAIN_PATH KEYCHAIN_PASSWORD
+          bash scripts/macos-keychain.sh create
+          # The identity names come from the certificates themselves.
+          app_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -n 1)
+          if [ -z "$app_id" ]; then
+            echo "no valid Developer ID Application identity in CSC_LINK; the keychain holds:" >&2
+            # Certificate names only (a signed app shows them to anyone), with why each is not valid.
+            security find-identity "$KEYCHAIN_PATH" >&2 || true
+            security find-certificate -a "$KEYCHAIN_PATH" | grep '"labl"' >&2 || true
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$app_id" >> "$GITHUB_ENV"
+          if [ -n "$CSC_INSTALLER_LINK" ]; then
+            pkg_id=$(security find-identity -v "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Installer: .*\)"$/\1/p' | head -n 1)
+            [ -n "$pkg_id" ] || { echo "no Developer ID Installer identity in CSC_INSTALLER_LINK" >&2; exit 1; }
+            echo "APPLE_INSTALLER_IDENTITY=$pkg_id" >> "$GITHUB_ENV"
+          fi
+      - name: Package (macOS)
+        if: matrix.kind == 'macos'
+        env:
+          GOARCH: ${{ matrix.goarch }}
+          APPLE_ID: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ needs.meta.outputs.dry != 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: make package-macos
+      # What Gatekeeper will check: signature, hardened runtime, notarisation, stapled tickets.
+      - name: Verify the signatures (macOS)
+        if: matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        run: |
+          bash scripts/verify-macos.sh dist/packages "$VERSION" arm64
+      - name: Remove the signing keychain
+        if: always() && matrix.kind == 'macos' && env.HAVE_APPLE == 'true'
+        # always() also runs when the job is cancelled before the checkout finished
+        run: if [ -f scripts/macos-keychain.sh ]; then bash scripts/macos-keychain.sh delete; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.name }}
+          path: dist/packages/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Collect the module lists
+        run: |
+          mkdir -p dist/modules
+          for d in dist/workbench-*; do cp "$d/go-modules.txt" "dist/modules/$(basename "$d").txt"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: modules-${{ matrix.name }}
+          path: dist/modules/
+          if-no-files-found: error
+          retention-days: 7
+
+  # SHA256SUMS, the SBOMs and the file-name check. Read-only: the publish job
+  # below is the only one that can write to a release.
+  assemble:
+    name: checksums, SBOM, file names
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: modules-*
+          path: modules
+          merge-multiple: true
+      - name: SBOM
+        run: |
+          mapfile -t inputs < <(find modules -name '*.txt' | sort)
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python3 scripts/gen-sbom.py "$TAG" release "${inputs[@]}"
+      - name: SHA256SUMS
+        run: |
+          cd release
+          find . -maxdepth 1 -type f ! -name '*.sha256sum' ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+      - name: File names match the update dialog's rules
+        run: bash scripts/check-assets.sh release "$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: upload to the release
+    needs: [meta, assemble]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+      # Create the draft when it is not there (internal tags are pre-releases).
+      - name: Draft release
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            opts=--draft
+            case "$TAG" in *internal*) opts="$opts --prerelease";; esac
+            # shellcheck disable=SC2086
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Release for $TAG" --generate-notes $opts \
+              || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          fi
+      - name: Upload
+        run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Publish
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

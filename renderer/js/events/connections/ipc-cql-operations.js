@@ -87,43 +87,16 @@ let updateActionStatusForInsertRow,
             descriptionFileName = Path.join(getWorkspaceFolderPath(getActiveWorkspaceID()), connectionElement.attr('data-folder'), descriptionFileName)
           } catch (e) {}
 
-          let dialogID = getRandom.id(5),
-            dialogData = {
-              id: dialogID,
-              title: I18next.capitalize(I18next.t('save CQL description')),
-              properties: ['showHiddenFiles', 'createDirectory', 'promptToCreate'],
-              defaultPath: descriptionFileName,
-              type: 'showSaveDialog'
-            }
+          // The Go build writes through a grant of the save dialog; no path reaches the page
+          saveContentWithDialog(I18next.capitalize(I18next.t('save CQL description')), descriptionFileName, description, (err, saved) => {
+            // The dialog was cancelled
+            if (saved == undefined && err == undefined)
+              return
 
-          IPCRenderer.send('dialog:create', dialogData)
+            if (err)
+              return showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the CQL description')) + '.', 'failure')
 
-          IPCRenderer.on(`dialog:${dialogID}`, (_, path) => {
-            path = `${path}`
-
-            try {
-              IPCRenderer.removeAllListeners(`dialog:${dialogID}`)
-            } catch (e) {}
-
-            try {
-              if (path.length <= 0)
-                throw 0
-
-              if (!pathIsAccessible(Path.join(path, '..'))) {
-                showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.t('the selected path is inaccessible and can\'t be used, please make sure you have read/write permissions')) + '.', 'failure')
-
-                throw 0
-              }
-
-              let descriptionSize = Bytes(ValueSize(description))
-
-              FS.writeFile(path, description, (err) => {
-                if (err)
-                  return showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.t('something went wrong, failed to save the CQL description')) + `. ${I18next.capitalizeFirstLetter(I18next.t('error details'))}: ${err}` + '.', 'failure')
-
-                showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.replaceData('the cql description has been successfully saved as a text file, the size is $data', [descriptionSize])) + '.', 'success')
-              })
-            } catch (e) {}
+            showToast(I18next.capitalize(I18next.t('save CQL description')), I18next.capitalizeFirstLetter(I18next.replaceData('the cql description has been successfully saved as a text file, the size is $data', [Bytes(ValueSize(description))])) + '.', 'success')
           })
 
           return
@@ -1204,7 +1177,7 @@ let updateActionStatusForInsertRow,
         $('#rightClickActionsMetadata').find('h5.modal-title').children('span').attr('mulang', 'copy to/from').html(`${I18next.capitalize(I18next.t('copy to/from'))} <span class="keyspace-table-info badge rounded-pill badge-secondary" style="text-transform: none; background-color: rgba(235, 237, 239, 0.15); color: #ffffff;">${data.keyspaceName}.${data.tableName}</span>`)
 
         // Reset form
-        $('#copyTableFilePathTo, #copyTableFilePathFrom').val('')
+        $('#copyTableFilePathTo, #copyTableFilePathFrom').val('').attr('data-grant-token', null)
         $('div[action="copy-table"] div[role="file-selector"]').attr('file-name', '-')
         $('input#copyTableHeader').prop('checked', false)
         $('input#copyTableDelimiter').val(',')
@@ -3001,57 +2974,43 @@ let updateActionStatusForInsertRow,
                               maxItemSize = Bytes(maxItemSize) || 2097152
                             } catch (e) {}
 
-                            FS.stat(selectedItem, (err, stats) => {
-                              if (err)
-                                return
+                            // The Go build picks a file as a grant, not a path; the main process reads it and applies the size limit
+                            let requestID = getRandom.id(20),
+                              ringSpinnerElement = $(this).parent().parent().parent().children('svg[l-ring-2]'),
+                              showRingSpinnerTimeout = setTimeout(() => ringSpinnerElement.addClass('show'), 500)
 
-                              let itemSize = stats.size
-
-                              if (itemSize > maxItemSize)
-                                return showToast(I18next.capitalize(I18next.t('upload item')), I18next.capitalizeFirstLetter(I18next.replaceData('the size of the uploaded item is [b]$data[/b], which is greater than the maximum allowed size of [b]$data[/b]. Please consider to change that in the config file or try with smaller item', [Bytes(itemSize), Bytes(maxItemSize)])) + '.', 'failure')
-
-                              let requestID = getRandom.id(20),
-                                ringSpinnerElement = $(this).parent().parent().parent().children('svg[l-ring-2]'),
-                                showRingSpinnerTimeout = null,
-                                showRingSpinner = () => {
-                                  try {
-                                    clearTimeout(showRingSpinnerTimeout)
-                                  } catch (e) {}
-
-                                  showRingSpinnerTimeout = setTimeout(() => ringSpinnerElement.addClass('show'), 500)
-                                }
-
-                              showRingSpinner()
-
-                              // Request to get the public key
-                              IPCRenderer.send('blob:read-convert', {
-                                requestID,
-                                itemPath: selectedItem
-                              })
-
-                              // Wait for the response
-                              IPCRenderer.on(`blob:read-convert:result:${requestID}`, (_, data) => {
-                                try {
-                                  IPCRenderer.removeAllListeners(`blob:read-convert:result:${requestID}`)
-                                } catch (e) {}
-
-                                inputField.data('value', data.itemHEXString)
-
-                                data.itemHEXString = data.itemHEXString.length <= 0 ? '' : (data.itemHEXString.length > 100 ? `${data.itemHEXString.slice(0, 100)}...` : data.itemHEXString)
-
-                                inputField.val(data.itemHEXString).trigger('input')
-
-                                try {
-                                  inputObject.update()
-                                } catch (e) {}
-
-                                try {
-                                  clearTimeout(showRingSpinnerTimeout)
-                                } catch (e) {}
-
-                                ringSpinnerElement.removeClass('show')
-                              })
+                            IPCRenderer.send('blob:read-convert', {
+                              requestID,
+                              grant: selectedItem.token,
+                              maxBytes: maxItemSize
                             })
+
+                            IPCRenderer.on(`blob:read-convert:result:${requestID}`, (_, data) => {
+                              try {
+                                IPCRenderer.removeAllListeners(`blob:read-convert:result:${requestID}`)
+                              } catch (e) {}
+
+                              try {
+                                clearTimeout(showRingSpinnerTimeout)
+                              } catch (e) {}
+
+                              ringSpinnerElement.removeClass('show')
+
+                              if (data.tooLarge)
+                                showToast(I18next.capitalize(I18next.t('upload item')), I18next.capitalizeFirstLetter(I18next.replaceData('the size of the uploaded item is greater than the maximum allowed size of [b]$data[/b]. Please consider to change that in the config file or try with smaller item', [Bytes(maxItemSize)])) + '.', 'failure')
+
+                              inputField.data('value', data.itemHEXString)
+
+                              let shown = data.itemHEXString.length <= 0 ? '' : (data.itemHEXString.length > 100 ? `${data.itemHEXString.slice(0, 100)}...` : data.itemHEXString)
+
+                              inputField.val(shown).trigger('input')
+
+                              try {
+                                inputObject.update()
+                              } catch (e) {}
+                            })
+
+                            return
                           })
                         })
 
@@ -7912,7 +7871,7 @@ let updateActionStatusForInsertRow,
                               <span mulang="extra" capitalize></span>
                               <ion-icon name="right-arrow-filled"></ion-icon>
                             </span>
-                            <button type="button" id="${aggregateFunctionsBtnID}" data-column-name="${$(node).attr('name')}" class="btn btn-light btn-rounded btn-sm ripple-surface-dark aggregate-functions-btn" style="width: 40px;"><ion-icon name="cogs" style="font-size: 150%; margin-right: 0; transform: translateX(-5px);"></ion-icon></button>
+                            <button type="button" id="${aggregateFunctionsBtnID}" data-column-name="${escapeHTMLAttribute($(node).attr('name'))}" class="btn btn-light btn-rounded btn-sm ripple-surface-dark aggregate-functions-btn" style="width: 40px;"><ion-icon name="cogs" style="font-size: 150%; margin-right: 0; transform: translateX(-5px);"></ion-icon></button>
                             <div class="dropdown" multiple for-select="${aggregateFunctionsBtnID}" style="position: absolute; left: 45px; top: 0;">
                             <button class="btn dropdown-toggle" type="button" data-mdb-toggle="dropdown"></button>
                             <ul class="dropdown-menu for-aggregate-functions top-margin less multiple">
@@ -8034,7 +7993,7 @@ let updateActionStatusForInsertRow,
                           let orderType = $(node).attr('is-reversed') == 'true' ? 'desc' : 'asc'
 
                           $(node).find('div.input-group').find('div.input-group-text.for-aggregate-functions').append($(`
-                            <button type="button" class="btn btn-light btn-rounded btn-sm ripple-surface-dark column-order-type disabled" style="margin-right: -5px;" data-column-name="${$(node).attr('name')}" data-original-order="${orderType}" data-current-order="${orderType}" disabled><ion-icon name="sort-${orderType}" style="margin-right: 0px;"></ion-icon> <span>${orderType}</span></button>
+                            <button type="button" class="btn btn-light btn-rounded btn-sm ripple-surface-dark column-order-type disabled" style="margin-right: -5px;" data-column-name="${escapeHTMLAttribute($(node).attr('name'))}" data-original-order="${orderType}" data-current-order="${orderType}" disabled><ion-icon name="sort-${orderType}" style="margin-right: 0px;"></ion-icon> <span>${orderType}</span></button>
                             `).click(function(_, internal = false) {
                             let isActive = $(this).hasClass('active-order'),
                               currentOrder = !isActive ? 'inactive' : $(this).attr('data-current-order'),

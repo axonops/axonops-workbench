@@ -3,4 +3,5 @@
 
   loadScript(Path.join(commonPath, 'navigation.js'))
   loadScript(Path.join(commonPath, 'settings.js'))
+  loadScript(Path.join(commonPath, 'ai-settings.js'))
 }

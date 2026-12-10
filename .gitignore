@@ -54,3 +54,27 @@ main/bin/*
 **/__pycache__
 
 .env
+
+# written by a run from the repo root
+config/ssh_known_hosts
+
+# Go build output (Makefile)
+/bin/
+/workbench
+/dist/
+# output left by a build made when the module was in go/
+/go/bin/
+/go/workbench
+*.pem
+*.key
+
+# esbuild output embedded by cmd/workbench (make bundle)
+/cmd/workbench/bundles/*
+!/cmd/workbench/bundles/.gitkeep
+
+# renderer tree embedded by cmd/workbench in packaged builds (make stage-assets)
+/cmd/workbench/embedded/*
+!/cmd/workbench/embedded/.gitkeep
+
+# Windows resources linked into workbench.exe at release time (tools/winres)
+/cmd/workbench/*.syso

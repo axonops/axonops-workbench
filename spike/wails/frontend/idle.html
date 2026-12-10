@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>idle</title>
+<p>Empty page for baseline memory measurement.</p>
+<script type="module">
+import { Call } from '/wails/runtime.js';
+await Call.ByName('main.Bridge.Report', JSON.stringify({ page: location.pathname, checks: [{ name: 'idle.loaded', status: 'pass' }] }));
+</script>

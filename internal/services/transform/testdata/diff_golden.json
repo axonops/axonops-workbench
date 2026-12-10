@@ -1,0 +1,300 @@
+[
+ {
+  "old": "",
+  "new": "",
+  "want": []
+ },
+ {
+  "old": "a",
+  "new": "a",
+  "want": []
+ },
+ {
+  "old": "a",
+  "new": "b",
+  "want": [
+   {
+    "number": 0,
+    "content": "a",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a\nb\nc",
+  "new": "a\nb\nc",
+  "want": []
+ },
+ {
+  "old": "a\nb\nc",
+  "new": "a\nX\nc",
+  "want": [
+   {
+    "number": 1,
+    "content": "b",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a\nb",
+  "new": "a\nb\nc\nd",
+  "want": [
+   {
+    "number": 2,
+    "content": "c",
+    "type": "ADD"
+   },
+   {
+    "number": 3,
+    "content": "d",
+    "type": "ADD"
+   }
+  ]
+ },
+ {
+  "old": "a\nb\nc",
+  "new": "a\nb",
+  "want": []
+ },
+ {
+  "old": "a\nb\nc",
+  "new": "x",
+  "want": [
+   {
+    "number": 0,
+    "content": "a",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "",
+  "new": "a\nb",
+  "want": [
+   {
+    "number": 0,
+    "content": "",
+    "type": "CHANGE"
+   },
+   {
+    "number": 1,
+    "content": "b",
+    "type": "ADD"
+   }
+  ]
+ },
+ {
+  "old": "a\nb",
+  "new": "",
+  "want": [
+   {
+    "number": 0,
+    "content": "a",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "  key =  value  ",
+  "new": "key=value",
+  "want": []
+ },
+ {
+  "old": "key = value",
+  "new": "key = other",
+  "want": [
+   {
+    "number": 0,
+    "content": "key=value",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a b c",
+  "new": "abc",
+  "want": []
+ },
+ {
+  "old": "a\tb",
+  "new": "a  b",
+  "want": []
+ },
+ {
+  "old": "one. two.",
+  "new": "one.two.",
+  "want": []
+ },
+ {
+  "old": "one. two.",
+  "new": "one. three.",
+  "want": [
+   {
+    "number": 0,
+    "content": "one.two.",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "end.",
+  "new": "end!",
+  "want": [
+   {
+    "number": 0,
+    "content": "end.",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "x",
+  "new": "x.",
+  "want": [
+   {
+    "number": 0,
+    "content": "x",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a\r\nb\r\n",
+  "new": "a\nb\n",
+  "want": []
+ },
+ {
+  "old": "a\r\nb",
+  "new": "a\nB",
+  "want": [
+   {
+    "number": 1,
+    "content": "b",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": " a ",
+  "new": "a",
+  "want": []
+ },
+ {
+  "old": "a﻿b",
+  "new": "ab",
+  "want": []
+ },
+ {
+  "old": "ab",
+  "new": "ab",
+  "want": [
+   {
+    "number": 0,
+    "content": "ab",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a b",
+  "new": "ab",
+  "want": []
+ },
+ {
+  "old": "a​b",
+  "new": "ab",
+  "want": [
+   {
+    "number": 0,
+    "content": "a​b",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a\u000b\fb",
+  "new": "ab",
+  "want": []
+ },
+ {
+  "old": "a᠎b",
+  "new": "ab",
+  "want": [
+   {
+    "number": 0,
+    "content": "a᠎b",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "a\nb",
+  "new": "a\nb\n  padded line  \n\n  ",
+  "want": [
+   {
+    "number": 2,
+    "content": "padded line",
+    "type": "ADD"
+   },
+   {
+    "number": 3,
+    "content": "",
+    "type": "ADD"
+   },
+   {
+    "number": 4,
+    "content": "",
+    "type": "ADD"
+   }
+  ]
+ },
+ {
+  "old": "a\n\n\nb",
+  "new": "a\n\n\nB",
+  "want": [
+   {
+    "number": 3,
+    "content": "b",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "[cql]\nhost = h\nport = 9042",
+  "new": "[cql]\nhost = h\nport = 9043\nssl = true",
+  "want": [
+   {
+    "number": 2,
+    "content": "port=9042",
+    "type": "CHANGE"
+   },
+   {
+    "number": 3,
+    "content": "ssl = true",
+    "type": "ADD"
+   }
+  ]
+ },
+ {
+  "old": "héllo wörld",
+  "new": "héllo wörld!",
+  "want": [
+   {
+    "number": 0,
+    "content": "héllowörld",
+    "type": "CHANGE"
+   }
+  ]
+ },
+ {
+  "old": "日本語 テキスト",
+  "new": "日本語テキスト",
+  "want": []
+ },
+ {
+  "old": "😀 a",
+  "new": "😀a",
+  "want": []
+ }
+]

@@ -226,7 +226,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 806,
+          "line": 777,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -989,7 +989,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 665,
+          "line": 663,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -998,7 +998,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 667,
+          "line": 665,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1129,7 +1129,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 688,
+          "line": 686,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2601,7 +2601,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 674,
+          "line": 672,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2615,7 +2615,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 649,
+          "line": 647,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2629,7 +2629,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 699,
+          "line": 697,
           "side": "renderer",
           "window": "main",
           "verb": "invoke",
@@ -2902,7 +2902,7 @@
       "sites": [
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 820,
+          "line": 791,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2911,7 +2911,7 @@
         },
         {
           "file": "renderer/js/events/common/settings.js",
-          "line": 822,
+          "line": 793,
           "side": "renderer",
           "window": "main",
           "verb": "on",

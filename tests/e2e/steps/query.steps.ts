@@ -23,6 +23,13 @@ const workarea = (page: Page) => page.locator('div[content="workarea"] div.worka
 const blockOf = (page: Page, statement: string) =>
   workarea(page).locator('div.session-content div.block').filter({ has: page.locator('div.statement', { hasText: statement }) })
 
+// Back to the workspaces list. The home switcher's handler is on its div, and
+// its button is not always actionable (it was not, after a workspace was
+// deleted, on the Windows runner), so the click is dispatched.
+async function goHome(page: Page): Promise<void> {
+  await page.locator('div.switch-workspaces div.workspace[home]').dispatchEvent('click', undefined, { timeout: 10_000 })
+}
+
 // Closes any open work area, goes back to the workspaces list and deletes the
 // workspace (its connections go with it). Each step tolerates the state not
 // being there: it also runs after a scenario that failed half-way.
@@ -32,8 +39,7 @@ async function deleteWorkspace(page: Page, name: string): Promise<void> {
     await close.click({ timeout: 10_000 })
     await expect(workarea(page)).toHaveCount(0, { timeout: 30_000 })
   }
-  const home = page.locator('div.switch-workspaces div.workspace[home] button')
-  if (await home.isVisible()) await home.click({ timeout: 10_000 })
+  await goHome(page)
   const card = workspaceCard(page, name)
   if ((await card.count()) === 0) return
   // The card's delete icon never becomes actionable to a pointer click on the
@@ -42,6 +48,7 @@ async function deleteWorkspace(page: Page, name: string): Promise<void> {
   // The confirmation keeps "keep the associated files" unticked: the files go too.
   await page.locator('#generalPurposeDialog button.btn-primary').click({ timeout: 10_000 })
   await expect(card).toHaveCount(0, { timeout: 30_000 })
+  await goHome(page)
 }
 
 Given('I am connected to the local Cassandra node', async ({ mainPage: page, cleanup }) => {

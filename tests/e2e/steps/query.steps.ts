@@ -1,0 +1,113 @@
+import { expect, type Page } from '@playwright/test'
+import { createBdd } from 'playwright-bdd'
+import { test } from '../support/fixtures'
+
+// Static elements are found by data-testid (renderer/views/index.html). The
+// workspace and connection cards and the connection's work area are built at
+// run time from templates without test ids, so they are found by the
+// attributes those templates set:
+//   workspace card   div.workspace[data-name]          renderer/js/events/workspaces.js
+//   connection card  div.connection[data-name]         renderer/js/events/connections/events-get-connections.js
+//   work area        div[content="workarea"] div.workarea, with its editor
+//                    (Monaco), execute button and output blocks (same file)
+
+const { Given, When, Then } = createBdd(test)
+
+const host = process.env.CASSANDRA_HOST || '127.0.0.1'
+const port = process.env.CASSANDRA_PORT || '9042'
+
+const workspaceCard = (page: Page, name: string) => page.locator(`div.workspaces-container div.workspace[data-name="${name}"]`)
+const connectionCard = (page: Page, name: string) => page.locator(`div.connections-container div.connection[data-name="${name}"]`)
+const workarea = (page: Page) => page.locator('div[content="workarea"] div.workarea:visible')
+// The output block of a statement: blocks show their statement in div.statement.
+const blockOf = (page: Page, statement: string) =>
+  workarea(page).locator('div.session-content div.block').filter({ has: page.locator('div.statement', { hasText: statement }) })
+
+// Closes any open work area, goes back to the workspaces list and deletes the
+// workspace (its connections go with it). Each step tolerates the state not
+// being there: it also runs after a scenario that failed half-way.
+async function deleteWorkspace(page: Page, name: string): Promise<void> {
+  const close = workarea(page).locator('div.connection-actions div.action[action="close"] div.btn-container div.btn')
+  if (await close.isVisible()) {
+    await close.click()
+    await expect(workarea(page)).toHaveCount(0, { timeout: 30_000 })
+  }
+  const home = page.locator('div.switch-workspaces div.workspace[home] button')
+  if (await home.isVisible()) await home.click()
+  const card = workspaceCard(page, name)
+  if ((await card.count()) === 0) return
+  await card.locator('div.action[action="delete"]').click()
+  // The confirmation keeps "keep the associated files" unticked: the files go too.
+  await page.locator('#generalPurposeDialog button.btn-primary').click()
+  await expect(card).toHaveCount(0, { timeout: 30_000 })
+}
+
+Given('I am connected to the local Cassandra node', async ({ mainPage: page, cleanup }) => {
+  const suffix = Date.now().toString(36)
+  const workspace = `e2e ${suffix}`
+  const connection = `local ${suffix}`
+
+  // A workspace, saved in the default folder.
+  await page.getByTestId('workspaces:empty-add').click()
+  await expect(page.getByTestId('workspace-dialog')).toBeVisible()
+  await page.getByTestId('workspace-dialog-field-name').fill(workspace)
+  await page.getByTestId('workspace-dialog:default-path').click()
+  await page.getByTestId('workspace-dialog:submit').click()
+  cleanup.push(() => deleteWorkspace(page, workspace))
+  await expect(workspaceCard(page, workspace)).toBeVisible()
+  await expect(page.getByTestId('workspace-dialog')).toBeHidden()
+
+  // Its connection to the local node. Saving is only allowed after a
+  // successful test, and editing a field afterwards cancels that test, so the
+  // fields are all filled before the test starts.
+  await workspaceCard(page, workspace).locator('button.enter').click()
+  await page.getByTestId('connections:empty-add').click()
+  await expect(page.getByTestId('connection-dialog')).toBeVisible()
+  await page.getByTestId('connection-dialog-field-name').fill(connection)
+  await page.getByTestId('connection-dialog-field-hostname').fill(host)
+  await page.getByTestId('connection-dialog-field-port').fill(port)
+  // The dialog re-derives its cqlsh.rc text 250 ms after the last input.
+  await page.waitForTimeout(1_000)
+  await page.getByTestId('connection-dialog:test').click()
+  await expect(page.getByTestId('connection-dialog:submit')).toBeEnabled({ timeout: 90_000 })
+  await page.getByTestId('connection-dialog:submit').click()
+  await expect(page.getByTestId('connection-dialog')).toBeHidden()
+
+  // Connect, and wait for the session's editor.
+  const card = connectionCard(page, connection)
+  await expect(card).toBeVisible()
+  await card.locator('div.footer div.button button:not(.connect):not(.test-connection)').click()
+  await expect(workarea(page).locator('div.console-editor .monaco-editor')).toBeVisible({ timeout: 120_000 })
+})
+
+When('I run the statement {string}', async ({ mainPage: page, scenario }, statement: string) => {
+  scenario.statement = statement
+  // The editor is Monaco; the page copies its text to a hidden textarea and
+  // enables the execute button once the statement ends with a semicolon.
+  const set = await workarea(page)
+    .locator('div.console-editor')
+    .evaluate((node, sql) => {
+      const monaco = (window as unknown as { monaco?: any }).monaco
+      const editor = monaco?.editor.getEditors().find((e: any) => node.contains(e.getDomNode()))
+      if (!editor) return false
+      editor.setValue(sql)
+      return true
+    }, statement)
+  if (!set) {
+    await workarea(page).locator('div.console-editor .monaco-editor').click()
+    await page.keyboard.type(statement)
+  }
+  const execute = workarea(page).locator('div.execute button').first()
+  await expect(execute).toBeEnabled()
+  await execute.click()
+  await expect(blockOf(page, statement).locator('div.output div.sub-output').first()).toBeVisible({ timeout: 60_000 })
+})
+
+Then('the result has a row whose {string} is {string}', async ({ mainPage: page, scenario }, column: string, value: string) => {
+  const cell = blockOf(page, scenario.statement!).locator(`div.tabulator div.tabulator-row div.tabulator-cell[tabulator-field="${column}"]`)
+  await expect(cell.filter({ hasText: value })).toHaveCount(1)
+})
+
+Then('the statement fails', async ({ mainPage: page, scenario }) => {
+  await expect(blockOf(page, scenario.statement!).locator('div.output div.sub-output.error')).toBeVisible()
+})

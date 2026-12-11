@@ -234,11 +234,11 @@ jobs:
   # WebView2 DevTools port (AXONOPS_WORKBENCH_DEBUG_PORT) and the tests in
   # tests/e2e attach to it. WKWebView and WebKitGTK have no such port, so this
   # is Windows only. The artifact e2e-windows has the HTML report (a
-  # screenshot per scenario), the test results and the app's log.
+  # screenshot per scenario), the test results and the app's and Cassandra's logs.
   e2e-windows:
     name: e2e (windows, playwright)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     needs: [lint]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,8 +260,28 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Bundle the renderer pages
         run: node tools/bundle/build.mjs
+      # With the real CQL driver (cqlai_public), so the tests can connect.
       - name: go build (dev)
-        run: go build -tags dev -o "${RUNNER_TEMP}/workbench-e2e.exe" ./cmd/workbench
+        run: go build -tags "dev cqlai_public" -o "${RUNNER_TEMP}/workbench-e2e.exe" ./cmd/workbench
+      # Windows runners cannot run Linux containers, so Cassandra runs from its
+      # tarball on the JDK 17 the runner image has (tests/e2e/cassandra).
+      - name: Download Cassandra
+        env:
+          CASSANDRA_VERSION: 5.0.9
+          CASSANDRA_SHA256: eee1460b47ebe188a29521207230617f22aad7f9e1674f5ea454f10c8f344d61
+        run: |
+          cd "$RUNNER_TEMP"
+          tarball="apache-cassandra-${CASSANDRA_VERSION}-bin.tar.gz"
+          curl -fsSL --retry 3 -o "$tarball" "https://archive.apache.org/dist/cassandra/${CASSANDRA_VERSION}/${tarball}"
+          echo "${CASSANDRA_SHA256}  ${tarball}" | sha256sum --check
+          tar -xzf "$tarball"
+          echo "CASSANDRA_HOME=${RUNNER_TEMP}/apache-cassandra-${CASSANDRA_VERSION}" >>"$GITHUB_ENV"
+      - name: Start Cassandra
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_17_X64 }}
+        run: bash tests/e2e/cassandra/start-windows.sh "$CASSANDRA_HOME" "${RUNNER_TEMP}/cassandra.log"
+      - name: Seed the e2e keyspace
+        run: go run ./tests/e2e/cassandra/seed
       # connectOverCDP needs no browser download.
       - name: npm ci (e2e)
         working-directory: tests/e2e
@@ -270,6 +290,8 @@ jobs:
         working-directory: tests/e2e
         env:
           WORKBENCH_BIN: ${{ runner.temp }}\workbench-e2e.exe
+          CASSANDRA_HOST: 127.0.0.1
+          CASSANDRA_PORT: '9042'
         run: npm run e2e
       # Every run, so a passing run's report and screenshots can be read too.
       - if: ${{ !cancelled() }}
@@ -280,6 +302,7 @@ jobs:
             tests/e2e/playwright-report/
             tests/e2e/test-results/
             tests/e2e/logs/
+            ${{ runner.temp }}/cassandra.log
           retention-days: 7
 
   # The real CQL driver (build tag cqlai_public) against a real Cassandra in a

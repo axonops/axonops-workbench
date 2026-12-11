@@ -9,6 +9,8 @@ type TestFixtures = {
   mainPage: Page
   pageErrors: string[]
   cleanup: Array<() => Promise<void> | void>
+  // What one step of a scenario leaves for a later one (the statement run).
+  scenario: { statement?: string }
 }
 
 async function findMainPage(browser: Browser): Promise<Page> {
@@ -58,5 +60,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   },
   cleanup: async ({}, use) => {
     await use([])
+  },
+  scenario: async ({}, use) => {
+    await use({})
   }
 })

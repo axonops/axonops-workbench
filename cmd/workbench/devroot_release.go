@@ -10,6 +10,10 @@ func devRoot() string { return "" }
 // embedded in the binary (assetSource), never from a folder.
 func assetsRoot() string { return "" }
 
+// devBrowserArgs is always empty: the environment must not be able to open
+// a debugging port on a packaged app.
+func devBrowserArgs() []string { return nil }
+
 // devBuild is false in a build without the dev tag.
 const devBuild = false
 

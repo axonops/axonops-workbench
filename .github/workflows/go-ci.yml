@@ -276,10 +276,9 @@ jobs:
           echo "${CASSANDRA_SHA256}  ${tarball}" | sha256sum --check
           tar -xzf "$tarball"
           echo "CASSANDRA_HOME=${RUNNER_TEMP}/apache-cassandra-${CASSANDRA_VERSION}" >>"$GITHUB_ENV"
+      # JAVA_HOME_17_X64 is set by the runner image, not by the workflow.
       - name: Start Cassandra
-        env:
-          JAVA_HOME: ${{ env.JAVA_HOME_17_X64 }}
-        run: bash tests/e2e/cassandra/start-windows.sh "$CASSANDRA_HOME" "${RUNNER_TEMP}/cassandra.log"
+        run: JAVA_HOME="${JAVA_HOME_17_X64:?the runner image has no JDK 17}" bash tests/e2e/cassandra/start-windows.sh "$CASSANDRA_HOME" "${RUNNER_TEMP}/cassandra.log"
       - name: Seed the e2e keyspace
         run: go run ./tests/e2e/cassandra/seed
       # connectOverCDP needs no browser download.

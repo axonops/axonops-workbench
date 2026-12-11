@@ -72,11 +72,21 @@ Given('I am connected to the local Cassandra node', async ({ mainPage: page, cle
   await workspaceCard(page, workspace).locator('button.enter').click()
   await page.getByTestId('connections:empty-add').click()
   await expect(page.getByTestId('connection-dialog')).toBeVisible()
-  await page.getByTestId('connection-dialog-field-name').fill(connection)
-  await page.getByTestId('connection-dialog-field-hostname').fill(host)
-  await page.getByTestId('connection-dialog-field-port').fill(port)
-  // The dialog re-derives its cqlsh.rc text 250 ms after the last input.
-  await page.waitForTimeout(1_000)
+  // Closing the dialog is harmless if it already closed after saving.
+  cleanup.push(async () => {
+    const close = page.getByTestId('connection-dialog:close')
+    if (await close.isVisible()) await close.click({ timeout: 10_000 })
+  })
+  // The dialog can still be resetting its fields when it appears (it once
+  // emptied the hostname after it was filled), so the fields are filled until
+  // all three keep their values. It also re-derives its cqlsh.rc text 250 ms
+  // after the last input, hence the pause.
+  const fields: Array<[string, string]> = [['name', connection], ['hostname', host], ['port', port]]
+  await expect(async () => {
+    for (const [field, value] of fields) await page.getByTestId(`connection-dialog-field-${field}`).fill(value)
+    await page.waitForTimeout(1_000)
+    for (const [field, value] of fields) await expect(page.getByTestId(`connection-dialog-field-${field}`)).toHaveValue(value, { timeout: 1_000 })
+  }).toPass({ timeout: 30_000 })
   await page.getByTestId('connection-dialog:test').click()
   await expect(page.getByTestId('connection-dialog:submit')).toBeEnabled({ timeout: 90_000 })
   await page.getByTestId('connection-dialog:submit').click()

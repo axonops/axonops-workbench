@@ -23,8 +23,10 @@ export CASSANDRA_HOME
 CASSANDRA_HOME=$(cygpath -w "$home")
 
 # -f keeps it in the foreground of its own process, which runs in the
-# background here; the runner is thrown away after the job.
-cmd.exe //c "$(cygpath -w "$home/bin/cassandra.bat")" -f >"$log" 2>&1 &
+# background here; the runner is thrown away after the job. -a skips the
+# launcher's check that no socket mentions Cassandra's ports, which the wait
+# loop below trips with its own connection attempts to 9042.
+cmd.exe //c "$(cygpath -w "$home/bin/cassandra.bat")" -f -a >"$log" 2>&1 &
 pid=$!
 echo "cassandra: launcher pid $pid, log $log"
 

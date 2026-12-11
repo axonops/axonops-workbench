@@ -99,27 +99,40 @@ Given('I am connected to the local Cassandra node', async ({ mainPage: page, cle
   await expect(workarea(page).locator('div.console-editor .monaco-editor')).toBeVisible({ timeout: 120_000 })
 })
 
+// The session runs one command at a time and refuses another with "[busy]".
+// Just after connecting it is still loading the schema, while the execute
+// button is already enabled, so a statement refused as busy is sent again.
 When('I run the statement {string}', async ({ mainPage: page, scenario }, statement: string) => {
   scenario.statement = statement
-  // The editor is Monaco; the page copies its text to a hidden textarea and
-  // enables the execute button once the statement ends with a semicolon.
-  const set = await workarea(page)
-    .locator('div.console-editor')
-    .evaluate((node, sql) => {
-      const monaco = (window as unknown as { monaco?: any }).monaco
-      const editor = monaco?.editor.getEditors().find((e: any) => node.contains(e.getDomNode()))
-      if (!editor) return false
-      editor.setValue(sql)
-      return true
-    }, statement)
-  if (!set) {
-    await workarea(page).locator('div.console-editor .monaco-editor').click()
-    await page.keyboard.type(statement)
-  }
-  const execute = workarea(page).locator('div.execute button').first()
-  await expect(execute).toBeEnabled()
-  await execute.click()
-  await expect(blockOf(page, statement).locator('div.output div.sub-output').first()).toBeVisible({ timeout: 60_000 })
+  const outputs = blockOf(page, statement).locator('div.output div.sub-output')
+  const refused = outputs.filter({ hasText: '[busy]' })
+  const answered = outputs.filter({ hasNotText: '[busy]' })
+  await expect(async () => {
+    const before = await refused.count()
+    // The editor is Monaco; the page copies its text to a hidden textarea and
+    // enables the execute button once the statement ends with a semicolon.
+    const set = await workarea(page)
+      .locator('div.console-editor')
+      .evaluate((node, sql) => {
+        const monaco = (window as unknown as { monaco?: any }).monaco
+        const editor = monaco?.editor.getEditors().find((e: any) => node.contains(e.getDomNode()))
+        if (!editor) return false
+        editor.setValue(sql)
+        return true
+      }, statement)
+    if (!set) {
+      await workarea(page).locator('div.console-editor .monaco-editor').click()
+      await page.keyboard.type(statement)
+    }
+    const execute = workarea(page).locator('div.execute button').first()
+    await expect(execute).toBeEnabled()
+    await execute.click()
+    // Done once there is an answer; a new refusal sends it again.
+    await expect
+      .poll(async () => ((await answered.count()) > 0 ? 'answered' : (await refused.count()) > before ? 'busy' : 'waiting'), { timeout: 60_000 })
+      .not.toBe('waiting')
+    expect(await answered.count(), 'the session refused the statement as busy').toBeGreaterThan(0)
+  }).toPass({ timeout: 100_000, intervals: [2_000] })
 })
 
 Then('the result has a row whose {string} is {string}', async ({ mainPage: page, scenario }, column: string, value: string) => {
@@ -127,6 +140,8 @@ Then('the result has a row whose {string} is {string}', async ({ mainPage: page,
   await expect(cell.filter({ hasText: value })).toHaveCount(1)
 })
 
+// A "[busy]" refusal is not the failure this step is about.
 Then('the statement fails', async ({ mainPage: page, scenario }) => {
-  await expect(blockOf(page, scenario.statement!).locator('div.output div.sub-output.error')).toBeVisible()
+  const errors = blockOf(page, scenario.statement!).locator('div.output div.sub-output.error').filter({ hasNotText: '[busy]' })
+  await expect(errors.first()).toBeVisible()
 })

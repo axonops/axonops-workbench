@@ -9,12 +9,6 @@ import (
 // composeFile is the file name inside a project folder.
 const composeFile = "docker-compose.yml"
 
-// axonopsHostPort is the host port of the AxonOps dashboard in the template.
-// The Electron template had placeholders for a random one, but the template
-// that shipped had a literal port and the replacement never matched, so every
-// project got this one; the behaviour is kept. See the follow-up in doc.go.
-const axonopsHostPort = 33787
-
 const composeHead = `services:
 `
 
@@ -83,7 +77,7 @@ const composeAxonOps = `  axon-server:
 `
 
 const composeNode = `  cassandra-%[1]d:
-    image: registry.axonops.com/axonops-public/axonops-docker/cassandra:5.0
+    image: registry.axonops.com/axonops-public/axonops-docker/cassandra:%[3]s
     hostname: cassandra-%[1]d
     restart: unless-stopped
     volumes:
@@ -118,23 +112,26 @@ const composeNode = `  cassandra-%[1]d:
       start_period: 60s
 `
 
-// composeYAML renders the project file: the OpenSearch service, the AxonOps
-// services (unless left out), one Cassandra service per port, and the
-// volumes. Node 0 uses ports[0]. When AxonOps is left out the Electron app
-// removed axon-dash, axon-server and "elasticsearch", but the template's
-// service is named opensearch, so that one stayed (and its volume); this is
-// kept, see the follow-up in doc.go.
-func composeYAML(installAxonOps bool, ports []int) string {
+// composeYAML renders the project file: the OpenSearch and AxonOps services
+// (unless AxonOps is left out) with the dashboard on axonopsPort, one
+// Cassandra service per port with the image of the given Cassandra version,
+// and the volumes. Node 0 uses ports[0]. OpenSearch is only used by
+// axon-server, so it and its volume go with AxonOps; the Electron app
+// removed a service called "elasticsearch" instead, which left opensearch.
+func composeYAML(installAxonOps bool, version string, axonopsPort int, ports []int) string {
 	var b strings.Builder
 	b.WriteString(composeHead)
-	b.WriteString(composeOpenSearch)
 	if installAxonOps {
-		fmt.Fprintf(&b, composeAxonOps, axonopsHostPort)
+		b.WriteString(composeOpenSearch)
+		fmt.Fprintf(&b, composeAxonOps, axonopsPort)
 	}
 	for i, p := range ports {
-		fmt.Fprintf(&b, composeNode, i, p)
+		fmt.Fprintf(&b, composeNode, i, p, version)
 	}
-	b.WriteString("volumes:\n  opensearch:\n")
+	b.WriteString("volumes:\n")
+	if installAxonOps {
+		b.WriteString("  opensearch:\n")
+	}
 	for i := range ports {
 		fmt.Fprintf(&b, "  cassandra-%d:\n", i)
 	}

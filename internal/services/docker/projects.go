@@ -141,7 +141,8 @@ func (m *Manager) projectDir(ctx context.Context, folder string) (string, error)
 type CreateRequest struct {
 	// Name is an optional display name.
 	Name string `json:"name"`
-	// CassandraVersion is recorded with the project; it defaults to 5.0.
+	// CassandraVersion is the image tag of every node, one of
+	// cassandraVersions; it defaults to 5.0.
 	CassandraVersion string `json:"cassandraVersion"`
 	// Nodes is the number of Cassandra nodes, 1 to 20; 0 means 3.
 	Nodes int `json:"nodes"`
@@ -157,7 +158,7 @@ func (r CreateRequest) normalize() (CreateRequest, error) {
 	if r.CassandraVersion == "" {
 		r.CassandraVersion = defaultVersion
 	}
-	if !reVersion.MatchString(r.CassandraVersion) {
+	if !slices.Contains(cassandraVersions, r.CassandraVersion) {
 		return r, ErrInvalidRequest
 	}
 	if r.Nodes == 0 {
@@ -204,11 +205,20 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (Project, error
 	if err != nil {
 		return Project{}, err
 	}
-	ports, err := m.nodePorts(req.Nodes)
+	n := req.Nodes
+	if install {
+		n++
+	}
+	ports, err := m.nodePorts(n)
 	if err != nil {
 		return Project{}, ErrStorage
 	}
-	text := composeYAML(install, ports)
+	axonopsPort := 0
+	if install {
+		// The last port picked is the AxonOps dashboard's.
+		axonopsPort, ports = ports[n-1], ports[:n-1]
+	}
+	text := composeYAML(install, req.CassandraVersion, axonopsPort, ports)
 	if err := m.files.Mkdir(ctx, rootName, folder+"/snapshots"); err != nil {
 		return Project{}, storageErr(ctx, err)
 	}
@@ -267,8 +277,8 @@ func (m *Manager) newFolder(ctx context.Context, raws []json.RawMessage) (string
 	return "", ErrStorage
 }
 
-// nodePorts picks one distinct free port per node, none of them the fixed
-// AxonOps one.
+// nodePorts picks n distinct free ports: one per node and, when AxonOps is
+// installed, one for its dashboard.
 func (m *Manager) nodePorts(n int) ([]int, error) {
 	ports := make([]int, 0, n)
 	for tries := 0; len(ports) < n; tries++ {
@@ -279,7 +289,7 @@ func (m *Manager) nodePorts(n int) ([]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		if p == axonopsHostPort || slices.Contains(ports, p) {
+		if slices.Contains(ports, p) {
 			continue
 		}
 		ports = append(ports, p)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/axonops/axonops-workbench/internal/httpclient"
 	"github.com/axonops/axonops-workbench/internal/ipc"
@@ -140,10 +141,12 @@ func run() error {
 	}
 	defer closeCQLDriver()
 	// Every request to an AI provider goes through the application's client,
-	// so the proxy and CA settings apply to them.
-	aiHTTP, err := httpclient.NewClient(httpclient.Options{KeepAlives: true})
+	// so the proxy and CA settings apply to them. An unusable CA bundle does
+	// not stop the app: it is logged and every AI request fails with it, as
+	// update checks do.
+	aiHTTP, err := httpclient.NewClientOrFailing(httpclient.Options{KeepAlives: true})
 	if err != nil {
-		return err
+		_ = logMgr.AddLog(context.Background(), "error", "The HTTP client for AI providers could not be made; AI requests will fail. Details: "+err.Error())
 	}
 	aiSettingsMgr := aisettings.NewManager(store, keys, aisettings.WithProber(aiProber{probe: cqlai.NewAIProbe(), client: aiHTTP}),
 		aisettings.WithLog(func(ctx context.Context, msg string) { _ = logMgr.AddLog(ctx, "error", msg) }))
@@ -332,7 +335,15 @@ func run() error {
 	bindServices(app, ipcSvc)
 	term := deps.Terminator()
 	quit.set(term)
-	newWindows(app, term)
+	mainWin := newWindows(app, term)
+	// Read once the app runs and the window exists, in the background with the
+	// keychain's own time limit, so a keychain prompt never holds the window
+	// back.
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go applySavedContentProtection(context.Background(), runtime.GOOS, keychainSvc,
+			func(on bool) { mainWin.SetContentProtection(on) },
+			func(msg string) { _ = logMgr.AddLog(context.Background(), "error", msg) })
+	})
 	installProbe(app)
 	if err := app.Run(); err != nil {
 		return err

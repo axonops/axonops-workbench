@@ -62,13 +62,12 @@ opts+=(
 cp="$(win "$conf")$sep$(win "$home/lib")$wild"
 
 # Cassandra 5.0 has no Windows native layer: it loads the Linux one, which
-# needs a C library called "c" through JNA, and refuses to start without it
-# (a startup check that cannot be turned off). The Windows C runtime under
-# that name satisfies the load; the calls it lacks (mlockall, fadvise) are
-# optional, and Cassandra carries on without them.
+# binds nine C functions through JNA, and refuses to start unless all of them
+# bind (a startup check that cannot be turned off). jna-c-stub.c provides
+# them as no-ops under the library name "c"; the runner image has MinGW gcc.
 if command -v cygpath >/dev/null 2>&1; then
   mkdir -p "$home/jna"
-  cp "$(cygpath -u "${SYSTEMROOT:-C:\Windows}")/System32/msvcrt.dll" "$home/jna/c.dll"
+  gcc -shared -O2 -o "$home/jna/c.dll" "$(dirname "$0")/jna-c-stub.c"
   opts+=("-Djna.library.path=$(win "$home/jna")")
 fi
 

@@ -29,16 +29,18 @@ const blockOf = (page: Page, statement: string) =>
 async function deleteWorkspace(page: Page, name: string): Promise<void> {
   const close = workarea(page).locator('div.connection-actions div.action[action="close"] div.btn-container div.btn')
   if (await close.isVisible()) {
-    await close.click()
+    await close.click({ timeout: 10_000 })
     await expect(workarea(page)).toHaveCount(0, { timeout: 30_000 })
   }
   const home = page.locator('div.switch-workspaces div.workspace[home] button')
-  if (await home.isVisible()) await home.click()
+  if (await home.isVisible()) await home.click({ timeout: 10_000 })
   const card = workspaceCard(page, name)
   if ((await card.count()) === 0) return
-  await card.locator('div.action[action="delete"]').click()
+  // The card's delete icon never becomes actionable to a pointer click on the
+  // Windows runner; a DOM click runs the same handler.
+  await card.locator('div.action[action="delete"]').dispatchEvent('click', undefined, { timeout: 10_000 })
   // The confirmation keeps "keep the associated files" unticked: the files go too.
-  await page.locator('#generalPurposeDialog button.btn-primary').click()
+  await page.locator('#generalPurposeDialog button.btn-primary').click({ timeout: 10_000 })
   await expect(card).toHaveCount(0, { timeout: 30_000 })
 }
 

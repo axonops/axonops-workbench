@@ -233,7 +233,8 @@ jobs:
   # Playwright against the real app on Windows: a -tags dev build opens the
   # WebView2 DevTools port (AXONOPS_WORKBENCH_DEBUG_PORT) and the tests in
   # tests/e2e attach to it. WKWebView and WebKitGTK have no such port, so this
-  # is Windows only.
+  # is Windows only. The artifact e2e-windows has the HTML report (a
+  # screenshot per scenario), the test results and the app's log.
   e2e-windows:
     name: e2e (windows, playwright)
     runs-on: windows-latest
@@ -270,7 +271,8 @@ jobs:
         env:
           WORKBENCH_BIN: ${{ runner.temp }}\workbench-e2e.exe
         run: npm run e2e
-      - if: failure()
+      # Every run, so a passing run's report and screenshots can be read too.
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-windows

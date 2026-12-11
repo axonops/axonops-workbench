@@ -4,11 +4,10 @@ import { test } from './fixtures'
 const { After } = createBdd(test)
 
 // Undo what the scenario changed, newest first, even after a failure. The
-// screenshot comes first so it shows the state the scenario failed in.
+// screenshot comes first so the report shows the window as the scenario left
+// it, passed or failed.
 After(async ({ cleanup, mainPage, $testInfo }) => {
-  if ($testInfo.status !== $testInfo.expectedStatus) {
-    await $testInfo.attach('main window', { body: await mainPage.screenshot(), contentType: 'image/png' }).catch(() => {})
-  }
+  await $testInfo.attach('main window', { body: await mainPage.screenshot(), contentType: 'image/png' }).catch(() => {})
   for (let i = cleanup.length - 1; i >= 0; i--) {
     try {
       await cleanup[i]()

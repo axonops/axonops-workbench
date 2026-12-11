@@ -76,7 +76,7 @@ The list was checked against a source search, not by exercising every window.
 
 ### Reproducible builds
 
-Same source tree, same Go toolchain (`go.mod` `go 1.27.4`, CI uses `GOTOOLCHAIN=local`
+Same source tree, same Go toolchain (`go.mod` `go 1.27.5`, CI uses `GOTOOLCHAIN=local`
 with `setup-go`) and same tags give the same bytes: `-trimpath` removes build paths,
 no timestamps or version strings are injected, and the second build in
 `make repro-check` is compared with `cmp` (verified: identical). Not bytes-identical across

@@ -29,7 +29,7 @@ case "$(basename "$rel")" in
   workbench-darwin-arm64) arch=arm64; want_arch=arm64;;
   *) echo "package-macos: $rel is not a workbench-darwin-arm64 release folder (Intel Macs are not supported)" >&2; exit 1;;
 esac
-for f in workbench data/credits.db; do
+for f in workbench data/credits.db LICENSE NOTICE THIRD-PARTY-NOTICES.txt; do
   [ -f "$rel/$f" ] || { echo "package-macos: $rel/$f missing: run make release" >&2; exit 1; }
 done
 for tool in ditto hdiutil codesign xcrun lipo productbuild; do
@@ -55,6 +55,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/data"
 cp "$rel/workbench" "$app/Contents/MacOS/workbench"
 chmod 755 "$app/Contents/MacOS/workbench"
 cp "$rel/data/credits.db" "$app/Contents/Resources/data/credits.db"
+cp "$rel/LICENSE" "$rel/NOTICE" "$rel/THIRD-PARTY-NOTICES.txt" "$app/Contents/Resources/"
 cp "$here/renderer/assets/images/axonops-icon-512x512.icns" "$app/Contents/Resources/"
 sed "s/@VERSION@/$numeric/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"

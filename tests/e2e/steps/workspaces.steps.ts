@@ -3,8 +3,10 @@ import { createBdd } from 'playwright-bdd'
 import { test } from '../support/fixtures'
 
 // Selectors come from renderer/views/index.html: the workspaces section
-// (div[content="workspaces"]), the toolbar's add action, and the add/edit
-// workspace dialog (#addEditWorkspaceDialog).
+// (div[content="workspaces"]), its empty-state add button
+// (#addWorkspaceProcess), and the add/edit workspace dialog
+// (#addEditWorkspaceDialog). The run starts with no workspaces, so the empty
+// state is what is shown; the toolbar's add action only appears beside a list.
 
 const { Given, When, Then } = createBdd(test)
 
@@ -16,7 +18,7 @@ Given('the workbench has started', async ({ mainPage }) => {
 
 Then('the workspaces screen is shown', async ({ mainPage }) => {
   await expect(mainPage.getByTestId('workspaces:screen')).toBeVisible()
-  await expect(mainPage.getByTestId('workspaces:add-action')).toBeVisible()
+  await expect(mainPage.getByTestId('workspaces:empty-add')).toBeVisible()
 })
 
 Then('the main window has reported no errors', async ({ pageErrors }) => {
@@ -24,7 +26,7 @@ Then('the main window has reported no errors', async ({ pageErrors }) => {
 })
 
 When('I open the add workspace dialog', async ({ mainPage, cleanup }) => {
-  await mainPage.getByTestId('workspaces:add-action').click()
+  await mainPage.getByTestId('workspaces:empty-add').click()
   cleanup.push(async () => {
     const close = mainPage.getByTestId('workspace-dialog:close')
     if (await close.isVisible()) {

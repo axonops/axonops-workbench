@@ -10,6 +10,7 @@ Feature: Workspaces screen
   Background:
     Given the workbench has started
 
+  # A new install has no workspaces, so the screen shows its empty state.
   Scenario: The main window opens on the workspaces screen
     Then the workspaces screen is shown
     And the main window has reported no errors

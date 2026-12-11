@@ -55,10 +55,15 @@
           </Shortcut>
         </File>
       </Component>
-      <Component Id="Notices" Directory="APPLICATIONFOLDER" Guid="*">
+      <!-- One component per unversioned file: light only generates a Guid="*" for those. -->
+      <Component Id="ThirdPartyNotices" Directory="APPLICATIONFOLDER" Guid="*">
         <File Id="thirdPartyNotices" Name="THIRD-PARTY-NOTICES.txt" Source="$(var.SRC)\THIRD-PARTY-NOTICES.txt" ReadOnly="yes" KeyPath="yes"/>
-        <File Id="licenseFile" Name="LICENSE" Source="$(var.SRC)\LICENSE" ReadOnly="yes"/>
-        <File Id="noticeFile" Name="NOTICE" Source="$(var.SRC)\NOTICE" ReadOnly="yes"/>
+      </Component>
+      <Component Id="License" Directory="APPLICATIONFOLDER" Guid="*">
+        <File Id="licenseFile" Name="LICENSE" Source="$(var.SRC)\LICENSE" ReadOnly="yes" KeyPath="yes"/>
+      </Component>
+      <Component Id="Notice" Directory="APPLICATIONFOLDER" Guid="*">
+        <File Id="noticeFile" Name="NOTICE" Source="$(var.SRC)\NOTICE" ReadOnly="yes" KeyPath="yes"/>
       </Component>
       <Component Id="CreditsDatabase" Directory="DATADIR" Guid="*">
         <File Id="creditsDb" Name="credits.db" Source="$(var.SRC)\data\credits.db" ReadOnly="yes" KeyPath="yes"/>

@@ -264,11 +264,12 @@ jobs:
       - name: go build (dev)
         run: go build -tags "dev cqlai_public" -o "${RUNNER_TEMP}/workbench-e2e.exe" ./cmd/workbench
       # Windows runners cannot run Linux containers, so Cassandra runs from its
-      # tarball on the JDK 17 the runner image has (tests/e2e/cassandra).
+      # tarball on the JDK 8 the runner image has (tests/e2e/cassandra). 3.11
+      # is the last release that runs on Windows.
       - name: Download Cassandra
         env:
-          CASSANDRA_VERSION: 5.0.9
-          CASSANDRA_SHA256: eee1460b47ebe188a29521207230617f22aad7f9e1674f5ea454f10c8f344d61
+          CASSANDRA_VERSION: 3.11.19
+          CASSANDRA_SHA256: 672409d3804cdde9c27b4c7e9daf90fdc7324ac6db8f2608e225f2b00cd45534
         run: |
           cd "$RUNNER_TEMP"
           tarball="apache-cassandra-${CASSANDRA_VERSION}-bin.tar.gz"
@@ -276,9 +277,9 @@ jobs:
           echo "${CASSANDRA_SHA256}  ${tarball}" | sha256sum --check
           tar -xzf "$tarball"
           echo "CASSANDRA_HOME=${RUNNER_TEMP}/apache-cassandra-${CASSANDRA_VERSION}" >>"$GITHUB_ENV"
-      # JAVA_HOME_17_X64 is set by the runner image, not by the workflow.
+      # JAVA_HOME_8_X64 is set by the runner image, not by the workflow.
       - name: Start Cassandra
-        run: JAVA_HOME="${JAVA_HOME_17_X64:?the runner image has no JDK 17}" bash tests/e2e/cassandra/start-windows.sh "$CASSANDRA_HOME" "${RUNNER_TEMP}/cassandra.log"
+        run: JAVA_HOME="${JAVA_HOME_8_X64:?the runner image has no JDK 8}" bash tests/e2e/cassandra/start-windows.sh "$CASSANDRA_HOME" "${RUNNER_TEMP}/cassandra.log"
       - name: Seed the e2e keyspace
         run: go run ./tests/e2e/cassandra/seed
       # connectOverCDP needs no browser download.

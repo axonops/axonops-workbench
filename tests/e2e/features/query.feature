@@ -1,6 +1,7 @@
 # Needs a Cassandra node on CASSANDRA_HOST:CASSANDRA_PORT (default
 # 127.0.0.1:9042) with the e2e.greetings table the seed program writes
-# (tests/e2e/cassandra/seed). CI starts one on the Windows runner.
+# (tests/e2e/cassandra/seed). CI starts a Cassandra 3.11 node on the
+# Windows runner.
 #
 # Each scenario makes its own workspace and connection, with a unique name,
 # and its cleanup closes the connection's work area and deletes the workspace

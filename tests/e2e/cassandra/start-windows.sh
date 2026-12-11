@@ -1,80 +1,31 @@
 #!/usr/bin/env bash
 # Starts a single Cassandra node from the binary tarball on a Windows runner,
 # for the e2e tests: GitHub's Windows runners cannot run Linux containers.
-# Cassandra 4.0 and later have no Windows launcher (and no official Windows
-# support), so this builds the java command bin/cassandra would run, with
-# Windows classpath separators. It runs from Git Bash.
+# It runs from Git Bash and uses the release's own Windows launcher
+# (bin/cassandra.bat, which runs bin/cassandra.ps1).
+#
+# The release is 3.11, the last line with Windows support. 5.0 has no Windows
+# native layer and its start-up checks assume Unix paths (a path split on
+# File.separator as a regex), and neither can be turned off.
 #
 # usage: start-windows.sh <cassandra-home> <log-file>
-# env:   JAVA_HOME (a JDK 17), CASSANDRA_HEAP (default 1G)
+# env:   JAVA_HOME (a JDK 8)
 # Waits until the CQL port (9042) accepts connections, or fails after 240s
 # with the end of the log.
 set -euo pipefail
 
 home=${1:?usage: start-windows.sh <cassandra-home> <log-file>}
 log=${2:?usage: start-windows.sh <cassandra-home> <log-file>}
-: "${JAVA_HOME:?JAVA_HOME must name a JDK 17}"
-heap=${CASSANDRA_HEAP:-1G}
+: "${JAVA_HOME:?JAVA_HOME must name a JDK 8}"
 
-# Git Bash has cygpath; elsewhere (a local check on Linux or macOS) the paths
-# and the classpath separator are the Unix ones.
-if command -v cygpath >/dev/null 2>&1; then
-  win() { cygpath -w "$1"; }
-  sep=';' wild='\*'
-  java="$(cygpath -u "$JAVA_HOME")/bin/java"
-else
-  win() { printf '%s' "$1"; }
-  sep=':' wild='/*'
-  java="$JAVA_HOME/bin/java"
-fi
+export CASSANDRA_HOME
+CASSANDRA_HOME=$(cygpath -w "$home")
 
-conf="$home/conf"
-mkdir -p "$home/data" "$home/logs"
-
-# mmap keeps files open on Windows, which then cannot be deleted or renamed.
-if ! grep -q '^disk_access_mode:' "$conf/cassandra.yaml"; then
-  printf '\ndisk_access_mode: standard\n' >>"$conf/cassandra.yaml"
-fi
-
-opts=()
-while IFS= read -r line; do
-  line=${line%$'\r'}
-  case "$line" in
-    # Touches every page of the heap at start-up: slow, and not needed here.
-    -XX:+AlwaysPreTouch) ;;
-    # "--add-exports a=b" is two arguments, as bin/cassandra's word splitting makes it.
-    -*) read -ra words <<<"$line"; opts+=("${words[@]}") ;;
-  esac
-done < <(cat "$conf/jvm-server.options" "$conf/jvm17-server.options")
-
-jamm=$(ls "$home"/lib/jamm-*.jar | head -n 1)
-opts+=(
-  "-Xms$heap" "-Xmx$heap"
-  "-XX:CompileCommandFile=$(win "$conf/hotspot_compiler")"
-  "-javaagent:$(win "$jamm")"
-  "-Dcassandra.jmx.local.port=7199"
-  "-Dlogback.configurationFile=logback.xml"
-  "-Dcassandra.logdir=$(win "$home/logs")"
-  "-Dcassandra.storagedir=$(win "$home/data")"
-  "-Dcassandra-foreground=yes"
-)
-
-cp="$(win "$conf")$sep$(win "$home/lib")$wild"
-
-# Cassandra 5.0 has no Windows native layer: it loads the Linux one, which
-# binds nine C functions through JNA, and refuses to start unless all of them
-# bind (a startup check that cannot be turned off). jna-c-stub.c provides
-# them as no-ops under the library name "c"; the runner image has MinGW gcc.
-if command -v cygpath >/dev/null 2>&1; then
-  mkdir -p "$home/jna"
-  gcc -shared -O2 -o "$home/jna/c.dll" "$(dirname "$0")/jna-c-stub.c"
-  opts+=("-Djna.library.path=$(win "$home/jna")")
-fi
-
-cd "$home"
-nohup "$java" "${opts[@]}" -cp "$cp" org.apache.cassandra.service.CassandraDaemon >"$log" 2>&1 &
+# -f keeps it in the foreground of its own process, which runs in the
+# background here; the runner is thrown away after the job.
+cmd.exe //c "$(cygpath -w "$home/bin/cassandra.bat")" -f >"$log" 2>&1 &
 pid=$!
-echo "cassandra: pid $pid, log $log"
+echo "cassandra: launcher pid $pid, log $log"
 
 for _ in $(seq 1 240); do
   if (echo >/dev/tcp/127.0.0.1/9042) 2>/dev/null; then

@@ -22,7 +22,7 @@ case "$(basename "$rel")" in
   workbench-windows-arm64) arch=arm64; name_arch=arm64;;
   *) echo "package-windows: $rel is not a workbench-windows-<arch> release folder" >&2; exit 1;;
 esac
-for f in workbench.exe data/credits.db; do
+for f in workbench.exe data/credits.db LICENSE NOTICE THIRD-PARTY-NOTICES.txt; do
   [ -f "$rel/$f" ] || { echo "package-windows: $rel/$f missing: run make release" >&2; exit 1; }
 done
 

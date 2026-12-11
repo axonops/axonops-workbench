@@ -2,8 +2,8 @@
 # process into an opaque reference. The page holds the reference, never the
 # content or a path, and hands it to the save, the test and the connect, where
 # the content is resolved. Saved content goes only through the encrypted-secret
-# path. A secure connection bundle cannot be opened by the CQL service, so it is
-# refused before the grant is used.
+# path. A kind of file the main process does not know is refused before the
+# grant is used.
 #
 # Isolation: each scenario works in its own temporary workbench folder and a
 # folder of picked files outside it, both removed in the After hook.
@@ -70,7 +70,7 @@ Feature: Picked key and certificate files behind the IPC layer
     And the main window stages the picked file as "sshKey"
     Then the call is refused
 
-  Scenario: A secure connection bundle is refused as unsupported
+  Scenario: A file of an unknown kind is refused
     Given a picked file "bundle.zip" holding "PK-zip-bytes"
     When the main window picks the file "bundle.zip"
     And the main window stages the picked file as "scb"

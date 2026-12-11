@@ -33,7 +33,12 @@ make release-build REQUIRE_CQLAI=1 REQUIRE_SQLITE=1   # fail rather than drop ei
 Output: `dist/workbench-<os>-<arch>/` with `workbench[.exe]`, `data/credits.db`
 (the About credits; the app looks for it next to the executable), `go-modules.txt`
 (`go version -m` of the binary: every module with its version and hash, the
-SBOM for now), `BUILD-INFO.txt` and `SHA256SUMS` (sha256sum, or `shasum -a 256` on macOS).
+SBOM for now), `BUILD-INFO.txt`, `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`
+(sha256sum, or `shasum -a 256` on macOS). `THIRD-PARTY-NOTICES.txt` is written by `tools/notices`
+from the licence files of the Go modules in `go-modules.txt`, the npm packages in the bundles
+(`dist/bundle-packages.txt`, written by `make bundle`) and in the staged tree, and the headers
+of the scripts under `renderer/js/external`; scripts without a header are listed in
+`tools/notices/vendored.txt`. A module, package or script without a licence fails the build.
 
 What the recipe does and refuses:
 
@@ -115,10 +120,10 @@ macOS is built for Apple silicon only: `make release && make package-macos`.
 
 Linux layout: `/opt/axonops-workbench/{workbench,data/credits.db}`, `/usr/bin/axonops-workbench`
 symlink (the binary resolves its real path, so the data is found), `.desktop` file, hicolor
-icons (16, 64, 128, 256, 512), licence and NOTICE under `/usr/share/doc/axonops-workbench`.
+icons (16, 64, 128, 256, 512), licence, NOTICE and THIRD-PARTY-NOTICES.txt under `/usr/share/doc/axonops-workbench`.
 The tar.gz has one top-level folder named like the file without `.tar.gz`.
 macOS layout: `AxonOps Workbench.app/Contents/{MacOS/workbench, Resources/data/credits.db,
-Resources/axonops-icon-512x512.icns, Info.plist}`, bundle id `com.axonops.workbench.cassandra`;
+Resources/axonops-icon-512x512.icns, Resources/{LICENSE,NOTICE,THIRD-PARTY-NOTICES.txt}, Info.plist}`, bundle id `com.axonops.workbench.cassandra`;
 `creditsPath` reads `Contents/Resources/data` inside a bundle so no data file sits in `MacOS`.
 
 ### Release workflow (`.github/workflows/go-release.yml`)
@@ -203,7 +208,7 @@ Nothing below was run. A dry run skips every signing step; a tag push needs the 
 3. Push a test tag (for example `v0.0.1-test1`) once the secrets are set, and check the signed artifacts of the run. A tag push publishes:
    use an `-internal` suffix (a pre-release), and delete the release and the tag afterwards.
 4. Windows: check the icon and version by eye on the signed exe (Windows test checklist, step 8).
-5. Not done at all: apt/yum repository upload, Homebrew cask (neither is carried over from the Electron release), artifact attestations, third-party notices, `modernc.org/sqlite` in `go.mod`
+5. Not done at all: apt/yum repository upload, Homebrew cask (neither is carried over from the Electron release), artifact attestations
    (needs network).
 
 ## Test checklist (run on real machines)

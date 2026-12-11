@@ -23,10 +23,6 @@
 
       $('#addConnection').attr('disabled', 'disabled')
     })
-
-    $('input.astradb-data-field').on('input', function() {
-      $(this).removeClass('is-invalid')
-    })
   })
 }
 

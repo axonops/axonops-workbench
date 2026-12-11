@@ -20,7 +20,7 @@ case "$(basename "$rel")" in
   workbench-linux-arm64) NFPM_ARCH=arm64; rpm_arch=aarch64; tar_arch=arm64;;
   *) echo "package-linux: $rel is not a workbench-linux-<arch> release folder" >&2; exit 1;;
 esac
-for f in workbench data/credits.db; do
+for f in workbench data/credits.db LICENSE NOTICE THIRD-PARTY-NOTICES.txt; do
   [ -f "$rel/$f" ] || { echo "package-linux: $rel/$f missing: run make release" >&2; exit 1; }
 done
 
@@ -49,6 +49,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/$top/data"
 cp "$rel/workbench" "$tmp/$top/"
 cp "$rel/data/credits.db" "$tmp/$top/data/"
+cp "$rel/THIRD-PARTY-NOTICES.txt" "$tmp/$top/"
 cp LICENSE NOTICE renderer/assets/images/axonops-icon-256x256.png packaging/linux/axonops-workbench.desktop "$tmp/$top/"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2000-01-01 00:00Z' \
   -C "$tmp" -czf "$out/$tarname" "$top"

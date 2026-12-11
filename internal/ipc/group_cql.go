@@ -175,6 +175,9 @@ type cqlSession struct {
 	id       string // the cqlai session
 	tunnelID string
 	host     string
+	// username is the Cassandra user the session logged in as, shown in the
+	// work area's connection details. Never the password.
+	username string
 	pageSize int
 	// lease is the Vault lease behind the session's credentials, if any.
 	lease *vault.Lease
@@ -255,7 +258,7 @@ func (h *cqlHandlers) entries() []Entry {
 	testSpec.Note = "payload of the Go build: host, port, credentials as typed, optional SSH password hop, or a saved connection with the secrets typed in the connect prompt as credentials; no cqlsh.rc path; the Vault settings of the dialog, with the token as typed credentials, are read for the test; the SSH key and the TLS files are references from files:stage, or those kept with the saved connection; ${NAME} placeholders in the host and in the saved connection are filled from the saved variables"
 	createSpec := spec(PtyCreate, KindSend, cqlMaxCreate, cqlConnectTimeout,
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, encr, kget, kset, kdel, read, write, rmTree)
-	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a secure connection bundle is refused"
+	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a DataStax Astra DB connection saved by the Electron release is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
 	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
@@ -319,9 +322,8 @@ func failureText(err error) string {
 		{ErrCredentialsLocked, "the saved credentials were not unlocked", "locked"},
 		{cqlai.ErrAmbientConfig, "give a username and password explicitly", "ambient"},
 		{cqlai.ErrGrant, "a certificate file could not be used", "grant"},
-		{ErrSCBUnsupported, "secure connection bundles are not supported in this build", "unsupported"},
+		{ErrAstraUnsupported, "DataStax Astra DB connections are not supported, remove this connection", "unsupported"},
 		{ErrStagedFile, "the selected file can no longer be used, select it again", "file"},
-		{ErrStageUnsupported, "this kind of file is not supported in this build", "unsupported"},
 		{ErrWorkspaceGrant, "the selected file can no longer be used, select it again", "file"},
 		{cqlai.ErrTooMany, "too many open sessions", "limit"},
 		{cqlai.ErrBusy, "the session is busy", "busy"},
@@ -923,6 +925,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		}
 		req.TunnelID = sess.tunnelID
 	}
+	sess.username = req.Username
 	res, err := h.cql.Connect(cctx, req)
 	if err != nil {
 		h.closeTunnel(ctx, sess.tunnelID)
@@ -1112,7 +1115,7 @@ func (h *cqlHandlers) getInfo(ctx context.Context, c Call, id string) (Result, e
 	if err != nil || res.Error != nil {
 		return gone, nil
 	}
-	data := map[string]any{"host": s.host, "clusterName": "", "datacenter": "", "rack": "", "username": ""}
+	data := map[string]any{"host": s.host, "clusterName": "", "datacenter": "", "rack": "", "username": s.username}
 	if len(res.Rows) > 0 {
 		for i, col := range res.Columns {
 			key := map[string]string{"cluster_name": "clusterName", "data_center": "datacenter", "rack": "rack"}[col.Name]

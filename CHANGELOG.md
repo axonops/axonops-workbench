@@ -10,6 +10,12 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ## [Unreleased]
 
+### Removed
+
+- DataStax Astra DB support: the Astra DB connection type and its dialog. Astra DB
+  connections saved by an earlier release are still listed, but connecting or
+  testing them fails with a message asking to remove them.
+
 ### Fixed
 
 - The `generate-sbom` release job no longer fails during dependency installation.

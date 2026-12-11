@@ -270,12 +270,21 @@ jobs:
         env:
           CASSANDRA_VERSION: 3.11.19
           CASSANDRA_SHA256: 672409d3804cdde9c27b4c7e9daf90fdc7324ac6db8f2608e225f2b00cd45534
+          JNA_VERSION: 5.14.0
+          JNA_SHA256: 34ed1e1f27fa896bca50dbc4e99cf3732967cec387a7a0d5e3486c09673fe8c6
+        # The JNA 4.2.2 bundled with 3.11 has a jnidispatch.dll that does not
+        # load on current Windows images, and Cassandra will not start without
+        # it, so it is swapped for a current JNA.
         run: |
           cd "$RUNNER_TEMP"
           tarball="apache-cassandra-${CASSANDRA_VERSION}-bin.tar.gz"
           curl -fsSL --retry 3 -o "$tarball" "https://archive.apache.org/dist/cassandra/${CASSANDRA_VERSION}/${tarball}"
           echo "${CASSANDRA_SHA256}  ${tarball}" | sha256sum --check
           tar -xzf "$tarball"
+          lib="apache-cassandra-${CASSANDRA_VERSION}/lib"
+          rm "$lib"/jna-*.jar
+          curl -fsSL --retry 3 -o "$lib/jna-${JNA_VERSION}.jar" "https://repo1.maven.org/maven2/net/java/dev/jna/jna/${JNA_VERSION}/jna-${JNA_VERSION}.jar"
+          echo "${JNA_SHA256}  $lib/jna-${JNA_VERSION}.jar" | sha256sum --check
           echo "CASSANDRA_HOME=${RUNNER_TEMP}/apache-cassandra-${CASSANDRA_VERSION}" >>"$GITHUB_ENV"
       # JAVA_HOME_8_X64 is set by the runner image, not by the workflow.
       - name: Start Cassandra

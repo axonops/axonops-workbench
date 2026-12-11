@@ -4,9 +4,10 @@
 # It runs from Git Bash and uses the release's own Windows launcher
 # (bin/cassandra.bat, which runs bin/cassandra.ps1).
 #
-# The release is 3.11, the last line with Windows support. 5.0 has no Windows
-# native layer and its start-up checks assume Unix paths (a path split on
-# File.separator as a regex), and neither can be turned off.
+# The release is 3.11, the last line with Windows support, with its JNA
+# replaced by a newer one (see go-ci.yml). 5.0 has no Windows native layer
+# and its start-up checks assume Unix paths (a path split on File.separator
+# as a regex), and neither can be turned off.
 #
 # usage: start-windows.sh <cassandra-home> <log-file>
 # env:   JAVA_HOME (a JDK 8)

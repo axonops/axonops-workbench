@@ -884,13 +884,13 @@ func TestPtyGetInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := asJSON(t, v)
-	for _, want := range []string{`"success":true`, `"clusterName":"Test Cluster"`, `"datacenter":"dc1"`, `"rack":"rack1"`, `"username":""`} {
+	for _, want := range []string{`"success":true`, `"clusterName":"Test Cluster"`, `"datacenter":"dc1"`, `"rack":"rack1"`, `"username":"saved-user"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s lacks %s", got, want)
 		}
 	}
-	if strings.Contains(got, "saved-user") || strings.Contains(got, "saved-pass") {
-		t.Fatalf("credentials in %s", got)
+	if strings.Contains(got, "saved-pass") || strings.Contains(got, "enc:") {
+		t.Fatalf("password or ciphertext in %s", got)
 	}
 	v, _ = r.svc.Invoke(context.Background(), PtyGetInfo, json.RawMessage(`"nope"`))
 	if asJSON(t, v) != `{"success":false}` {
@@ -898,6 +898,30 @@ func TestPtyGetInfo(t *testing.T) {
 	}
 	if _, err := r.svc.Invoke(context.Background(), PtyGetInfo, json.RawMessage(`"a:b"`)); !errors.Is(err, ErrBadPayload) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestPtyGetInfo_UsernameTypedInThePromptIsShown(t *testing.T) {
+	r := newCQLRig(t, fakeSource{conn: storedConnection{CQLSHRC: storedRC}})
+	r.send(t, PtyCreate, `{"id":"conn1","workspaceID":"ws1","credentials":{"username":"typed-user","password":"typed-pass"}}`)
+	r.cql.execRes = cqlai.ExecuteResult{Columns: []cqlai.Column{{Name: "cluster_name", Type: "text"}}, Rows: [][]any{{"c"}}}
+	v, err := r.svc.Invoke(context.Background(), PtyGetInfo, json.RawMessage(`"conn1"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := asJSON(t, v)
+	if !strings.Contains(got, `"username":"typed-user"`) || strings.Contains(got, "typed-pass") {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestPtyGetInfo_NoAuthenticationShowsNoUsername(t *testing.T) {
+	r := newCQLRig(t, fakeSource{conn: storedConnection{CQLSHRC: storedRC}})
+	openSession(t, r)
+	r.cql.execRes = cqlai.ExecuteResult{Columns: []cqlai.Column{{Name: "cluster_name", Type: "text"}}, Rows: [][]any{{"c"}}}
+	v, _ := r.svc.Invoke(context.Background(), PtyGetInfo, json.RawMessage(`"conn1"`))
+	if got := asJSON(t, v); !strings.Contains(got, `"username":""`) {
+		t.Fatalf("%s", got)
 	}
 }
 

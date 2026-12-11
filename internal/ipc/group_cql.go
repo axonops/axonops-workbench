@@ -175,6 +175,9 @@ type cqlSession struct {
 	id       string // the cqlai session
 	tunnelID string
 	host     string
+	// username is the Cassandra user the session logged in as, shown in the
+	// work area's connection details. Never the password.
+	username string
 	pageSize int
 	// lease is the Vault lease behind the session's credentials, if any.
 	lease *vault.Lease
@@ -923,6 +926,7 @@ func (h *cqlHandlers) create(ctx context.Context, c Call, raw json.RawMessage) (
 		}
 		req.TunnelID = sess.tunnelID
 	}
+	sess.username = req.Username
 	res, err := h.cql.Connect(cctx, req)
 	if err != nil {
 		h.closeTunnel(ctx, sess.tunnelID)
@@ -1112,7 +1116,7 @@ func (h *cqlHandlers) getInfo(ctx context.Context, c Call, id string) (Result, e
 	if err != nil || res.Error != nil {
 		return gone, nil
 	}
-	data := map[string]any{"host": s.host, "clusterName": "", "datacenter": "", "rack": "", "username": ""}
+	data := map[string]any{"host": s.host, "clusterName": "", "datacenter": "", "rack": "", "username": s.username}
 	if len(res.Rows) > 0 {
 		for i, col := range res.Columns {
 			key := map[string]string{"cluster_name": "clusterName", "data_center": "datacenter", "rack": "rack"}[col.Name]

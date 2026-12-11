@@ -353,7 +353,7 @@
           </div>
           <div class="actions-group">
             <div class="_actions _for-workspaces show">
-              <div class="action" action="add" data-click-target="button#addWorkspaceAction">
+              <div class="action" action="add" data-click-target="button#addWorkspaceAction" data-testid="workspaces:add-action">
                 <button type="button" class="btn btn-tertiary" data-mdb-ripple-color="light">
                   <ion-icon name="plus"></ion-icon>
                   <span mulang="add workspace"></span>
@@ -396,7 +396,7 @@
       And finally the work area of each active connection -->
       <div class="content">
         <!-- Workspaces section -->
-        <div content="workspaces">
+        <div content="workspaces" data-testid="workspaces:screen">
           <!-- The workspaces' container
           Here all workspaces are listed as a `workspace` element -->
           <div class="workspaces-container"></div>
@@ -558,7 +558,7 @@
 
     <!-- All dialogs/modals in the app
     Workspace's dialog; used for adding and editing -->
-    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
+    <div class="modal top fade" id="addEditWorkspaceDialog" data-testid="workspace-dialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
@@ -570,7 +570,7 @@
           <div class="modal-body">
             <div class="form-outline form-white margin-bottom">
               <ion-icon name class="trailing"></ion-icon>
-              <input type="text" class="form-control form-icon-trailing form-control-lg" id="workspaceName">
+              <input type="text" class="form-control form-icon-trailing form-control-lg" id="workspaceName" data-testid="workspace-dialog-field-name">
               <label class="form-label">
                 <span mulang="workspace name" capitalize-first></span>
               </label>
@@ -627,10 +627,10 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal">
+            <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" data-testid="workspace-dialog:close">
               <span mulang="close"></span>
             </button>
-            <button type="button" class="btn btn-primary btn-sm" id="addWorkspace" disabled>
+            <button type="button" class="btn btn-primary btn-sm" id="addWorkspace" data-testid="workspace-dialog:submit" disabled>
               <span mulang="add workspace"></span>
             </button>
           </div>

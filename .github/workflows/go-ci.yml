@@ -230,6 +230,56 @@ jobs:
       - name: go vet
         run: go vet -tags "${{ matrix.tags }}" ./...
 
+  # Playwright against the real app on Windows: a -tags dev build opens the
+  # WebView2 DevTools port (AXONOPS_WORKBENCH_DEBUG_PORT) and the tests in
+  # tests/e2e attach to it. WKWebView and WebKitGTK have no such port, so this
+  # is Windows only.
+  e2e-windows:
+    name: e2e (windows, playwright)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: [lint]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tests/e2e/package-lock.json
+      # The renderer's packages are served from the repository; esbuild bundles the pages.
+      - name: npm ci (renderer)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Bundle the renderer pages
+        run: node tools/bundle/build.mjs
+      - name: go build (dev)
+        run: go build -tags dev -o "${RUNNER_TEMP}/workbench-e2e.exe" ./cmd/workbench
+      # connectOverCDP needs no browser download.
+      - name: npm ci (e2e)
+        working-directory: tests/e2e
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Playwright
+        working-directory: tests/e2e
+        env:
+          WORKBENCH_BIN: ${{ runner.temp }}\workbench-e2e.exe
+        run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-windows
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+            tests/e2e/logs/
+          retention-days: 7
+
   # The real CQL driver (build tag cqlai_public) against a real Cassandra in a
   # service container. The tests are behind the tag cqlai_integration and
   # CQLAI_TEST_HOST, so the jobs above do not run them. The container has no

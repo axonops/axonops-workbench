@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"os"
+	"strconv"
 )
 
 // assetsEnv names the folder the renderer is served from in a development
@@ -24,6 +25,20 @@ func assetsRoot() string {
 		return v
 	}
 	return devRoot()
+}
+
+// debugPortEnv opens the WebView2 DevTools protocol on a loopback port, for
+// the Playwright tests that attach to the app on Windows. Other webviews
+// ignore the argument.
+const debugPortEnv = "AXONOPS_WORKBENCH_DEBUG_PORT"
+
+// devBrowserArgs are extra WebView2 browser arguments for a development run.
+func devBrowserArgs() []string {
+	port, err := strconv.Atoi(os.Getenv(debugPortEnv))
+	if err != nil || port < 1024 || port > 65535 {
+		return nil
+	}
+	return []string{"--remote-debugging-port=" + strconv.Itoa(port)}
 }
 
 // devBuild is true in a build made with -tags dev.

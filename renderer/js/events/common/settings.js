@@ -608,9 +608,7 @@
 }
 
 {
-  let toolExtraPathsDivElement = $('div.extra-paths-input[for-form="toolExtraPaths"]'),
-    toolExtraPathsInput = $('input#toolExtraPaths'),
-    pathIsAbsolute = OS.platform() == 'win32' ? Path.win32.isAbsolute : Path.isAbsolute
+  let toolExtraPathsDivElement = $('div.extra-paths-input[for-form="toolExtraPaths"]')
 
   /**
    * The page cannot look at a folder, so the folders are picked in a native dialog, which gives the page a grant and not a path
@@ -718,33 +716,6 @@
 
       return showToolPaths(selectedTool)
     }
-  })
-
-  toolExtraPathsInput.on('input', function() {
-    let paths = `${$(this).val()}`
-
-    if (paths.length <= 0)
-      return toolExtraPathsInput.removeClass('is-invalid')
-
-    paths = paths.split('|')
-
-    let isInvalidPathFound = false
-
-    for (let path of paths) {
-      // Not reached in the Go build, which shows the folders as a list (see above)
-      let isPathValid = pathIsAbsolute(path) && pathIsAccessible(path)
-
-      if (isPathValid)
-        continue
-
-      isInvalidPathFound = true
-
-      break
-    }
-
-    toolExtraPathsInput.toggleClass('is-invalid', isInvalidPathFound)
-
-    $('button#saveSettings').attr('disabled', isInvalidPathFound ? '' : null)
   })
 }
 

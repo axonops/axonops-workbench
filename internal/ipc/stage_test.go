@@ -111,11 +111,11 @@ func TestStage_RefusesWhatIsNotTheKindOfFile(t *testing.T) {
 	}
 }
 
-func TestStage_SecureConnectionBundleIsRefusedWithoutRedeemingTheGrant(t *testing.T) {
+func TestStage_UnknownKindIsRefusedWithoutRedeemingTheGrant(t *testing.T) {
 	r := newConnRig(t)
 	tok := r.grants.add("PK-zip")
 	_, err := invoke(t, r.svc, FilesStage, `{"grant":"`+tok+`","kind":"scb"}`)
-	if !errors.Is(err, ErrStageUnsupported) || r.grants.reads != 0 {
+	if !errors.Is(err, ErrBadPayload) || r.grants.reads != 0 {
 		t.Fatalf("err %v, reads %d", err, r.grants.reads)
 	}
 }
@@ -445,14 +445,14 @@ func TestPtyCreate_UsesStoredTLSFilesAndAStagedKey(t *testing.T) {
 	}
 }
 
-func TestPtyCreate_SecureConnectionBundleConnectionIsRefusedClearly(t *testing.T) {
-	r := newCQLRig(t, fakeSource{err: ErrSCBUnsupported})
+func TestPtyCreate_AstraConnectionIsRefusedClearly(t *testing.T) {
+	r := newCQLRig(t, fakeSource{err: ErrAstraUnsupported})
 	got := asJSON(t, r.send(t, PtyCreate, `{"id":"conn1","workspaceID":"ws1"}`)[0].Payload)
-	if !strings.Contains(got, "secure connection bundles are not supported in this build [unsupported]") || len(r.cql.connects) != 0 {
+	if !strings.Contains(got, "DataStax Astra DB connections are not supported, remove this connection [unsupported]") || len(r.cql.connects) != 0 {
 		t.Fatalf("%s", got)
 	}
 	got = asJSON(t, r.send(t, PtyTestConnection, cardTestBody)[0].Payload)
-	if !strings.Contains(got, "not supported in this build") {
+	if !strings.Contains(got, "Astra DB connections are not supported") {
 		t.Fatalf("%s", got)
 	}
 }
@@ -466,7 +466,7 @@ func TestPtyCreate_BadStagedReferenceIsAnsweredAndNothingIsOpened(t *testing.T) 
 }
 
 func TestFailureText_StagedFileSentinelsPassNoContent(t *testing.T) {
-	for _, err := range []error{ErrStagedFile, ErrStageUnsupported, ErrWorkspaceGrant, ErrSCBUnsupported} {
+	for _, err := range []error{ErrStagedFile, ErrWorkspaceGrant, ErrAstraUnsupported} {
 		if txt := failureText(err); strings.Contains(txt, "ipc:") || !strings.HasSuffix(txt, "]") {
 			t.Errorf("%v -> %q", err, txt)
 		}

@@ -29,7 +29,6 @@
 ### 🔗 Supported Databases
 - **[Apache Cassandra®](https://cassandra.apache.org/)** - The leading open-source distributed database
 - **[DataStax™ Enterprise](https://www.datastax.com/products/datastax-enterprise)** - Enterprise-ready Cassandra distribution
-- **[DataStax™ Astra DB](https://www.datastax.com/products/datastax-astra)** - Serverless Cassandra-as-a-Service
 
 ### ✨ Why AxonOps Workbench?
 
@@ -45,7 +44,7 @@
 1. **Download & Install** - Get AxonOps Workbench from [axonops.com/workbench/download](https://axonops.com/workbench/download/)
 2. **Set up Podman or Docker** - Required for running local clusters only
 3. **Create a Workspace** - Organize your clusters and connections
-4. **Connect to Cassandra** - Support for Apache Cassandra, DataStax Enterprise, and Astra DB
+4. **Connect to Cassandra** - Support for Apache Cassandra and DataStax Enterprise
 5. **Start Exploring** - Use the CQL console and query tracing
 
 ---
@@ -167,7 +166,7 @@ Not carried over:
 
 | Feature | State |
 |---------|-------|
-| Astra DB secure connection bundles | Refused with a message |
+| DataStax Astra DB | Removed; Astra DB connections saved by the Electron release are listed but refuse to connect, so delete them |
 | Command line mode ([docs/cli.md](docs/cli.md)) | `--version` and `--help` only; the other commands exit with status 2 and a message |
 | CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
 | Some `COPY` options (date format, separators, boolean style, encodings other than UTF-8, token ranges, error file) | Not applied |

@@ -35,9 +35,9 @@ type storedConnection struct {
 	x *expander
 }
 
-// ErrSCBUnsupported is returned for a connection that uses a secure connection
-// bundle, which the CQL service cannot open.
-var ErrSCBUnsupported = errors.New("ipc: secure connection bundles are not supported")
+// ErrAstraUnsupported is returned for a DataStax Astra DB connection saved by
+// the Electron release ("scb" in connections.json). Astra DB is not supported.
+var ErrAstraUnsupported = errors.New("ipc: DataStax Astra DB connections are not supported")
 
 // connectionSource finds a saved connection by workspace and connection ID.
 type connectionSource interface {
@@ -54,7 +54,7 @@ func (s *connectionStore) stored(ctx context.Context, workspaceID, connectionID 
 	}
 	for _, v := range list {
 		if v.Info.ID == connectionID && v.SCB {
-			return storedConnection{}, ErrSCBUnsupported
+			return storedConnection{}, ErrAstraUnsupported
 		}
 		if v.Info.ID == connectionID {
 			return storedConnection{CQLSHRC: v.CQLSHRC, SSH: v.SSH, Secrets: v.Info.Secrets, Vault: v.Info.vaultSource(), WorkspaceID: workspaceID, ID: connectionID, Folder: v.Folder}, nil

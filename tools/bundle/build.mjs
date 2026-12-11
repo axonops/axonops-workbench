@@ -17,6 +17,10 @@
 // usage: node tools/bundle/build.mjs [--node-modules <dir>]
 //   --node-modules (or BUNDLE_NODE_MODULES) is the folder esbuild and
 //   path-browserify are read from; default: the repository's node_modules.
+//
+// The npm packages that end up in the bundles are listed, one folder per line,
+// in dist/bundle-packages.txt (BUNDLE_PACKAGES overrides the path), for the
+// third-party notices of a release (tools/notices).
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -233,10 +237,15 @@ function registryPlugin(page) {
 fs.mkdirSync(out, { recursive: true })
 for (const f of fs.readdirSync(out)) if (f.endsWith('.js')) fs.rmSync(path.join(out, f))
 
+// The metafile lists the files each bundle is made of; it gives the npm
+// packages for the third-party notices.
+const packagesList = path.resolve(process.env.BUNDLE_PACKAGES || path.join(repo, 'dist', 'bundle-packages.txt'))
+fs.rmSync(packagesList, { force: true })
 let failed = false
+const bundled = new Set()
 for (const [name, page] of Object.entries(pages)) {
   const result = await esbuild.build({
-    metafile: !!process.env.BUNDLE_META,
+    metafile: true,
     absWorkingDir: repo,
     entryPoints: { [name]: path.join(repo, page.entry) },
     outdir: out,
@@ -263,5 +272,12 @@ for (const [name, page] of Object.entries(pages)) {
   })
   if (result.errors.length) failed = true
   if (process.env.BUNDLE_META) fs.writeFileSync(path.join(process.env.BUNDLE_META, name + '.meta.json'), JSON.stringify(result.metafile))
+  for (const input of Object.keys(result.metafile?.inputs || {})) {
+    const file = path.resolve(repo, input.replace(/^[a-z-]+:/, ''))
+    const m = file.split(path.sep).join('/').match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)
+    if (m) bundled.add(m[1])
+  }
 }
 if (failed) process.exit(1)
+fs.mkdirSync(path.dirname(packagesList), { recursive: true })
+fs.writeFileSync(packagesList, [...bundled].sort().map((d) => path.relative(repo, d).split(path.sep).join('/') + '\n').join(''))

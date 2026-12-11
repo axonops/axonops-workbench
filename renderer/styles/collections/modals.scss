@@ -802,19 +802,6 @@ div.modal {
           }
         }
       }
-
-      &[data-connection-type="astra-db"] {
-        display: none;
-        height: fit-content;
-      }
-    }
-
-    &[data-selected-modal-body="astra-db"] {
-      div.modal-footer {
-        div.float-left {
-          display: none;
-        }
-      }
     }
 
     div.side-right {

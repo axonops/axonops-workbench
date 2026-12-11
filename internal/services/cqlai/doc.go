@@ -68,7 +68,7 @@
 // because cqlai's own are not public; the files are dialog grants only.
 //
 // Not ported, because the logic lives in cqlai-node's cgo main package or in
-// cqlai's internal packages and is not public: Astra bundles, multi-statement
+// cqlai's internal packages and is not public: multi-statement
 // editor input, the other shell commands, cqlshrc options other than the two
 // timeouts (the ipc layer maps those), variables files, DDL of tables and
 // keyspaces and the host list.

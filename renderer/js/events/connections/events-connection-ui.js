@@ -128,16 +128,6 @@
 
     if (!$('div.modal#addEditConnectionDialo').hasClass('test-connection'))
       $('div.modal#addEditConnectionDialog div.modal-body.select-type').find('div.connection-type[data-type="apache-cassandra"]').click()
-
-    // For Astra  DB
-    try {
-      $('input#astraDBConnectionName').add('input#astraDBClientID').add('input#astraDBClientSecret').add('input#astraDBSCBPath').val('')
-
-      let scbFilePathInputTooltip = getElementMDBObject($('input#astraDBSCBPath'), 'Tooltip')
-
-      scbFilePathInputTooltip.setContent('-')
-      scbFilePathInputTooltip.disable()
-    } catch (e) {}
   })
 
   // Clicks the refresh button
@@ -383,7 +373,7 @@
               </div>
               <div class="connection-info">
                 <div class="info" info="host">
-                  <div class="text">${connection.info.secureConnectionBundlePath != undefined ? 'AstraDB DataStax' : connection.host}</div>
+                  <div class="text">${connection.host}</div>
                 </div>
               </div>
               <button type="button" class="btn btn-tertiary navigate" data-mdb-ripple-color="light">

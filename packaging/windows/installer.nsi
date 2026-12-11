@@ -142,6 +142,9 @@ Section "Install"
   File "${SRC}\data\credits.db"
   SetOutPath "$INSTDIR"
   File "..\..\renderer\assets\images\axonops-icon-256x256.ico"
+  File "${SRC}\LICENSE"
+  File "${SRC}\NOTICE"
+  File "${SRC}\THIRD-PARTY-NOTICES.txt"
 
   CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
   CreateShortCut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0

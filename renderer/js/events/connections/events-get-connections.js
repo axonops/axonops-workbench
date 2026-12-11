@@ -174,8 +174,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
           } catch (e) {}
         }
 
-        let isSCBConnection = connection.info.secureConnectionBundlePath != undefined
-
         let axonOpsIntegration = ''
 
         try {
@@ -305,13 +303,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                </div>`
         } catch (e) {}
 
-        let scbFilePath = ''
-
-        try {
-          if (isSCBConnection)
-            scbFilePath = `data-scb-path="${connection.info.secureConnectionBundlePath}"`
-        } catch (e) {}
-
         let inAccessible = false
 
         try {
@@ -321,11 +312,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
         // Connection UI element structure
         let element = `
-                 <div class="connection ${inAccessible ? 'inaccessible' : ''}" data-name="${connection.name}" data-folder="${connection.folder}" data-id="${connectionID}" data-workspace-id="${workspaceID}" data-host="${connection.host}" data-datacenter="${connection.info.datacenter}" data-connected="false" data-is-sandbox="${isSandbox}" data-axonops-installed="${connection.axonops || 'unknown'}" data-workarea="false" ${secrets} ${credentials} ${vaultSettings} ${scbFilePath} ${axonOpsIntegration} ${axonOpsIntegration.length != 0 ? 'axonops-integration="true"' : ''}>
+                 <div class="connection ${inAccessible ? 'inaccessible' : ''}" data-name="${connection.name}" data-folder="${connection.folder}" data-id="${connectionID}" data-workspace-id="${workspaceID}" data-host="${connection.host}" data-datacenter="${connection.info.datacenter}" data-connected="false" data-is-sandbox="${isSandbox}" data-axonops-installed="${connection.axonops || 'unknown'}" data-workarea="false" ${secrets} ${credentials} ${vaultSettings} ${axonOpsIntegration} ${axonOpsIntegration.length != 0 ? 'axonops-integration="true"' : ''}>
                    <div class="header">
                      <div class="title connection-name">${connection.name}</div>
-                     <div class="connection-info" ${isSCBConnection ? 'style="flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; align-items: flex-start;"' : ''}>
-                       <div class="info" info="host" ${isSCBConnection ? 'hidden' : ''}>
+                     <div class="connection-info">
+                       <div class="info" info="host">
                          <div class="title"><span mulang="host" capitalize></span>
                            <ion-icon name="right-arrow-filled"></ion-icon>
                          </div>
@@ -792,7 +783,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   <div class="connection-info">
                                     <div class="name-ssl ${isSandbox ? 'is-sandbox' : ''}">
                                       <div class="name no-select-reverse">${getAttributes(connectionElement, 'data-name')}</div>
-                                      <div class="status" data-tippy="tooltip" data-mdb-placement="left" data-mulang="analyzing status" capitalize-first data-title ${isSCBConnection ? 'hidden' : ''}>
+                                      <div class="status" data-tippy="tooltip" data-mdb-placement="left" data-mulang="analyzing status" capitalize-first data-title>
                                         <ion-icon name="unknown"></ion-icon>
                                       </div>
                                       <div class="axonops-agent" data-tippy="tooltip" data-mdb-placement="left" data-mulang="open AxonOps in browser" capitalize-first data-title ${getAttributes(connectionElement, 'data-axonops-installed') !== 'true' ? 'hidden' : ''}>
@@ -807,7 +798,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       </div>
                                     </div>
                                     <div class="additional">
-                                      <div class="info" info="host" ${isSCBConnection ? 'hidden' : ''}>
+                                      <div class="info" info="host">
                                         <div class="title">host
                                           <ion-icon name="right-arrow-filled"></ion-icon>
                                         </div>
@@ -841,7 +832,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                       </div>
                                     </div>
                                   </div>
-                                  <div class="connection-metadata loading" ${isSCBConnection ? 'style="height: calc(100% - 217px);"' : ''}>
+                                  <div class="connection-metadata loading">
                                     <div class="search-in-metadata">
                                       <div class="form-outline form-white margin-bottom">
                                         <input type="text" class="form-control form-icon-trailing form-control-sm">
@@ -8115,8 +8106,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   // Point at the connection element in the UI
                   connectionElement = $(`div.connections div.connection[data-id="${connectionID}"]`),
                   // Determine if the connection has an active work area
-                  hasWorkarea = getAttributes(connectionElement, 'data-workarea'),
-                  isSCBConnection = connectionElement.attr('data-scb-path') != undefined
+                  hasWorkarea = getAttributes(connectionElement, 'data-workarea')
 
                 // Add log about edit connection
                 try {
@@ -8145,14 +8135,12 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 // Change the primary button's text
                 $(`button#addConnection`).text(I18next.t('update connection'))
 
-                $(`div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type[data-type="${!isSCBConnection ? 'apache-cassandra' : 'astra-db'}"]`).click()
+                $(`div.modal#addEditConnectionDialog div.modal-body.select-type div.connection-type[data-type="apache-cassandra"]`).click()
 
-                if (!isSCBConnection) {
-                  $('div.modal#addEditConnectionDialog div.modal-body div.side-left div.sections div.section div.btn[section="basic"]').click()
+                $('div.modal#addEditConnectionDialog div.modal-body div.side-left div.sections div.section div.btn[section="basic"]').click()
 
-                  if ($('div.modal#addEditConnectionDialog').hasClass('show-editor'))
-                    $('button#switchEditor').click()
-                }
+                if ($('div.modal#addEditConnectionDialog').hasClass('show-editor'))
+                  $('button#switchEditor').click()
 
                 /**
                  * Reset some elements in the dialog
@@ -8162,7 +8150,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 $('button#addConnection').attr('disabled', null)
 
                 // Hide passwords
-                $(`[info-section="none"][info-key="password"]`).add('input#astraDBClientSecret').attr('type', 'password')
+                $(`[info-section="none"][info-key="password"]`).attr('type', 'password')
                 $('span.reveal-password div.btn ion-icon').attr('name', 'eye-opened')
 
                 $('input[info-section="connection"][info-key="ssl"]').add('input[info-section="ssl"][info-key="validate"]').each(function() {
@@ -8182,43 +8170,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                 editedConnectionObject = currentConnection
 
                 try {
-                  if (!isSCBConnection)
-                    throw 0
-
-                  getRSAKey('private', (key) => {
-                    // If the key is empty then something is not correct with the generator tool
-                    if (key.length <= 0)
-                      return showToast(I18next.capitalize(I18next.t('secret keys')), I18next.capitalizeFirstLetter(I18next.t('an error has occurred with secret keys, please check the app permissions and make sure the keychain feature is available on your system')) + '.', 'failure')
-
-                    let inputFields = {
-                        connectionName: $('input#astraDBConnectionName'),
-                        username: $('input#astraDBClientID'),
-                        password: $('input#astraDBClientSecret'),
-                        scbFilePath: $('input#astraDBSCBPath')
-                      },
-                      username = decryptText(key, currentConnection.info.secrets.username)
-                    password = decryptText(key, currentConnection.info.secrets.password)
-
-                    inputFields.connectionName.val(currentConnection.name)
-                    inputFields.username.val(username)
-                    inputFields.password.val(password)
-
-                    try {
-                      let tooltipObject = getElementMDBObject(inputFields.scbFilePath, 'Tooltip')
-
-                      tooltipObject.enable()
-                      tooltipObject.setContent(currentConnection.info.secureConnectionBundlePath)
-                    } catch (e) {}
-
-                    inputFields.scbFilePath.val(currentConnection.info.secureConnectionBundlePath).trigger('input')
-                    inputFields.scbFilePath.parent().attr('file-name', Path.basename(currentConnection.info.secureConnectionBundlePath))
-                  })
-                } catch (e) {}
-
-                try {
-                  if (isSCBConnection)
-                    throw 0
-
                   /**
                    * Change the value of the editor to the connection's `cqlsh.rc` file's content
                    * There's a `change` listener that will perform all needed changes; as we've already handled that in the listener
@@ -8775,9 +8726,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                   logPath: Path.join(connectionFolder, 'logs', `${machineID} - ${formatTimestamp((new Date()).getTime())}.log`)
                 }
 
-                if (isSCBConnection)
-                  creationData.scbFilePath = connectionElement.attr('data-scb-path')
-
                 // Vault settings and token - the token is passed encrypted, as the username and password are -
                 try {
                   creationData.vault = getConnectionElementVaultSettings(connectionElement)
@@ -8929,8 +8877,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
         username = '',
         password = '',
         // By default, there's no wait for encrypting username and password
-        waitForEncryption = false,
-        isSCBConnection = connectionElement.attr('data-scb-path') != undefined
+        waitForEncryption = false
 
       // Get all saved connections
       let allConnections = await Modules.Connections.getConnections(workspaceID),
@@ -8969,9 +8916,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
       } catch (e) {}
 
       try {
-        if (isSCBConnection)
-          throw 0
-
         /**
          * Check pre and post-connect scripts
          * Get all scripts associated with the connection
@@ -9010,9 +8954,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
         id: connectionObject.info.id,
         cqlshrcPath: connectionObject.cqlshrcPath
       }
-
-      if (isSCBConnection)
-        testData.scbFilePath = connectionElement.attr('data-scb-path')
 
       // Check if there is a username and password for Apache Cassandra
       try {

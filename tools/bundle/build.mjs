@@ -25,6 +25,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { releaseVersion } from './version.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = process.argv.slice(2)
@@ -111,6 +112,7 @@ const pages = {
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'))
+pkg.version = releaseVersion('bundle') || pkg.version
 
 const plugin = {
   name: 'workbench',

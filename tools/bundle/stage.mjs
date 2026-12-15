@@ -18,6 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { releaseVersion } from './version.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = process.argv.slice(2)
@@ -91,11 +92,9 @@ for (const [from, to] of own) {
   copy(src, path.join(out, to), false)
   if (count === before) { console.error(`stage: ${from} is empty`); process.exit(1) }
 }
-// The release workflow sets VERSION from the tag; the pages read the app's
-// version from package.json, so the staged copy has to carry it.
-const version = (process.env.VERSION || '').trim().replace(/^v/, '')
+// The CLI's --version and the unbundled pages read the served package.json.
+const version = releaseVersion('stage')
 if (version) {
-  if (!/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/.test(version)) { console.error(`stage: VERSION ${version} is not x.y.z[-suffix]`); process.exit(1) }
   const pkgPath = path.join(out, 'package.json')
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   pkg.version = version

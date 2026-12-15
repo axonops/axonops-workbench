@@ -396,7 +396,7 @@
       And finally the work area of each active connection -->
       <div class="content">
         <!-- Workspaces section -->
-        <div content="workspaces">
+        <div content="workspaces" data-testid="workspaces:screen">
           <!-- The workspaces' container
           Here all workspaces are listed as a `workspace` element -->
           <div class="workspaces-container"></div>
@@ -418,7 +418,7 @@
               </div>
               <div class="button">
                 <div class="for-workspaces buttons">
-                  <button type="button" class="btn btn-primary" id="addWorkspaceProcess" data-mdb-toggle="modal" data-mdb-target="#addEditWorkspaceDialog">
+                  <button type="button" class="btn btn-primary" id="addWorkspaceProcess" data-testid="workspaces:empty-add" data-mdb-toggle="modal" data-mdb-target="#addEditWorkspaceDialog">
                     <ion-icon name="plus"></ion-icon>
                     <span mulang="add workspace"></span>
                   </button>
@@ -509,7 +509,7 @@
                 <span mulang="no local clusters created yet, why not create one?" capitalize-first></span>
               </div>
               <div class="button">
-                <button type="button" class="btn btn-primary changed-bg changed-color" data-mdb-toggle="modal" data-mdb-target="#addEditConnectionDialog" id="addConnectionProcess">
+                <button type="button" class="btn btn-primary changed-bg changed-color" data-mdb-toggle="modal" data-mdb-target="#addEditConnectionDialog" id="addConnectionProcess" data-testid="connections:empty-add">
                   <span mulang="add connection"></span>
                 </button>
                 <button type="button" class="btn btn-primary changed-bg changed-color" data-mdb-toggle="modal" data-mdb-target="#createSandboxProjectDialog" for-sandbox id="addSandboxProjectProcess">
@@ -558,7 +558,7 @@
 
     <!-- All dialogs/modals in the app
     Workspace's dialog; used for adding and editing -->
-    <div class="modal top fade" id="addEditWorkspaceDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
+    <div class="modal top fade" id="addEditWorkspaceDialog" data-testid="workspace-dialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" role="dialog" aria-modal="true" aria-labelledby="addEditWorkspaceDialogTitle">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header">
@@ -570,7 +570,7 @@
           <div class="modal-body">
             <div class="form-outline form-white margin-bottom">
               <ion-icon name class="trailing"></ion-icon>
-              <input type="text" class="form-control form-icon-trailing form-control-lg" id="workspaceName">
+              <input type="text" class="form-control form-icon-trailing form-control-lg" id="workspaceName" data-testid="workspace-dialog-field-name">
               <label class="form-label">
                 <span mulang="workspace name" capitalize-first></span>
               </label>
@@ -619,7 +619,7 @@
               <div class="col-md-1 flex col-add-border">
                 <div class="icon-button defaultPath" style="top: auto; left: 3px;">
                   <div class="action btn btn-tertiary reset-path" data-mdb-ripple-color="dark" data-tippy="tooltip" data-mdb-placement="bottom" data-mulang="set default path" capitalize-first data-title data-action="defaultPath"
-                    data-reference="workspace">
+                    data-reference="workspace" data-testid="workspace-dialog:default-path">
                     <ion-icon name="undo"></ion-icon>
                   </div>
                 </div>
@@ -627,10 +627,10 @@
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal">
+            <button type="button" class="btn btn-secondary btn-sm" data-mdb-dismiss="modal" data-testid="workspace-dialog:close">
               <span mulang="close"></span>
             </button>
-            <button type="button" class="btn btn-primary btn-sm" id="addWorkspace" disabled>
+            <button type="button" class="btn btn-primary btn-sm" id="addWorkspace" data-testid="workspace-dialog:submit" disabled>
               <span mulang="add workspace"></span>
             </button>
           </div>
@@ -639,7 +639,7 @@
     </div>
 
     <!-- Connection's dialog; used for adding and editing -->
-    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra" role="dialog" aria-modal="true" aria-labelledby="addEditConnectionDialogTitle">
+    <div class="modal top fade fullscreen-mode" id="addEditConnectionDialog" data-testid="connection-dialog" aria-hidden="true" data-mdb-backdrop="static" data-mdb-keyboard="true" data-selected-modal-body="apache-cassandra" role="dialog" aria-modal="true" aria-labelledby="addEditConnectionDialogTitle">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content" style="transition: height 0.2s ease-in-out;">
           <div class="modal-header">
@@ -647,7 +647,7 @@
               <span mulang="add connection" capitalize></span>
             </h5>
             <div class="right-side-header">
-              <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close"></button>
+              <button type="button" class="btn-close" data-mdb-dismiss="modal" aria-label="Close" data-testid="connection-dialog:close"></button>
               <button type="button" class="btn btn-tertiary expand" data-mdb-ripple-color="dark">
                 <ion-icon name="expand-2"></ion-icon>
               </button>
@@ -703,7 +703,7 @@
               <div class="modal-section" section="basic" style="overflow: hidden;">
                 <div class="form-outline form-white margin-bottom">
                   <ion-icon name class="trailing"></ion-icon>
-                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="none" info-key="connectionName">
+                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="none" info-key="connectionName" data-testid="connection-dialog-field-name">
                   <label class="form-label">
                     <span mulang="connection name" capitalize></span>
                   </label>
@@ -727,7 +727,7 @@
                 </div>
                 <div class="form-outline form-white margin-bottom">
                   <ion-icon name class="trailing"></ion-icon>
-                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="connection" info-key="hostname">
+                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="connection" info-key="hostname" data-testid="connection-dialog-field-hostname">
                   <label class="form-label">
                     <span mulang="cassandra hostname" capitalize></span>
                     <span class="badge badge-dark-1 rounded-pill badge-mandatory">
@@ -742,7 +742,7 @@
                 </div>
                 <div class="form-outline form-white margin-bottom">
                   <ion-icon name class="trailing"></ion-icon>
-                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="connection" info-key="port">
+                  <input type="text" class="form-control form-icon-trailing form-control-lg" info-section="connection" info-key="port" data-testid="connection-dialog-field-port">
                   <label class="form-label">
                     <span mulang="port" capitalize></span>
                     <span class="badge badge-dark-1 rounded-pill badge-mandatory">
@@ -1153,10 +1153,10 @@
               </button>
             </div>
             <div class="float-right">
-              <button type="button" class="btn btn-secondary btn-sm" id="testConnection">
+              <button type="button" class="btn btn-secondary btn-sm" id="testConnection" data-testid="connection-dialog:test">
                 <span mulang="test connection"></span>
               </button>
-              <button type="button" class="btn btn-primary btn-sm changed-bg changed-color" disabled id="addConnection">
+              <button type="button" class="btn btn-primary btn-sm changed-bg changed-color" disabled id="addConnection" data-testid="connection-dialog:submit">
                 <span mulang="add connection"></span>
               </button>
             </div>

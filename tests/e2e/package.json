@@ -1,0 +1,12 @@
+{
+  "name": "axonops-workbench-e2e",
+  "private": true,
+  "description": "Playwright tests that attach to the Windows app's WebView2",
+  "scripts": {
+    "e2e": "bddgen && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "playwright-bdd": "9.2.1"
+  }
+}

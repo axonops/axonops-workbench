@@ -89,10 +89,11 @@ var secretNames = map[string]bool{
 var fileSecrets = map[string]bool{"tlsCA": true, "tlsCert": true, "tlsKey": true, "sshPrivatekey": true, "vaultCACert": true}
 
 // authSecrets and sshSecrets are dropped when the user chooses to be asked
-// for that credential next time.
+// for that credential next time. The SSH private key is not one of them: the
+// prompt has no field for it, and 1.2.6 kept it. It goes with the tunnel.
 var (
 	authSecrets = []string{"username", "password", "vaultToken"}
-	sshSecrets  = []string{"sshUsername", "sshPassword", "sshPassphrase", "sshPrivatekey"}
+	sshSecrets  = []string{"sshUsername", "sshPassword", "sshPassphrase"}
 )
 
 // tunnelFileKeys maps the names a tunnel file may use for a credential to the
@@ -1068,6 +1069,9 @@ func dropSecrets(m map[string]string, cr *credentialsInfo, vault, tunnel bool) {
 		for _, k := range sshSecrets {
 			delete(m, k)
 		}
+	}
+	if !tunnel {
+		delete(m, "sshPrivatekey")
 	}
 	if vault {
 		delete(m, "username")

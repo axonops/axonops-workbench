@@ -1004,7 +1004,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                               <span class="button-label"><span mulang="mode">mode</span>:</span>
                                               <span class="mode" style="margin-left: 7px;">CQL</span>
                                               <div class="tooltip-info" style="transform: translateY(1px) translateX(5px);" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
-                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it" capitalize-first data-tippy-delay="[300, 0]">
+                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. Nothing runs until you click Run; a statement that reads then runs without a confirmation, and one that may change data or schema asks for confirmation first" capitalize-first data-tippy-delay="[300, 0]">
                                                 <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
                                               </div>
                                             </button>
@@ -1309,7 +1309,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let queryContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(queryContent.search(searchValue))
+                            $(this).toggle(queryContent.includes(searchValue))
                           })
                         })
                       })
@@ -1334,7 +1334,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let blockContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(blockContent.search(searchValue))
+                            $(this).toggle(blockContent.includes(searchValue))
                           })
                         })
                       })
@@ -1365,7 +1365,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             let descriptionContent = minifyText($(this).text())
 
                             // Show/hide it based on the result of whether or not it contains the search text
-                            $(this).toggle(descriptionContent.search(searchValue))
+                            $(this).toggle(descriptionContent.includes(searchValue))
                           })
                         })
 
@@ -1729,7 +1729,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             try {
                               let initTime = 0
 
-                              elapsedTime = groupedResult[source].reduce((accumulator, activity) => accumulator + Math.abs(activity.source_elapsed), initTime)
+                              elapsedTime = groupedResult[source].reduce((accumulator, activity) => Math.max(accumulator, Math.abs(activity.source_elapsed)), initTime)
                             } catch (e) {}
 
                             elapsedTime = (elapsedTime / 1000)
@@ -1828,7 +1828,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                                   sourceActivity.event_id = `${formatTimeUUID(sourceActivity.event_id, true)}`
 
-                                  sourceActivity.source_elapsed_new = `${((index == 0 ? sourceActivity.source_elapsed : sourceActivity.source_elapsed - result[index - 1].source_elapsed) / 1000).toFixed(2)}ms`
+                                  sourceActivity.source_elapsed_new = `${((sourceActivity.source_elapsed - (result.slice(0, index).reverse().find((activity) => activity.source == sourceActivity.source) || { source_elapsed: 0 }).source_elapsed) / 1000).toFixed(2)}ms`
 
                                   return sourceActivity
                                 })
@@ -2648,7 +2648,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   })
 
                                   commands.dml.push({
-                                    label: I18next.capitalize(I18next.t('delete row/colum')),
+                                    label: I18next.capitalize(I18next.t('delete row/column')),
                                     action: 'insertRow',
                                     click: `() => views.main.webContents.send('delete-row-column', {
                                                  tableName: '${clickedNode.attr('name')}',
@@ -2742,7 +2742,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                   ])
 
                                   if (isSystemKeyspace)
-                                    contextMenu = contextMenu.filter((item) => item.action != 'dropKeyspace')
+                                    commands.ddl = commands.ddl.filter((item) => item.action != 'dropKeyspace')
                                 } catch (e) {}
 
                                 // If the node type is a column
@@ -4512,7 +4512,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           })
 
                           try {
-                            let isClearCommand = (['clear', 'cls']).some((command) => statement.startsWith(minifyText(command)))
+                            let isClearCommand = (['clear', 'cls']).some((command) => minifyText(statement).startsWith(minifyText(command)))
 
                             if (!isClearCommand)
                               throw 0

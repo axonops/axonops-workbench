@@ -383,17 +383,17 @@ func TestMigrate_OtherServicesMentioningDashAreLeftAlone(t *testing.T) {
 }
 
 func TestCompose_PortsBoundToLoopback(t *testing.T) {
-	text := composeYAML(true, []int{41000, 41001})
+	text := composeYAML(true, "5.0", 41002, []int{41000, 41001})
 	for _, line := range strings.Split(text, "\n") {
 		t2 := strings.TrimSpace(line)
 		if strings.HasPrefix(t2, "- '") && len(t2) > 3 && t2[3] >= '0' && t2[3] <= '9' && strings.Contains(t2, ":") && !strings.HasPrefix(t2, "- '127.0.0.1:") {
 			t.Errorf("port not on loopback: %s", line)
 		}
 	}
-	if strings.Contains(text, "- '41000:") || strings.Contains(text, "- '33787:") {
+	if strings.Contains(text, "- '41000:") || strings.Contains(text, "- '41002:") {
 		t.Fatal("a published port has no address")
 	}
-	if p := composePorts([]byte(text)); p.AxonOps != axonopsHostPort || p.Cassandra != 41000 {
+	if p := composePorts([]byte(text)); p.AxonOps != 41002 || p.Cassandra != 41000 {
 		t.Fatalf("ports = %+v", p)
 	}
 }

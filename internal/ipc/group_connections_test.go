@@ -232,6 +232,38 @@ func TestConnections_SSHTunnelSecretsAreEncrypted(t *testing.T) {
 	r.noCleartext(t, "connection-bbb2222222", testPassword, testUser, testSSHPass, testPassph, "OPENSSH PRIVATE KEY", "tun\"")
 }
 
+// "Save SSH credentials locally" cleared drops what the prompt asks for (the
+// username, password and passphrase) and keeps the private key, which the
+// prompt has no field for, as 1.2.6 did.
+func TestConnections_SSHCredentialsAskedKeepThePrivateKey(t *testing.T) {
+	r := newConnRig(t)
+	secrets := map[string]string{"sshUsername": "tun", "sshPassword": testSSHPass, "sshPassphrase": testPassph}
+	ssh := `,"ssh":{"host":"bastion.example","port":2222,"dstAddr":"10.0.0.5","dstPort":"9042","privatekey":` + jsonString(testKey) + `}`
+	payload := strings.Replace(connPayload("Keyed", "connection-kkk1111111", secrets, ssh), `"datacenter":"dc1"`, `"datacenter":"dc1","credentials":{"ssh":true}`, 1)
+	if _, err := invoke(t, r.svc, ConnectionsSave, `{"workspaceId":"`+testWS+`","connection":`+payload+`}`); err != nil {
+		t.Fatal(err)
+	}
+	l := r.list(t)
+	if len(l) != 1 || l[0].Info.Credentials == nil || !l[0].Info.Credentials.SSH {
+		t.Fatalf("list = %+v", l)
+	}
+	for _, k := range []string{"sshUsername", "sshPassword", "sshPassphrase"} {
+		if _, ok := l[0].Info.Secrets[k]; ok {
+			t.Errorf("%s was kept", k)
+		}
+	}
+	if k, ok := l[0].Info.Secrets["sshPrivatekey"]; !ok || r.decrypt(t, k) != testKey {
+		t.Fatal("the private key was dropped")
+	}
+	// Without a tunnel the key goes too.
+	if _, err := invoke(t, r.svc, ConnectionsUpdate, `{"workspaceId":"`+testWS+`","folder":"Keyed","connection":`+connPayload("Keyed", "connection-kkk1111111", nil, "")+`}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.list(t)[0].Info.Secrets["sshPrivatekey"]; ok {
+		t.Fatal("the private key outlived the tunnel")
+	}
+}
+
 func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
 
 func TestConnections_UpdateRenamesAndKeepsSecrets(t *testing.T) {

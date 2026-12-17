@@ -1610,7 +1610,7 @@ $(document).on('getWorkspaces refreshWorkspaces', function(e) {
               <ion-icon name="dash"></ion-icon>
             </button>
           </td>
-          <td style="text-align: center;">
+          <td style="text-align: center;" hidden>
             <input type="checkbox" id="_${importWorkspacesDefaultPathCheckboxInputID}" for-default-path class="form-check-input for-import-workspaces-default-path">
           </td>
         </tr>`

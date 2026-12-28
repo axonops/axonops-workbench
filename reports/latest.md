@@ -1,15 +1,15 @@
 # 📊 AxonOps Workbench Weekly Download Report
 
-**Generated on:** 2026-12-21 02:51:43 UTC  
+**Generated on:** 2026-12-28 03:36:27 UTC  
 **Repository:** [axonops/axonops-workbench](https://github.com/axonops/axonops-workbench)
 
 ## 📈 Executive Summary
 
 | Metric | Current | Change from Last Week |
 |--------|---------|----------------------|
-| **Total Downloads** | **46,867** | **▲ +5,881** |
-| User Release Downloads | 16,236 | ▲ +1,516 (+10.3%) |
-| Internal Release Downloads | 30,631 | ▲ +4,365 (+16.6%) |
+| **Total Downloads** | **46,996** | **▲ +129** |
+| User Release Downloads | 16,362 | ▲ +126 (+0.8%) |
+| Internal Release Downloads | 30,634 | ▲ +3 (+0.0%) |
 
 ### 💻 User Downloads by Operating System
 
@@ -17,136 +17,136 @@ _Note: This tracks downloads from user releases only, excluding internal release
 
 | OS | Downloads | Change | Trend |
 |----|-----------|--------|-------|
-| Windows | 2,450 | ▲ +124 (+5.3%) | ➡️ |
-| macOS | 3,916 | ▲ +324 (+9.0%) | ➡️ |
-| Linux | 3,600 | ▲ +293 (+8.9%) | ➡️ |
-| Other | 852 | ▲ +94 (+12.4%) | 📈 |
+| Windows | 2,489 | ▲ +39 (+1.6%) | ➡️ |
+| macOS | 3,935 | ▲ +19 (+0.5%) | ➡️ |
+| Linux | 3,619 | ▲ +19 (+0.5%) | ➡️ |
+| Other | 852 | → 0 (+0.0%) | ➡️ |
 
 ### 🆕 Latest User Release: Release for v1.2.6
 
 **Version:** [v1.2.6](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.6)  
-**Published:** 2026-11-26 (24 days ago)  
-**Total Downloads:** 385
+**Published:** 2026-11-26 (31 days ago)  
+**Total Downloads:** 451
 
 **Downloads by OS:**
-- Windows: 138
-- macOS: 97
-- Linux: 88
+- Windows: 173
+- macOS: 111
+- Linux: 104
 - Other: 4
 
 | Asset | OS | Downloads | Size |
 |-------|----|-----------|------|
-| [AxonOps.Workbench-1.2.6-win-x64.msi](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.msi) | Windows | 93 | 165.8 MB |
-| [AxonOps.Workbench-1.2.6-mac-arm64.dmg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.dmg) | macOS | 79 | 155.1 MB |
-| [AxonOps.Workbench-1.2.6-linux-amd64.deb](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-amd64.deb) | Linux | 65 | 124.9 MB |
-| [AxonOps.Workbench-1.2.6-win-x64.exe](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe) | Windows | 45 | 151.2 MB |
-| [AxonOps.Workbench-1.2.6-linux-arm64.deb](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-arm64.deb) | Linux | 8 | 117.9 MB |
-| [AxonOps.Workbench-1.2.6-linux-x86_64.rpm](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-x86_64.rpm) | Linux | 6 | 110.4 MB |
-| [AxonOps.Workbench-1.2.6-mac-arm64.zip](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.zip) | macOS | 6 | 170.9 MB |
+| [AxonOps.Workbench-1.2.6-win-x64.msi](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.msi) | Windows | 121 | 165.8 MB |
+| [AxonOps.Workbench-1.2.6-mac-arm64.dmg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.dmg) | macOS | 89 | 155.1 MB |
+| [AxonOps.Workbench-1.2.6-linux-amd64.deb](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-amd64.deb) | Linux | 77 | 124.9 MB |
+| [AxonOps.Workbench-1.2.6-win-x64.exe](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe) | Windows | 52 | 151.2 MB |
+| [AxonOps.Workbench-1.2.6-linux-arm64.deb](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-arm64.deb) | Linux | 9 | 117.9 MB |
+| [AxonOps.Workbench-1.2.6-linux-x86_64.rpm](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-x86_64.rpm) | Linux | 7 | 110.4 MB |
+| [AxonOps.Workbench-1.2.6-mac-arm64.zip](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.zip) | macOS | 7 | 170.9 MB |
 | [AxonOps.Workbench-1.2.6-linux-x64.tar.gz](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-x64.tar.gz) | Linux | 5 | 154.9 MB |
 | [AxonOps.Workbench-1.2.6-mac-x64.zip](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-x64.zip) | macOS | 5 | 176.8 MB |
+| [AxonOps.Workbench-1.2.6-mac-x64.dmg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-x64.dmg) | macOS | 4 | 160.0 MB |
 | [sbom.spdx.json](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/sbom.spdx.json) | Other | 4 | 965.8 KB |
-| [AxonOps.Workbench-1.2.6-mac-x64.dmg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-x64.dmg) | macOS | 3 | 160.0 MB |
-| [AxonOps.Workbench-1.2.6-linux-aarch64...](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-aarch64.rpm) | Linux | 2 | 105.1 MB |
-| [AxonOps.Workbench-1.2.6-linux-arm64.t...](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-arm64.tar.gz) | Linux | 2 | 155.1 MB |
-| [AxonOps.Workbench-1.2.6-mac-arm64.pkg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.pkg) | macOS | 2 | 171.7 MB |
-| [AxonOps.Workbench-1.2.6-mac-x64.pkg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-x64.pkg) | macOS | 2 | 177.9 MB |
+| [AxonOps.Workbench-1.2.6-linux-aarch64...](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-aarch64.rpm) | Linux | 3 | 105.1 MB |
+| [AxonOps.Workbench-1.2.6-linux-arm64.t...](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-arm64.tar.gz) | Linux | 3 | 155.1 MB |
+| [AxonOps.Workbench-1.2.6-mac-arm64.pkg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.pkg) | macOS | 3 | 171.7 MB |
+| [AxonOps.Workbench-1.2.6-mac-x64.pkg](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-x64.pkg) | macOS | 3 | 177.9 MB |
 
 ---
 
 ## 🚀 User Releases
 
 ### Overview
-- **Total Downloads:** 16,236
-- **Weekly Change:** ▲ +1,516 (+10.3%)
+- **Total Downloads:** 16,362
+- **Weekly Change:** ▲ +126 (+0.8%)
 
 ### 📥 Top Downloaded Assets
 
 | Asset | Downloads | Change |
 |-------|-----------|--------|
-| sbom.spdx.json | 433 | ▲ +48 |
-| sbom.cyclonedx.json | 419 | ▲ +46 |
-| AxonOps.Workbench-1.0.8-win-x64.msi | 293 | ▲ +1 |
-| AxonOps.Workbench-1.1.0-win-x64.msi | 257 | ▲ +1 |
-| AxonOps.Workbench-1.0.8-mac-arm64.dmg | 200 | ▲ +1 |
-| AxonOps.Workbench-1.0.8-linux-amd64.deb | 175 | ▲ +1 |
-| AxonOps.Workbench-1.2.4-mac-arm64.dmg | 174 | ▲ +1 |
-| AxonOps.Workbench-1.2.4-win-x64.msi | 172 | ▲ +1 |
-| AxonOps.Workbench-1.1.0-mac-arm64.dmg | 163 | ▲ +1 |
-| AxonOps.Workbench-1.1.0-linux-amd64.deb | 126 | ▲ +1 |
+| sbom.spdx.json | 433 | → 0 |
+| sbom.cyclonedx.json | 419 | → 0 |
+| AxonOps.Workbench-1.0.8-win-x64.msi | 293 | → 0 |
+| AxonOps.Workbench-1.1.0-win-x64.msi | 257 | → 0 |
+| AxonOps.Workbench-1.0.8-mac-arm64.dmg | 200 | → 0 |
+| AxonOps.Workbench-1.0.8-linux-amd64.deb | 175 | → 0 |
+| AxonOps.Workbench-1.2.4-mac-arm64.dmg | 174 | → 0 |
+| AxonOps.Workbench-1.2.4-win-x64.msi | 173 | ▲ +1 |
+| AxonOps.Workbench-1.1.0-mac-arm64.dmg | 163 | → 0 |
+| AxonOps.Workbench-1.1.0-linux-amd64.deb | 126 | → 0 |
 
 ### 🏆 Top Releases by Downloads
 
 | Release | Version | Downloads | Change |
 |---------|---------|-----------|--------|
-| Release for v1.2.4 | [v1.2.4](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.4) | 934 | ▲ +30 |
-| Release for v1.1.0 | [v1.1.0](https://github.com/axonops/axonops-workbench/releases/tag/v1.1.0) | 868 | ▲ +30 |
-| Release for v1.0.8 | [v1.0.8](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.8) | 868 | ▲ +30 |
-| Release for v0.9.4 | [v0.9.4](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.4) | 522 | ▲ +24 |
-| Release for v0.9.25 | [v0.9.25](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.25) | 518 | ▲ +30 |
-| Release for v0.9.14 | [v0.9.14](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.14) | 504 | ▲ +30 |
-| Release for v0.9.24 | [v0.9.24](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.24) | 500 | ▲ +32 |
-| Release for v0.9.23 | [v0.9.23](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.23) | 499 | ▲ +32 |
-| Release for v0.9.22 | [v0.9.22](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.22) | 496 | ▲ +31 |
-| Release for v0.9.5 | [v0.9.5](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.5) | 495 | ▲ +30 |
+| Release for v1.2.4 | [v1.2.4](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.4) | 938 | ▲ +4 |
+| Release for v1.0.8 | [v1.0.8](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.8) | 871 | ▲ +3 |
+| Release for v1.1.0 | [v1.1.0](https://github.com/axonops/axonops-workbench/releases/tag/v1.1.0) | 868 | → 0 |
+| Release for v0.9.4 | [v0.9.4](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.4) | 522 | → 0 |
+| Release for v0.9.25 | [v0.9.25](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.25) | 518 | → 0 |
+| Release for v0.9.14 | [v0.9.14](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.14) | 505 | ▲ +1 |
+| Release for v0.9.24 | [v0.9.24](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.24) | 502 | ▲ +2 |
+| Release for v0.9.23 | [v0.9.23](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.23) | 500 | ▲ +1 |
+| Release for v0.9.22 | [v0.9.22](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.22) | 496 | → 0 |
+| Release for v0.9.5 | [v0.9.5](https://github.com/axonops/axonops-workbench/releases/tag/v0.9.5) | 495 | → 0 |
 
 ### 📦 All User Releases (Newest First)
 
 _Sorted by version number, showing up to 15 user releases with downloads_
 
 <details>
-<summary><strong>Release for v1.2.6</strong> - 385 downloads ▲ +117</summary>
+<summary><strong>Release for v1.2.6</strong> - 451 downloads ▲ +66</summary>
 
 - **Version:** [v1.2.6](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.6)
 - **Published:** 2026-11-26
-- **Total Downloads:** 385
+- **Total Downloads:** 451
 
 | Asset | Downloads | Size | Link |
 |-------|-----------|------|------|
-| AxonOps.Workbench-1.2.6-win-x64.msi | 93 | 165.8 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.msi) |
-| AxonOps.Workbench-1.2.6-mac-arm64.dmg | 79 | 155.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.dmg) |
-| AxonOps.Workbench-1.2.6-linux-amd64.deb | 65 | 124.9 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-amd64.deb) |
-| AxonOps.Workbench-1.2.6-win-x64.exe | 45 | 151.2 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe) |
-| AxonOps.Workbench-1.2.6-win-x64.exe.s... | 10 | 102.0 B | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe.sha256sum) |
+| AxonOps.Workbench-1.2.6-win-x64.msi | 121 | 165.8 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.msi) |
+| AxonOps.Workbench-1.2.6-mac-arm64.dmg | 89 | 155.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-mac-arm64.dmg) |
+| AxonOps.Workbench-1.2.6-linux-amd64.deb | 77 | 124.9 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-linux-amd64.deb) |
+| AxonOps.Workbench-1.2.6-win-x64.exe | 52 | 151.2 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe) |
+| AxonOps.Workbench-1.2.6-win-x64.exe.s... | 11 | 102.0 B | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.6/AxonOps.Workbench-1.2.6-win-x64.exe.sha256sum) |
 
 </details>
 
 <details>
-<summary><strong>Release for v1.2.5</strong> - 48 downloads ▲ +16</summary>
+<summary><strong>Release for v1.2.5</strong> - 50 downloads ▲ +2</summary>
 
 - **Version:** [v1.2.5](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.5)
 - **Published:** 2026-11-24
-- **Total Downloads:** 48
+- **Total Downloads:** 50
 
 | Asset | Downloads | Size | Link |
 |-------|-----------|------|------|
 | AxonOps.Workbench-1.2.5-linux-amd64.deb | 7 | 122.6 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-linux-amd64.deb) |
 | AxonOps.Workbench-1.2.5-linux-arm64.deb | 6 | 115.8 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-linux-arm64.deb) |
-| AxonOps.Workbench-1.2.5-win-x64.exe | 4 | 147.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-win-x64.exe) |
-| AxonOps.Workbench-1.2.5-win-x64.msi | 4 | 161.3 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-win-x64.msi) |
+| AxonOps.Workbench-1.2.5-win-x64.exe | 5 | 147.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-win-x64.exe) |
+| AxonOps.Workbench-1.2.5-win-x64.msi | 5 | 161.3 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-win-x64.msi) |
 | AxonOps.Workbench-1.2.5-linux-aarch64... | 3 | 108.0 B | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.5/AxonOps.Workbench-1.2.5-linux-aarch64.rpm.sha256sum) |
 
 </details>
 
 <details>
-<summary><strong>Release for v1.2.4</strong> - 934 downloads ▲ +30</summary>
+<summary><strong>Release for v1.2.4</strong> - 938 downloads ▲ +4</summary>
 
 - **Version:** [v1.2.4](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.4)
 - **Published:** 2026-10-21
-- **Total Downloads:** 934
+- **Total Downloads:** 938
 
 | Asset | Downloads | Size | Link |
 |-------|-----------|------|------|
 | AxonOps.Workbench-1.2.4-mac-arm64.dmg | 174 | 150.0 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-mac-arm64.dmg) |
-| AxonOps.Workbench-1.2.4-win-x64.msi | 172 | 161.0 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-win-x64.msi) |
-| AxonOps.Workbench-1.2.4-win-x64.exe | 87 | 147.3 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-win-x64.exe) |
+| AxonOps.Workbench-1.2.4-win-x64.msi | 173 | 161.0 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-win-x64.msi) |
+| AxonOps.Workbench-1.2.4-win-x64.exe | 88 | 147.3 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-win-x64.exe) |
 | AxonOps.Workbench-1.2.4-mac-x64.dmg | 86 | 154.8 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-mac-x64.dmg) |
-| AxonOps.Workbench-1.2.4-linux-amd64.deb | 82 | 122.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-linux-amd64.deb) |
+| AxonOps.Workbench-1.2.4-linux-amd64.deb | 83 | 122.1 MB | [⬇](https://github.com/axonops/axonops-workbench/releases/download/v1.2.4/AxonOps.Workbench-1.2.4-linux-amd64.deb) |
 
 </details>
 
 <details>
-<summary><strong>Release for v1.2.3</strong> - 208 downloads ▲ +30</summary>
+<summary><strong>Release for v1.2.3</strong> - 208 downloads → 0</summary>
 
 - **Version:** [v1.2.3](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.3)
 - **Published:** 2026-10-19
@@ -163,7 +163,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.2.1</strong> - 254 downloads ▲ +30</summary>
+<summary><strong>Release for v1.2.1</strong> - 254 downloads → 0</summary>
 
 - **Version:** [v1.2.1](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.1)
 - **Published:** 2026-09-14
@@ -180,7 +180,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.2.0</strong> - 138 downloads ▲ +28</summary>
+<summary><strong>Release for v1.2.0</strong> - 138 downloads → 0</summary>
 
 - **Version:** [v1.2.0](https://github.com/axonops/axonops-workbench/releases/tag/v1.2.0)
 - **Published:** 2026-09-14
@@ -197,7 +197,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.1.0</strong> - 868 downloads ▲ +30</summary>
+<summary><strong>Release for v1.1.0</strong> - 868 downloads → 0</summary>
 
 - **Version:** [v1.1.0](https://github.com/axonops/axonops-workbench/releases/tag/v1.1.0)
 - **Published:** 2026-06-05
@@ -214,11 +214,11 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.8</strong> - 868 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.8</strong> - 871 downloads ▲ +3</summary>
 
 - **Version:** [v1.0.8](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.8)
 - **Published:** 2025-12-06
-- **Total Downloads:** 868
+- **Total Downloads:** 871
 
 | Asset | Downloads | Size | Link |
 |-------|-----------|------|------|
@@ -231,7 +231,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.7</strong> - 183 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.7</strong> - 183 downloads → 0</summary>
 
 - **Version:** [v1.0.7](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.7)
 - **Published:** 2025-11-19
@@ -248,11 +248,11 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.6</strong> - 91 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.6</strong> - 92 downloads ▲ +1</summary>
 
 - **Version:** [v1.0.6](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.6)
 - **Published:** 2025-11-19
-- **Total Downloads:** 91
+- **Total Downloads:** 92
 
 | Asset | Downloads | Size | Link |
 |-------|-----------|------|------|
@@ -265,7 +265,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.5</strong> - 200 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.5</strong> - 200 downloads → 0</summary>
 
 - **Version:** [v1.0.5](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.5)
 - **Published:** 2025-11-04
@@ -282,7 +282,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.4</strong> - 156 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.4</strong> - 156 downloads → 0</summary>
 
 - **Version:** [v1.0.4](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.4)
 - **Published:** 2025-10-27
@@ -299,7 +299,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.3</strong> - 105 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.3</strong> - 105 downloads → 0</summary>
 
 - **Version:** [v1.0.3](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.3)
 - **Published:** 2025-10-22
@@ -316,7 +316,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.2</strong> - 117 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.2</strong> - 117 downloads → 0</summary>
 
 - **Version:** [v1.0.2](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.2)
 - **Published:** 2025-10-21
@@ -333,7 +333,7 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 </details>
 
 <details>
-<summary><strong>Release for v1.0.1</strong> - 235 downloads ▲ +30</summary>
+<summary><strong>Release for v1.0.1</strong> - 235 downloads → 0</summary>
 
 - **Version:** [v1.0.1](https://github.com/axonops/axonops-workbench/releases/tag/v1.0.1)
 - **Published:** 2025-09-29
@@ -354,8 +354,8 @@ _Sorted by version number, showing up to 15 user releases with downloads_
 ## 🔧 Internal Releases
 
 ### Overview
-- **Total Downloads:** 30,631
-- **Weekly Change:** ▲ +4,365 (+16.6%)
+- **Total Downloads:** 30,634
+- **Weekly Change:** ▲ +3 (+0.0%)
 
 ### 📥 Top Downloaded Assets
 

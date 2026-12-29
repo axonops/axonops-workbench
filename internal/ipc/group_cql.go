@@ -1247,23 +1247,37 @@ func traceDeadlineOf(cfg interface {
 
 // readTrace reads a trace session. Cassandra writes a trace after it has
 // answered, so one that is not complete is asked for again until the deadline;
-// what was read by then is returned, not Complete.
+// what was read by then is returned, not Complete. It fails when the session
+// was busy with statements all along, as that says nothing about the trace.
 func (h *cqlHandlers) readTrace(ctx context.Context, id, traceID string) (cqlai.QueryTrace, error) {
 	last := cqlai.QueryTrace{Session: cqlai.TraceSession{SessionID: traceID}, Events: []cqlai.TraceEvent{}}
 	deadline := time.Now().Add(h.traceDeadline(ctx))
+	rctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	read := false
 	for pause := h.traceWait; ; pause = min(2*pause, traceMaxWait) {
-		t, err := h.cql.QueryTrace(ctx, id, traceID)
+		t, err := h.cql.QueryTrace(rctx, id, traceID)
 		switch {
 		case err == nil && t.Complete:
 			return t, nil
+		case ctx.Err() != nil:
+			return cqlai.QueryTrace{}, ctx.Err()
 		case err == nil:
-			last = t
-		// Busy: the session is running a statement.
-		case !errors.Is(err, cqlai.ErrNoTrace) && !errors.Is(err, cqlai.ErrBusy):
+			last, read = t, true
+		case errors.Is(err, cqlai.ErrNoTrace):
+			read = true
+		case !errors.Is(err, cqlai.ErrBusy):
+			// A failure, or the deadline in the middle of a read.
+			if len(last.Events) > 0 || read && rctx.Err() != nil {
+				return last, nil
+			}
 			return cqlai.QueryTrace{}, err
 		}
 		left := time.Until(deadline)
 		if left <= 0 {
+			if !read {
+				return cqlai.QueryTrace{}, err
+			}
 			return last, nil
 		}
 		select {

@@ -261,6 +261,38 @@ func TestPtyQueryTracing_WaitsForATraceWrittenLate(t *testing.T) {
 	}
 }
 
+func TestPtyQueryTracing_ALaterFailureKeepsWhatWasRead(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	openSession(t, r)
+	r.cql.traceSteps = []traceStep{{res: traceOf(false, "Parsing")}, {err: cqlai.ErrTimeout}}
+	p, _ := queryTracing(t, r, traceAsk)
+	if got := asJSON(t, p); !strings.Contains(got, `"complete":false`) || !strings.Contains(got, `"activity":"Parsing"`) {
+		t.Fatalf("answered %s", got)
+	}
+}
+
+func TestPtyQueryTracing_ASessionThatStaysBusyIsNotATraceThatIsNotWritten(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	r.h.traceDeadline = func(context.Context) time.Duration { return 30 * time.Millisecond }
+	openSession(t, r)
+	r.cql.traceErr = cqlai.ErrBusy
+	if p, ok := queryTracing(t, r, traceAsk); ok {
+		t.Fatalf("answered %s", asJSON(t, p))
+	}
+}
+
+func TestPtyQueryTracing_AReadEndsAtTheDeadline(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	r.h.traceDeadline = func(context.Context) time.Duration { return 50 * time.Millisecond }
+	openSession(t, r)
+	r.cql.traceSteps = []traceStep{{res: traceOf(false, "Parsing")}, {hang: true}}
+	start := time.Now()
+	p, _ := queryTracing(t, r, traceAsk)
+	if got := asJSON(t, p); !strings.Contains(got, `"activity":"Parsing"`) || time.Since(start) > 5*time.Second {
+		t.Fatalf("answered %s after %v", got, time.Since(start))
+	}
+}
+
 func TestPtyQueryTracing_AStatementRunsWhileATraceIsWaitedFor(t *testing.T) {
 	r := newCQLRig(t, storedSource())
 	first := make(chan struct{})

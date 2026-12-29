@@ -145,13 +145,20 @@ func (f *fakeCQL) Metadata(ctx context.Context, id string) (cqlai.ClusterMetadat
 	return md, err
 }
 
-func (f *fakeCQL) QueryTrace(_ context.Context, _, traceID string) (cqlai.QueryTrace, error) {
+func (f *fakeCQL) QueryTrace(ctx context.Context, _, traceID string) (cqlai.QueryTrace, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.traceN++
 	f.traceIDs = append(f.traceIDs, traceID)
 	if n := len(f.traceSteps); n > 0 {
 		st := f.traceSteps[min(f.traceN, n)-1]
+		if st.hang {
+			select {
+			case <-ctx.Done():
+				return cqlai.QueryTrace{}, cqlai.ErrTimeout
+			case <-time.After(10 * time.Second):
+			}
+		}
 		return st.res, st.err
 	}
 	return f.traceRes, f.traceErr
@@ -160,6 +167,8 @@ func (f *fakeCQL) QueryTrace(_ context.Context, _, traceID string) (cqlai.QueryT
 type traceStep struct {
 	res cqlai.QueryTrace
 	err error
+	// hang keeps the read going until its context ends, 10 s at most.
+	hang bool
 }
 
 func (f *fakeCQL) Ask(_ context.Context, id, question string) (cqlai.AIAnswer, error) {

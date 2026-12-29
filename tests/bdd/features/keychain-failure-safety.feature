@@ -31,7 +31,7 @@ Feature: Keychain safety against a compromised renderer
       | store "top-secret-value" in the "varsValues" slot          | collection /org/freedesktop/secrets/collection/login is locked  | locked             |
       | delete the "clusterSecrets" slot for connection "conn-1"   | Credential Manager denied AxonOpsWorkbenchClustersSecrets/conn-1 | denied             |
       | read the "contentProtection" slot                          | User cancelled the keychain unlock prompt                       | unlock prompt      |
-      | store "top-secret-value" in the "aiAssistant" slot         | /Users/testuser/Library/Keychains/login.keychain-db is not writable  | login.keychain     |
+      | store "top-secret-value" in the "contentProtection" slot   | /Users/testuser/Library/Keychains/login.keychain-db is not writable  | login.keychain     |
 
   Scenario Outline: An error the keychain Store already mapped is still bare
     Given the keychain fails with its own error

@@ -155,8 +155,6 @@ let globalTrackers = {
     // Editor resize interval (every 1 second)
     editorResize: null,
     // macOS badge update interval (every 1.5 seconds)
-    badgeUpdate: null,
-    // AI Assistant webview button state check interval (500ms)
-    webviewButtonCheck: null
+    badgeUpdate: null
   }
 }

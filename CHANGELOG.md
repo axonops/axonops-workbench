@@ -12,6 +12,10 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ### Removed
 
+- The AI assistant, a web page at `ai.axonops.cloud` that has been shut down: its
+  button, its setting and the permission to open that address. AI mode in the
+  query console, with your own provider, replaces it
+  ([#1164](https://github.com/axonops/axonops-workbench/issues/1164)).
 - DataStax Astra DB support: the Astra DB connection type and its dialog. Astra DB
   connections saved by an earlier release are still listed, but connecting or
   testing them fails with a message asking to remove them.

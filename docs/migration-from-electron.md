@@ -28,11 +28,11 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 |------|--------|
 | Runtime | No Chromium. The program is one binary of about 80 MB. Developer tools are not available in packaged builds. |
 | Updates | The update check lists the release notes and the files of your platform, as before. It reads `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE` from the environment. |
-| AxonOps and the AI assistant | They open in a sandboxed frame inside the app, or in their own window with the "Open in window" button. |
+| AxonOps | The dashboards open in a sandboxed frame inside the app, or in their own window with the "Open in window" button. |
 | Pre and post connection scripts | The paths in `cqlsh.rc` are not run any more. Add the program again from the terminal button of the connection card and approve it once. |
 | SSH host keys | A host key is trusted the first time it is seen and the connection is refused when it changes later. |
 | Vault and OpenBao | The token is the one you give the app; it is never read from `VAULT_TOKEN`, `BAO_TOKEN` or `~/.vault-token`. Plain `http` is accepted for local addresses only. |
-| Content protection and AI assistant switches | They apply at once; the operating system password prompt is gone. |
+| Content protection switch | It applies at once; the operating system password prompt is gone. |
 | Linux launcher | The window class is `axonops-workbench`. There is no AppImage (there was none before) and no `--no-sandbox` flag. |
 | Windows installer | Per-user install as before; the Windows arm64 build is not published. |
 | macOS | No Mac App Store build. |
@@ -45,6 +45,7 @@ Linux needs WebKitGTK 4.1 (`libwebkit2gtk-4.1`): Debian 12, Ubuntu 22.04, Fedora
 | Command line mode | Only `--version` and `--help` work. `list-workspaces`, `list-connections`, `import-*`, `test-connection` and the other commands of [docs/cli.md](cli.md) exit with status 2. |
 | Query history, custom shortcuts and zoom level | These lived in the browser storage of the Electron app and are not imported. The new release keeps them from the first run. The AxonOps integration toggles and the choices made in "do not ask again" dialogs are in the same place and start again. |
 | Dropping workspace folders on the window | Use the folder button of the import dialog. |
+| AI assistant | Removed: the service at `ai.axonops.cloud` was shut down. AI mode in the query console, with your own provider, replaces it. |
 | CQL shell commands | `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, `SERIAL CONSISTENCY` and a typed `SOURCE` answer "not available in this build". The Execute file button replaces `SOURCE`. |
 | `COPY` options | The date format, separator, boolean style, encodings other than UTF-8, token range and error file options are not applied. |
 | `cqlsh.rc` options | Only the host, port, SSL settings and the connect and request timeouts are used; each connect logs the names of the options that were ignored. |

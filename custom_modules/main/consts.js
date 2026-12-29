@@ -76,8 +76,6 @@ let tableDefaultMetadataEntries = [{
 ]
 
 const Constants = {
-  // When set to `false`, the AI assistant will be completely hidden in the UI, and no way to interact with it
-  EnableAIAssistant: false,
   AxonOpsIntegration: {
     DefaultURL: `https://dash.axonops.cloud`,
     Patterns: {
@@ -89,8 +87,6 @@ const Constants = {
   URLS: {
     Workbench: 'https://github.com/axonops/axonops-workbench',
     Binaries: 'https://github.com/axonops/axonops-workbench-cqlsh',
-    // The host server where the AI assistant's Python project is running
-    AIAssistantServer: 'https://ai.axonops.cloud/chat',
     /**
      * A server that accepts the crash reports' POST requests
      * The crash reporter project is hosted on GitHub

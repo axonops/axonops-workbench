@@ -1,5 +1,5 @@
 # The web view keeps a few secrets in the operating system keychain through
-# five fixed slots. These scenarios cover what it may store and read in them,
+# four fixed slots. These scenarios cover what it may store and read in them,
 # and which requests are refused before the keychain is touched.
 #
 # Isolation: every scenario gets its own in-memory keychain. The real
@@ -22,7 +22,6 @@ Feature: Keychain secret slots
       | varsManifest      | manifest-v1           |
       | varsValues        | values-v1             |
       | contentProtection | true                  |
-      | aiAssistant       | false                 |
       | varsValues        | pässwörd-日本-🔑      |
 
   Scenario: Storing again replaces the previous value
@@ -45,15 +44,13 @@ Feature: Keychain secret slots
       | varsManifest      |
       | varsValues        |
       | contentProtection |
-      | aiAssistant       |
 
   Scenario: Fixed slots do not affect each other
     Given the "varsManifest" slot holds "manifest" in the keychain
     And the "varsValues" slot holds "values" in the keychain
-    When I store "true" in the "aiAssistant" slot
+    When I store "true" in the "contentProtection" slot
     Then the "varsManifest" slot holds "manifest"
     And the "varsValues" slot holds "values"
-    And the "contentProtection" slot holds nothing
 
   Scenario: Secrets are kept separately for each connection
     When I store "secrets-of-one" in the "clusterSecrets" slot for connection "6f1c2e4a-9b7d-4c1e-8a55-0d2b3c4d5e6f"
@@ -93,7 +90,6 @@ Feature: Keychain secret slots
       | varsManifest      |
       | varsValues        |
       | contentProtection |
-      | aiAssistant       |
 
   Scenario Outline: Unknown slots are refused without touching the keychain
     When I <action> the "<slot>" slot
@@ -103,6 +99,7 @@ Feature: Keychain secret slots
     Examples:
       | action | slot           |
       | read   | unknown        |
+      | read   | aiAssistant    |
       | read   |                |
       | read   | ClusterSecrets |
       | delete | unknown        |

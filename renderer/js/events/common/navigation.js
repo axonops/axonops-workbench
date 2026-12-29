@@ -38,7 +38,7 @@
       })
     } catch (e) {}
 
-    // Hide the tabs' titles if the AI assistant is opened or the app's window's width is not wide enough
+    // Hide the tabs' titles if the notifications center is opened or the app's window's width is not wide enough
     try {
       // Get the overall width of the app's main window
       let windowWidth = window.outerWidth,
@@ -122,162 +122,6 @@
     toastsContainer = $('div.toast-container'),
     pinnedToastsContainer = $('div.pinned-toast-container')
 
-  // Clicks the AI assistant button
-  $(`${selector}[action="ai"]`).click(() => {
-    /**
-     * Show the AI assistant container's content
-     *
-     * Point at the content
-     */
-    let assistantContent = $('div.body div.hidden-area div.content.ai-assistant')
-
-    // Add log for this action
-    try {
-      addLog(`The navigation side, opened the AI Assistant section`, 'action')
-    } catch (e) {}
-
-    try {
-      // If the content is already shown/visible
-      if (assistantContent.is(':visible') && $('div.body').hasClass('show-hidden')) {
-        // Hide the hidden area
-        $('div.body').removeClass('show-hidden')
-
-        // Reset the width of each sides - hidden area and the right side -
-        setTimeout(() => hiddenAreaElement.add(rightSideElement).css('width', ''))
-
-        // Update the pinned toasts' container's position
-        setTimeout(() => pinnedToastsContainer.css('left', '100px'))
-
-        // Update the toasts' container's position
-        setTimeout(() => toastsContainer.css('transform', 'translateX(0px)'))
-
-        // Skip this try-catch block
-        throw 0
-      }
-
-      // Hide other contents in the hidden area
-      $('div.body div.hidden-area div.content').hide().removeAttr('hidden')
-
-      // Show the AI assistant's content
-      assistantContent.show()
-
-      // Show the hidden area if it's not already shown
-      $('div.body').addClass('show-hidden')
-
-      setTimeout(() => {
-        // Set the latest saved width for the hidden area
-        hiddenAreaElement.css('width', `${latestWidth}px`)
-
-        // Same thing with the right side
-        rightSideElement.css('width', `calc(100% - 80px - ${latestWidth}px)`)
-
-        // Update the pinned toasts' container's position
-        pinnedToastsContainer.css('left', 100 + latestWidth + 'px')
-
-        // Update the toasts' container's position
-        toastsContainer.css('transform', 'translateX(' + (latestWidth - 100) + 'px)')
-      })
-    } catch (e) {}
-
-    try {
-      /**
-       * Make the hidden area resizable
-       *
-       * If the flag is already set to `true` then skip this try-catch block
-       */
-      if (isHiddenAreaResizable)
-        throw 0
-
-      // Update the flag
-      isHiddenAreaResizable = true
-
-      // Make the hidden area resizable
-      hiddenAreaElement.resizable({
-        handles: 'e', // [E]ast
-        minWidth: 350, // Minimum width allowed to be reached
-        maxWidth: 900
-        // While the resizing process is active
-      }).on('resize',
-        function(_, __) {
-          // Make sure there's no transition effects while the resizing process is being performed
-          hiddenAreaElement.add(rightSideElement).add(pinnedToastsContainer).add(toastsContainer).addClass('no-transition')
-
-          // Applying this rule will prevent the sudden stop while the area is being resized
-          hiddenAreaElement.find('webview').css('pointer-events', 'none')
-
-          // Update the `latestWidth` value
-          latestWidth = hiddenAreaElement.outerWidth()
-
-          // Update the right side width based on the hidden area's new width
-          rightSideElement.css('width', `calc(100% - 80px - ${latestWidth}px)`)
-
-          // Update the pinned toasts' container's position
-          pinnedToastsContainer.css('left', 100 + latestWidth + 'px')
-
-          // Update the toasts' container's position
-          toastsContainer.css('transform', 'translateX(' + (latestWidth - 100) + 'px)')
-
-          // Set a timeout to trigger the `resizestop` event after set period of time
-          {
-            if (triggerStopTimeout != undefined)
-              clearTimeout(triggerStopTimeout)
-
-            setTimeout(() => hiddenAreaElement.trigger('resizestop'), 100)
-          }
-
-          // When the resizing process stop
-        }).on('resizestop', function(_, __) {
-        // Restore the transition effects
-        hiddenAreaElement.add(rightSideElement).add(pinnedToastsContainer).add(toastsContainer).removeClass('no-transition')
-
-        // Make the hidden area interactive again
-        hiddenAreaElement.find('webview').css('pointer-events', 'all')
-
-        // Trigger the resize event for the window; to hide the tabs' titles if needed
-        $(window.visualViewport).trigger('resize')
-      })
-    } catch (e) {}
-
-    // Show the initialization element if needed
-    try {
-      // If the AI Assistant has already been initialized then skip this try-catch block
-      if (!assistantContent.hasClass('not-initialized'))
-        throw 0
-
-      // Add the `loading` class
-      assistantContent.addClass('_loading')
-
-      // Point at the AI Assistant web view element
-      let webviewAIAssistant = $('webview#ai_assistant_webview')[0],
-        // The interval object which will hold the loading checking process
-        checkLoadingInterval,
-        // Number of checks so far, maximum is 30 - 30 seconds -
-        count = 0
-
-      checkLoadingInterval = setInterval(() => {
-        // If the 30 seconds have been exceeded then finish this process
-        if (count >= 30)
-          return clearInterval(checkLoadingInterval)
-
-        try {
-          if (webviewAIAssistant.isLoading())
-            throw 0
-
-          // Remove the initialization classess
-          assistantContent.removeClass('not-initialized _loading')
-
-          // Finish the checking process
-          clearInterval(checkLoadingInterval)
-        } catch (e) {}
-
-        ++count
-      }, 1000)
-    } catch (e) {}
-
-    // Trigger the resize event for the window; to hide the tabs' titles if needed
-    setTimeout(() => $(window.visualViewport).trigger('resize'), 400)
-  })
-
   // Clicks the help/documentation button
   $(`${selector}[action="help"]`).click(() => {
     // Open the documentation's web page
@@ -291,10 +135,10 @@
     } catch (e) {}
   })
 
-  // Clicks the AI assistant button
+  // Clicks the notifications center button
   $(`${selector}[action="notifications-center"]`).click(function() {
     /**
-     * Show the AI assistant container's content
+     * Show the notifications center container's content
      *
      * Point at the content
      */
@@ -334,7 +178,7 @@
       // Hide other contents in the hidden area
       $('div.body div.hidden-area div.content').hide().removeAttr('hidden')
 
-      // Show the AI assistant's content
+      // Show the notifications center's content
       notificationsCenterContent.show()
 
       // Show the hidden area if it's not already shown
@@ -401,9 +245,6 @@
           // Make sure there's no transition effects while the resizing process is being performed
           hiddenAreaElement.add(rightSideElement).add(pinnedToastsContainer).add(toastsContainer).addClass('no-transition')
 
-          // Applying this rule will prevent the sudden stop while the area is being resized
-          hiddenAreaElement.find('webview').css('pointer-events', 'none')
-
           // Update the `latestWidth` value
           latestWidth = hiddenAreaElement.outerWidth()
 
@@ -428,9 +269,6 @@
         }).on('resizestop', function(_, __) {
         // Restore the transition effects
         hiddenAreaElement.add(rightSideElement).add(pinnedToastsContainer).add(toastsContainer).removeClass('no-transition')
-
-        // Make the hidden area interactive again
-        hiddenAreaElement.find('webview').css('pointer-events', 'all')
 
         // Trigger the resize event for the window; to hide the tabs' titles if needed
         $(window.visualViewport).trigger('resize')
@@ -457,7 +295,6 @@
       let maxNumCQLSHSessions = config.get('limit', 'sessions'),
         maxNumSandboxProjects = config.get('limit', 'sandbox'),
         contentProtection = await Keytar.findPassword('AxonOpsWorkbenchContentProtection') || false,
-        assistantAIEnabled = await Keytar.findPassword('AxonOpsWorkbenchAIAssistant') || false,
         loggingEnabled = config.get('security', 'loggingEnabled'),
         sandboxProjectsEnabled = config.get('features', 'localClusters'),
         containersManagementTool = config.get('features', 'containersManagementTool') || 'none',
@@ -483,11 +320,6 @@
       // Check the content protection status
       $('input#contentProtection[type="checkbox"]').prop('checked', `${contentProtection}` == 'true').attr({
         'data-initial-status': `${contentProtection}`,
-        'data-authenticated': 'false'
-      })
-
-      $('input#enableAIAssistant[type="checkbox"]').prop('checked', `${assistantAIEnabled}` == 'true').attr({
-        'data-initial-status': `${assistantAIEnabled}`,
         'data-authenticated': 'false'
       })
 

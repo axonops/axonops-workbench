@@ -45,25 +45,6 @@ body.rtl {
     margin-right: 2px;
   }
 
-  div.body div.hidden-area div.content div.question-container div.textarea div.form-outline,
-  div.questions-and-answers {
-    direction: ltr;
-  }
-
-  div.form-helper.ai-assistant span.float-left {
-    float: right;
-    direction: rtl;
-  }
-
-  div.form-helper.ai-assistant div.form-counter {
-    float: left;
-  }
-
-  div.body div.hidden-area div.content div.question-container div.send {
-    left: 10px;
-    transform: rotate(180deg);
-  }
-
   div.body div.right div.content div[content] div.section-actions {
     left: 0;
     right: auto;

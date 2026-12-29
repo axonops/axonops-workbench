@@ -248,7 +248,7 @@
     add('wv.open-in-window', shown === 'yes' && count === windowsBefore + 1, 'done=' + shown + ' windows=' + windowsBefore + ' -> ' + count)
 
     // Refused addresses, through the real channel.
-    var bad = ['https://evil.example.test/', 'http://' + cfg.base.split('//')[1].replace(/:\d+$/, ':1') + '/', 'file:///etc/passwd', 'https://ai.axonops.cloud@evil.example.test/', cfg.base.replace('http://', 'http://user:pw@')]
+    var bad = ['https://evil.example.test/', 'http://' + cfg.base.split('//')[1].replace(/:\d+$/, ':1') + '/', 'file:///etc/passwd', 'https://dash.axonops.cloud@evil.example.test/', cfg.base.replace('http://', 'http://user:pw@')]
     var refusedAll = true, detail = []
     for (var i = 0; i < bad.length; i++) {
       await sleep(600)

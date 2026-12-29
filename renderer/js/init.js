@@ -193,44 +193,6 @@ $(document).on('initialize', () => {
   })
 })
 
-// Handle the AI Assistant initialization process
-$(document).on('initialize', () => {
-  try {
-    setTimeout(async () => {
-      // If the saved language is invalid, the chosen language will be `English`
-      let adminOption = false,
-        isAIAssistantEnabled = `${adminOption}` == 'true' && Modules.Consts.EnableAIAssistant
-
-      try {
-        adminOption = await Keytar.findPassword('AxonOpsWorkbenchAIAssistant')
-      } catch (e) {}
-
-      /**
-       * Whether or not the AI assistant feature should be available
-       * This is determined by a constant in the `Consts` module
-       */
-      $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).add('div.ai-assistant-answers-limitation').add(`div.row.flex-advanced.ai-assistant-feature`).toggle(isAIAssistantEnabled)
-
-      /**
-       * Load the AI Assistant webview
-       *
-       * If there's no need to do this this skip this try-catch block
-       */
-      if (!isAIAssistantEnabled)
-        return
-
-      // The Go build has no tag for remote pages: the assistant is shown in a window of its own, which Go allows for the assistant's server only
-      $(`div.body div.left div.content div.navigation div.group div.item[action="ai"]`).click(() => {
-        IPCRenderer.invoke('webview:open', {
-          url: Modules.Consts.URLS.AIAssistantServer
-        }).catch(() => showToast(I18next.capitalize(I18next.t('open in window')), I18next.capitalizeFirstLetter(I18next.t('failed to open the window')) + '.', 'failure'))
-      })
-
-      return
-    })
-  } catch (e) {}
-})
-
 // Get the unique machine's ID and set it to be used across the app
 $(document).on('initialize', async () => getMachineID().then((id) => {
   machineID = id

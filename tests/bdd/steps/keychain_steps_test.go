@@ -21,14 +21,13 @@ import (
 )
 
 // keychainServiceNames are every keychain service name the workbench uses:
-// the five slots and the RSA key pair. None may appear in an error returned
+// the four slots and the RSA key pair. None may appear in an error returned
 // to the web view.
 var keychainServiceNames = []string{
 	"AxonOpsWorkbenchClustersSecrets",
 	"AxonOpsWorkbenchVarsManifest",
 	"AxonOpsWorkbenchVarsValues",
 	"AxonOpsWorkbenchContentProtection",
-	"AxonOpsWorkbenchAIAssistant",
 	crypto.PublicKeyService,
 	crypto.PrivateKeyService,
 }

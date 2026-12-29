@@ -17,9 +17,8 @@ import (
 	"github.com/axonops/axonops-workbench/internal/services/docker"
 )
 
-// Electron showed the AxonOps pages in <webview> tags: the AI assistant, the
-// AxonOps dashboard tab of a connection, and the AxonOps UI of a local
-// cluster. A Wails window has no such tag, so the page gets two things
+// Electron showed the AxonOps pages in <webview> tags: the AxonOps dashboard
+// tab of a connection, and the AxonOps UI of a local cluster. A Wails window has no such tag, so the page gets two things
 // instead: sandboxed iframes for the dashboard and the local cluster, and this
 // channel, which opens one of those pages in a window of its own. The window
 // has no bound service and no IPC shim, and every channel refuses it (see
@@ -28,7 +27,6 @@ import (
 // The page sends an address; Go decides whether it may be shown. Only these
 // are:
 //
-//   - https on the AI assistant's origin (AIOrigin);
 //   - https on the AxonOps SaaS origin (DashOrigin) or on the origin of an
 //     AxonOps server saved in a connection's AxonOps integration;
 //   - http on the origin of an AxonOps server saved as http (a self-hosted
@@ -42,10 +40,8 @@ import (
 const (
 	WebviewOpen = "webview:open"
 
-	// AIOrigin and DashOrigin are the origins custom_modules/main/consts.js
-	// names (URLS.AIAssistantServer and AxonOpsIntegration.DefaultURL); a test
-	// keeps the two lists equal.
-	AIOrigin   = "https://ai.axonops.cloud"
+	// DashOrigin is the origin custom_modules/main/consts.js names
+	// (AxonOpsIntegration.DefaultURL); a test keeps the two equal.
 	DashOrigin = "https://dash.axonops.cloud"
 
 	// WebviewWindowPrefix starts the name of every window this channel opens.
@@ -100,10 +96,10 @@ type WebviewAllowed struct {
 
 var hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
 
-// builtinOverHTTP reports whether o is the http form of a built-in origin.
+// builtinOverHTTP reports whether o is the http form of the built-in origin.
 func builtinOverHTTP(o string) bool {
 	host := strings.TrimPrefix(o, "http://")
-	return host != o && (AIOrigin == "https://"+host || DashOrigin == "https://"+host)
+	return host != o && DashOrigin == "https://"+host
 }
 
 // webOrigin returns the origin of a stored server address, or false when it
@@ -199,9 +195,8 @@ func (a WebviewAllowed) Check(raw string) (string, error) {
 	return "", ErrWebviewURL
 }
 
-// FrameOrigins are the origins a page of the app may frame: the origins that
-// are not the AI assistant's (it is shown in a window only), http ones only
-// for servers saved as http, and the exact loopback ports. They are what the
+// FrameOrigins are the origins a page of the app may frame: the allowed ones,
+// http only for servers saved as http, and the exact loopback ports. They are what the
 // Content-Security-Policy's frame-src lists, so each is one origin with no
 // wildcard.
 func (a WebviewAllowed) FrameOrigins() []string {
@@ -214,9 +209,7 @@ func (a WebviewAllowed) FrameOrigins() []string {
 		}
 	}
 	for _, o := range a.Origins {
-		if o != AIOrigin {
-			add(o)
-		}
+		add(o)
 	}
 	for _, p := range a.Ports {
 		add("http://localhost:" + strconv.Itoa(p))
@@ -228,8 +221,8 @@ func (a WebviewAllowed) FrameOrigins() []string {
 
 // allowedFrom builds the allowed set from the sources.
 func allowedFrom(ctx context.Context, src WebviewSources) WebviewAllowed {
-	seen := map[string]bool{AIOrigin: true, DashOrigin: true}
-	a := WebviewAllowed{Origins: []string{AIOrigin, DashOrigin}}
+	seen := map[string]bool{DashOrigin: true}
+	a := WebviewAllowed{Origins: []string{DashOrigin}}
 	if src != nil {
 		for _, raw := range src.AxonOpsURLs(ctx) {
 			o := DashOrigin
@@ -238,7 +231,7 @@ func allowedFrom(ctx context.Context, src WebviewSources) WebviewAllowed {
 				if o, ok = webOrigin(raw); !ok {
 					continue
 				}
-				// The built-in hosts are only ever shown over https.
+				// The built-in host is only ever shown over https.
 				if builtinOverHTTP(o) {
 					continue
 				}
@@ -398,7 +391,7 @@ func webviewGroup(d *Deps) []Entry {
 		Handle(Spec{
 			Channel: WebviewOpen, Kind: KindInvoke, Windows: []string{WindowMain}, MaxPayload: webviewMaxPayload,
 			Targets: []string{HostTarget + "webview"},
-			Note: "opens an address in a window of its own that has no IPC; allowed: the AI assistant's origin, the AxonOps SaaS " +
+			Note: "opens an address in a window of its own that has no IPC; allowed: the AxonOps SaaS " +
 				"origin, servers saved in a connection's AxonOps integration (http only on the origin saved as http), and the AxonOps port of a saved local cluster on " +
 				"localhost; at most 4 windows, one per 500 ms",
 		}, func(ctx context.Context, _ Call, p webviewPayload) (Result, error) {

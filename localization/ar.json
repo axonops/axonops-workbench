@@ -5,8 +5,6 @@
     "translation": {
       "$data-connection scripts execution": "تنفيذ سكربتات ما $data-الاتصال",
       "add folder": "add folder",
-      "AI assistant is being initialized": "يتم تهيئة المساعد بالذكاء الاصطناعي",
-      "AI assistant": "مساعد AI",
       "Apache Cassandra nodes of the local cluster [b]$data[/b] has been successfully started and ready to be connected with, work area will be created and navigated to in seconds": "عُقد Apache Cassandra للعنقود [b]$data[/b] قد بدأت بنجاح وجاهزة لكي يتم الاتصال بإحداها، مساحة العمل أُنشئت بالفعل وسيتم التوجه إليها بشكل تلقائي خلال ثوانٍ",
       "AxonOps Integration": "دمج AxonOps",
       "AxonOps Workbench is open source and using it with AxonOps is completely optional. Visit the AxonOps website $data for more details on monitoring and operations for Apache Cassandra® and Kafka® clusters": "إن تطبيق AxonOps Workbench مفتوح المصدر واستخدامه مع ميزة دمج AxonOps هو اختياري تماماً. قم بزيارة موقع AxonOps $data لمزيد من المعلومات عن المراقبة والعمليات المتاحة لكلٍ من عناقيد Apache Cassandra® وKafka®",
@@ -294,7 +292,6 @@
       "edit workspace": "تعديل مساحة عمل",
       "enable [code]ALLOW FILTERING[/code] keyword": "تمكين الكلمة المفتاحية [code]ALLOW FILTERING[/code]",
       "enable connection with SSL": "تمكين الاتصال باستخدام SSL",
-      "enable the AI assistant feature for Cassandra and related topics": "تفعيل ميزة مساعد الذكاء الاصطناعي من أجل Cassandra والمواضيع المرتبطة به",
       "enter the URL of your self-hosted AxonOps server. This allows you to connect to an AxonOps instance running in your own infrastructure or private cloud": "قم بإدخال رابط سيرفر AxonOps الخاص بك. هذا سيسمح لك بأن تتصل بسيرفر AxonOps يعمل في بيئة خاصة بك أو خدمة سحابية خاصة",
       "enter your AxonOps connection details below to enable seamless integration. This allows you to view dashboards, make API calls, and manage your AxonOps environment directly from Workbench": "ادخل معلومات اتصال AxonOps بالأسفل لتفعيل تجربة دمج سلسة. هذا يسمح لك رؤية لوحات AxonOps، عمل اتصالات API، وإدارة بيئة AxonOps الخاصة بك مباشرةً من Workbench",
       "enter": "دخول",

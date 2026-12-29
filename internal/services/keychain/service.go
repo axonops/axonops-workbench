@@ -20,8 +20,6 @@ const (
 	SlotVarsValues = "varsValues"
 	// SlotContentProtection is the content protection flag ("true"/"false").
 	SlotContentProtection = "contentProtection"
-	// SlotAIAssistant is the AI assistant flag ("true"/"false").
-	SlotAIAssistant = "aiAssistant"
 )
 
 // Errors returned by Service. They carry no names, paths or values.
@@ -62,7 +60,6 @@ var slots = map[string]slotDef{
 	SlotVarsManifest:      {service: "AxonOpsWorkbenchVarsManifest", account: "content"},
 	SlotVarsValues:        {service: "AxonOpsWorkbenchVarsValues", account: "content"},
 	SlotContentProtection: {service: "AxonOpsWorkbenchContentProtection", account: "value"},
-	SlotAIAssistant:       {service: "AxonOpsWorkbenchAIAssistant", account: "value"},
 }
 
 // Service is the part of the keychain the webview may use. It is the only

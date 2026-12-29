@@ -39,7 +39,6 @@ var slotByService = map[string]struct {
 	"AxonOpsWorkbenchVarsManifest":      {keychain.SlotVarsManifest, "content"},
 	"AxonOpsWorkbenchVarsValues":        {keychain.SlotVarsValues, "content"},
 	"AxonOpsWorkbenchContentProtection": {keychain.SlotContentProtection, "value"},
-	"AxonOpsWorkbenchAIAssistant":       {keychain.SlotAIAssistant, "value"},
 }
 
 type keytarRef struct {

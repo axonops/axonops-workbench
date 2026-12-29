@@ -60,7 +60,6 @@
         // Check the sandbox projects enable/disable status
         sandboxProjectsEnabled = $('input#sandboxProjects[type="checkbox"]').prop('checked'),
         cqlSnippetsAuthorName = $('input#cqlSnippetsAuthorName').val(),
-        assistantAIEnabled = $('input#enableAIAssistant[type="checkbox"]').prop('checked'),
         // Get the maximum allowed running instances
         maxNumCQLSHSessions = $('input#maxNumCQLSHSessions').val(),
         maxNumSandboxProjects = $('input#maxNumSandboxProjects').val(),
@@ -87,11 +86,6 @@
         'data-authenticated': 'false'
       })
 
-      $('input#enableAIAssistant[type="checkbox"]').attr({
-        'data-initial-status': `${assistantAIEnabled}`,
-        'data-authenticated': 'false'
-      })
-
       try {
         let selectedManagementTool = $('div.management-tools.settings-dialog div.tool.selected').attr('tool')
 
@@ -111,7 +105,6 @@
           config.set('features', 'cqlSnippetsAuthorName', minifyText(cqlSnippetsAuthorName).length <= 0 ? '' : cqlSnippetsAuthorName)
           config.set('features', 'containersManagementTool', containersManagementTool)
           config.set('features', 'axonOpsIntegration', axonOpsIntegration)
-          Keytar.setPassword('AxonOpsWorkbenchAIAssistant', 'value', `${assistantAIEnabled}`)
           config.set('limit', 'sessions', maxNumCQLSHSessions)
           config.set('limit', 'sandbox', maxNumSandboxProjects)
           config.set('ui', 'language', chosenDisplayLanguage)

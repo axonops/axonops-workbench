@@ -68,36 +68,6 @@ let defaultShortcuts = [{
     }
   },
   {
-    id: 'basic-console-font-increase',
-    description: 'increase basic console font size',
-    keys: {
-      win32: '$mod+Equal',
-      darwin: '$mod+Equal',
-      linux: '$mod+Equal'
-    },
-    uneditable: true
-  },
-  {
-    id: 'basic-console-font-decrease',
-    description: 'decrease basic console font size',
-    keys: {
-      win32: '$mod+Minus',
-      darwin: '$mod+Minus',
-      linux: '$mod+Minus'
-    },
-    uneditable: true
-  },
-  {
-    id: 'basic-console-font-reset',
-    description: 'reset basic console font size',
-    keys: {
-      win32: '$mod+Digit0',
-      darwin: '$mod+Digit0',
-      linux: '$mod+Digit0'
-    },
-    uneditable: true
-  },
-  {
     id: 'history-statements-forward',
     description: 'browse statements history forward',
     keys: {
@@ -164,24 +134,6 @@ let defaultShortcuts = [{
       linux: 'ArrowRight'
     },
     uneditable: true
-  },
-  {
-    id: 'next-cell-left',
-    description: 'Move the next cell from the left',
-    keys: {
-      win32: 'ArrowLeft',
-      darwin: 'ArrowLeft',
-      linux: 'ArrowLeft'
-    }
-  },
-  {
-    id: 'next-cell-up',
-    description: 'Move the next cell from the above',
-    keys: {
-      win32: 'ArrowUp',
-      darwin: 'ArrowUp',
-      linux: 'ArrowUp'
-    }
   },
   {
     id: 'next-cell-down',

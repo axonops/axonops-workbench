@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/axonops/axonops-workbench/internal/services/keychain"
 )
 
 func TestMainWindow_HasElectronProperties(t *testing.T) {
@@ -56,5 +60,55 @@ func TestWindowIcon_IsThePNGTheRendererShips(t *testing.T) {
 	}
 	if !bytes.Equal(src, windowIcon) {
 		t.Error("cmd/workbench/icon is out of date; copy renderer/assets/images/axonops-icon-256x256.png over it")
+	}
+}
+
+type slotGetter struct {
+	values map[string]string
+	err    error // returned instead of a value when set
+	calls  int
+}
+
+func (g *slotGetter) Get(_ context.Context, slot, id string) (string, error) {
+	g.calls++
+	if g.err != nil {
+		return "", g.err
+	}
+	if v, ok := g.values[slot]; ok && id == "" {
+		return v, nil
+	}
+	return "", keychain.ErrNotFound
+}
+
+// The content protection saved in Settings applies from the start, not only
+// after Settings is saved again. It is read after the window exists, and only
+// "true" turns it on: a missing slot or an error leaves it off, and an error
+// other than a missing slot is logged.
+func TestMainWindow_AppliesSavedContentProtection(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		goos    string
+		saved   *slotGetter
+		applied []bool
+		logged  bool
+		reads   int
+	}{
+		{"on", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, []bool{true}, false, 1},
+		{"off", "windows", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "false"}}, nil, false, 1},
+		{"never set", "darwin", &slotGetter{}, nil, false, 1},
+		{"not a flag", "darwin", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "yes"}}, nil, false, 1},
+		{"keychain unavailable", "darwin", &slotGetter{err: keychain.ErrUnavailable}, nil, true, 1},
+		// Linux hides the setting and Wails cannot apply it there.
+		{"linux", "linux", &slotGetter{values: map[string]string{keychain.SlotContentProtection: "true"}}, nil, false, 0},
+	} {
+		var logs []string
+		var applied []bool
+		applySavedContentProtection(context.Background(), c.goos, c.saved, func(on bool) { applied = append(applied, on) }, func(msg string) { logs = append(logs, msg) })
+		if !slices.Equal(applied, c.applied) || (len(logs) > 0) != c.logged || c.saved.calls != c.reads {
+			t.Errorf("%s: applied %v (want %v), logs %q (want logged %v), reads %d (want %d)", c.name, applied, c.applied, logs, c.logged, c.saved.calls, c.reads)
+		}
+	}
+	if mainWindowOptions().ContentProtectionEnabled {
+		t.Error("the main window is created protected; the saved setting is applied after it exists")
 	}
 }

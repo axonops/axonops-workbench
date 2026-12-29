@@ -185,3 +185,34 @@ func TestTransportIsSafeByDefault(t *testing.T) {
 		t.Fatal("keep-alives are on by default")
 	}
 }
+
+// A client that cannot be made must not stop the application: the one
+// NewClientOrFailing returns fails every request with the error instead.
+func TestUnusableBundleFailsRequestsNotStartup(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	t.Cleanup(srv.Close)
+	missing := filepath.Join(t.TempDir(), "missing.pem")
+
+	c, err := NewClientOrFailing(Options{Getenv: env(map[string]string{"SSL_CERT_FILE": missing})})
+	if !errors.Is(err, ErrCABundle) {
+		t.Fatalf("err = %v, want ErrCABundle", err)
+	}
+	if c == nil {
+		t.Fatal("no client")
+	}
+	if err := get(c, srv.URL); !errors.Is(err, ErrCABundle) {
+		t.Fatalf("request err = %v, want ErrCABundle", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatal("the request reached the server")
+	}
+
+	ok, err := NewClientOrFailing(Options{Getenv: env(nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := get(ok, srv.URL); err != nil || hits.Load() != 1 {
+		t.Fatalf("usable client: err = %v, hits = %d", err, hits.Load())
+	}
+}

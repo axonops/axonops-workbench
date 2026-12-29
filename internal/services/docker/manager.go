@@ -128,9 +128,12 @@ const (
 	projectPrefix = "cassandra_"
 )
 
+// cassandraVersions are the versions a project can be created with: the
+// ones the create dialog offers, each a tag of the AxonOps Cassandra image.
+var cassandraVersions = []string{"4.0", "4.1", "5.0"}
+
 var (
-	reFolder  = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
-	reVersion = regexp.MustCompile(`^[0-9]{1,2}(\.[0-9]{1,2}){0,2}$`)
+	reFolder = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 )
 
 // Option customises a Manager.

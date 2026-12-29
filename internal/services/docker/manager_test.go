@@ -39,13 +39,13 @@ func TestCreate_WritesComposeAndList(t *testing.T) {
 	if strings.Contains(data, "cassandra-3:") {
 		t.Error("too many nodes")
 	}
-	if p.Ports.Cassandra != 40001 || p.Ports.AxonOps != axonopsHostPort {
+	if p.Ports.Cassandra != 40001 || p.Ports.AxonOps != 40004 {
 		t.Fatalf("ports = %+v", p.Ports)
 	}
 	if got, _ := e.m.Ports(context.Background(), p.Folder); got != p.Ports {
 		t.Fatalf("Ports = %+v, want %+v", got, p.Ports)
 	}
-	for _, port := range []string{"'127.0.0.1:40001:40001'", "'127.0.0.1:40002:40002'", "'127.0.0.1:40003:40003'", "'127.0.0.1:33787:3000'", "CASSANDRA_NATIVE_TRANSPORT_PORT=40003"} {
+	for _, port := range []string{"'127.0.0.1:40001:40001'", "'127.0.0.1:40002:40002'", "'127.0.0.1:40003:40003'", "'127.0.0.1:40004:3000'", "CASSANDRA_NATIVE_TRANSPORT_PORT=40003"} {
 		if !strings.Contains(data, port) {
 			t.Errorf("compose lacks %s", port)
 		}
@@ -75,9 +75,8 @@ func TestCreate_Defaults_AndWithoutAxonOps(t *testing.T) {
 			t.Errorf("compose still has %q", n)
 		}
 	}
-	// As in the Electron app, the opensearch service stays.
-	if !strings.Contains(data, "image: opensearchproject/opensearch") {
-		t.Error("opensearch was dropped")
+	if strings.Contains(data, "opensearch") {
+		t.Error("compose still has opensearch")
 	}
 }
 
@@ -89,6 +88,7 @@ func TestCreate_InvalidRequests(t *testing.T) {
 		"version text":      {CassandraVersion: "latest"},
 		"version injection": {CassandraVersion: "5.0\nimage: evil"},
 		"version long":      {CassandraVersion: "1.2.3.4"},
+		"version no image":  {CassandraVersion: "3.11"},
 		"name control":      {Name: "a\x00b"},
 		"name newline":      {Name: "a\nb"},
 		"name too long":     {Name: strings.Repeat("x", maxNameBytes+1)},
@@ -583,7 +583,7 @@ func TestStart_MigratesOldComposeWithBackup(t *testing.T) {
 
 func TestMigrate_NotNeeded(t *testing.T) {
 	for name, text := range map[string]string{
-		"new format":   composeYAML(true, []int{40001}),
+		"new format":   composeYAML(true, "5.0", 40002, []int{40001}),
 		"sed comment":  "services:\n  axon-dash:\n    # sed -i private_endpoints /etc/axonops/axon-dash.yml\n    image: x\n",
 		"no endpoints": "services:\n  axon-dash:\n    command: sed -i /etc/axonops/axon-dash.yml\n",
 	} {

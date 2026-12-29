@@ -5,8 +5,9 @@
 # operating system, not from a table, so scenarios check that they are
 # distinct, not what they are.
 #
-# Leaving AxonOps out removes the dashboard and the server but, as in the
-# Electron app, not the opensearch service, so that is not asserted either way.
+# Leaving AxonOps out removes the dashboard, the server and the opensearch
+# service they use; the Electron app left opensearch in. The unit tests of the
+# compose text check that, so it is not asserted here.
 #
 # Isolation: every scenario works in its own temporary folder and no real
 # containers tool is run: the tool is a recording stand-in.

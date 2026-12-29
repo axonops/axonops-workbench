@@ -10,20 +10,14 @@
 // Driver and Session are the narrow interfaces the Manager needs from cqlai.
 // The cqlai implementation is real.go; tests use a fake.
 //
-// Enabling the real driver. real.go is built with -tags cqlai_public and is
-// the only file that imports github.com/axonops/cqlai (v0.4.6 or later, the
-// first with the public pkg/db, pkg/session and pkg/config). Without the tag
-// NewDriver returns a placeholder whose Connect fails with ErrUnsupported, so
-// the module does not depend on cqlai's large dependency graph (OpenTelemetry,
-// gRPC, Arrow...) until it is wanted. To enable it:
+// The real driver. real.go is built with -tags cqlai_public and is, with its
+// tests, all of this package that imports github.com/axonops/cqlai (the version
+// is in go.mod). The Makefile sets the tag (CQLAI_TAG), so the app has the real
+// driver. Without it NewDriver returns a placeholder whose Connect fails with
+// ErrUnsupported: make build CQLAI_TAG= builds that, and a plain go build or
+// go test does too, so real.go and its tests need the tag:
 //
-//	go get github.com/axonops/cqlai@v0.4.6 && go mod tidy
-//	go build -tags 'cqlai_public gtk3' ./...
-//	go test -race -tags 'cqlai_public gtk3' ./internal/services/cqlai/
-//
-// This needs golang.org/x/crypto v0.58.0 (required by golang.org/x/net
-// v0.62.0, a dependency of cqlai) to be fetchable. Drop the tag from the
-// build scripts when it is the default.
+//	go test -race -tags cqlai_public ./internal/services/cqlai/
 //
 // Secrets. The password and the PEM material of a TLS client certificate are
 // call arguments, or read from the keychain slot of a saved connection by
@@ -68,10 +62,11 @@
 // because cqlai's own are not public; the files are dialog grants only.
 //
 // Not ported, because the logic lives in cqlai-node's cgo main package or in
-// cqlai's internal packages and is not public: multi-statement
-// editor input, the other shell commands, cqlshrc options other than the two
-// timeouts (the ipc layer maps those), variables files, DDL of tables and
-// keyspaces and the host list.
+// cqlai's internal packages and is not public: several statements in one
+// Execute, the shell commands (the ipc layer answers some of them), cqlshrc
+// files (the ipc layer reads the host, port, TLS and timeout options),
+// variables files and the host list.
+//
 // A trace by session ID is read here with fixed queries on system_traces
 // (QueryTrace); the ID of a traced statement is read from cqlai's unexported
 // trace IDs (real.go, lastTraceID).

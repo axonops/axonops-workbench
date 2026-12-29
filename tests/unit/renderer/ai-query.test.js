@@ -25,6 +25,9 @@ describe('aiStatementIsRead', () => {
 
   test.each([
     'INSERT INTO t (a) VALUES (1)',
+    // Cassandra ends a line comment at a carriage return too
+    '-- x\rDELETE FROM t WHERE k = 1 /* \nSELECT 1 -- */',
+    '// x\rDELETE FROM t WHERE k = 1 /* \nSELECT 1 -- */',
     'UPDATE t SET a = 1 WHERE k = 2',
     'DELETE FROM t WHERE k = 1',
     'TRUNCATE t',

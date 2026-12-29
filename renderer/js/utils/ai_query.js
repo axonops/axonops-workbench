@@ -19,8 +19,8 @@ const AIMaxOptions = 20
  * @Return: {string[]} the statements, or null when a string, a quoted name, a `$$` body or a comment is left open
  */
 let aiSplitStatements = (cql) => {
-  // In order: line comment, block comment, string, quoted name, `$$` body, the opening of one that never ends, the rest
-  let tokens = cql.match(/(?:--|\/\/)[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$\$[\s\S]*?\$\$|\/\*|\$\$|[\s\S]/g) || [],
+  // In order: line comment (Cassandra ends it at a carriage return too), block comment, string, quoted name, `$$` body, the opening of one that never ends, the rest
+  let tokens = cql.match(/(?:--|\/\/)[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$\$[\s\S]*?\$\$|\/\*|\$\$|[\s\S]/g) || [],
     statements = ['']
 
   for (let token of tokens) {

@@ -56,6 +56,7 @@ Feature: File runs, their stop button and query traces behind the pty channels
   Scenario: A trace with more events than a reply may carry is cut
     When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110003"}
     Then the reply on "connection:query-tracing:req9" has 1000 entries at "result.data.events"
+    And the reply on "connection:query-tracing:req9" has "result.data.complete" equal to true
 
   Scenario: A trace that is written late is waited for
     When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110005"}

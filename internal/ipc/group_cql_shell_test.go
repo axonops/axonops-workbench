@@ -261,6 +261,41 @@ func TestPtyQueryTracing_WaitsForATraceWrittenLate(t *testing.T) {
 	}
 }
 
+func TestPtyQueryTracing_AStatementRunsWhileATraceIsWaitedFor(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	first := make(chan struct{})
+	r.h.traceWait, r.h.traceDeadline = time.Hour, func(context.Context) time.Duration {
+		close(first)
+		return time.Hour
+	}
+	openSession(t, r)
+	r.cql.traceErr = cqlai.ErrNoTrace
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = r.svc.Send(ctx, PtyQueryTracing, json.RawMessage(traceAsk))
+	}()
+	<-first
+	answered := make(chan []Reply, 1)
+	go func() { answered <- commandOn(t, r, "SELECT * FROM ks.t") }()
+	select {
+	case got := <-answered:
+		if len(got) == 0 {
+			t.Fatal("no answer")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the statement waited for the trace")
+	}
+	select {
+	case <-done:
+		t.Fatal("the trace was not waited for")
+	default:
+	}
+	cancel()
+	<-done
+}
+
 func TestPtyQueryTracing_SaysWhenTheTraceIsNotThereAtTheDeadline(t *testing.T) {
 	for name, c := range map[string]struct {
 		steps []traceStep

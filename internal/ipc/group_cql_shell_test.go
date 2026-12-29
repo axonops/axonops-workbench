@@ -1,9 +1,11 @@
 package ipc
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 )
@@ -177,8 +179,9 @@ func TestPtyQueryTracing_AnswersTheEventsInThePanelShape(t *testing.T) {
 	r := newCQLRig(t, storedSource())
 	openSession(t, r)
 	r.cql.traceRes = cqlai.QueryTrace{
-		Session: cqlai.TraceSession{SessionID: testTraceSession, Coordinator: "10.0.0.1", Duration: 900},
-		Events:  []cqlai.TraceEvent{{Activity: "Parsing", EventID: "e1", Source: "10.0.0.1", SourceElapsed: 41, SessionID: testTraceSession}},
+		Complete: true,
+		Session:  cqlai.TraceSession{SessionID: testTraceSession, Coordinator: "10.0.0.1", Duration: 900},
+		Events:   []cqlai.TraceEvent{{Activity: "Parsing", EventID: "e1", Source: "10.0.0.1", SourceElapsed: 41, SessionID: testTraceSession}},
 	}
 	p, ok := queryTracing(t, r, `{"id":"req1","connectionID":"conn1","sessionID":"`+strings.ToUpper(testTraceSession)+`"}`)
 	if !ok {
@@ -197,11 +200,9 @@ func TestPtyQueryTracing_AnswersTheEventsInThePanelShape(t *testing.T) {
 
 func TestPtyQueryTracing_AnythingElseIsTheEmptyAnswer(t *testing.T) {
 	good := `{"id":"req1","connectionID":"conn1","sessionID":"` + testTraceSession + `"}`
-	// No events, an error that names a host, and a trace not written are all empty.
+	// An error that names a host and a session that is gone are both empty.
 	for name, set := range map[string]func(*fakeCQL){
-		"no events":  func(f *fakeCQL) { f.traceRes = cqlai.QueryTrace{Events: []cqlai.TraceEvent{}} },
 		"driver":     func(f *fakeCQL) { f.traceErr = errors2("db-secret.internal") },
-		"not yet":    func(f *fakeCQL) { f.traceErr = cqlai.ErrNoTrace },
 		"unknown ID": func(f *fakeCQL) { f.traceErr = cqlai.ErrNotFound },
 	} {
 		r := newCQLRig(t, storedSource())
@@ -211,8 +212,8 @@ func TestPtyQueryTracing_AnythingElseIsTheEmptyAnswer(t *testing.T) {
 		if ok || strings.Contains(asJSON(t, p), "secret") {
 			t.Fatalf("%s: answered %v", name, p)
 		}
-		if name == "not yet" && r.cql.traceN != traceAttempts {
-			t.Fatalf("trace reads = %d", r.cql.traceN)
+		if r.cql.traceN != 1 {
+			t.Fatalf("%s: trace reads = %d", name, r.cql.traceN)
 		}
 	}
 	// A session ID that is not a UUID never reaches the cluster.
@@ -229,6 +230,83 @@ func TestPtyQueryTracing_AnythingElseIsTheEmptyAnswer(t *testing.T) {
 	}
 	if r.cql.traceN != 0 {
 		t.Fatalf("the cluster was asked %d times", r.cql.traceN)
+	}
+}
+
+const traceAsk = `{"id":"req1","connectionID":"conn1","sessionID":"` + testTraceSession + `"}`
+
+func traceOf(complete bool, activities ...string) cqlai.QueryTrace {
+	t := cqlai.QueryTrace{Complete: complete, Session: cqlai.TraceSession{SessionID: testTraceSession}, Events: []cqlai.TraceEvent{}}
+	for _, a := range activities {
+		t.Events = append(t.Events, cqlai.TraceEvent{Activity: a})
+	}
+	return t
+}
+
+func TestPtyQueryTracing_WaitsForATraceWrittenLate(t *testing.T) {
+	r := newCQLRig(t, storedSource())
+	r.h.traceWait, r.h.traceDeadline = time.Millisecond, func(context.Context) time.Duration { return 30 * time.Second }
+	openSession(t, r)
+	none := traceStep{err: cqlai.ErrNoTrace}
+	r.cql.traceSteps = []traceStep{
+		none, none, none, none, none, none,
+		{err: cqlai.ErrBusy}, // a statement of the session is running
+		{res: traceOf(false, "Parsing")},
+		{res: traceOf(true, "Parsing", "Read 1 live rows")},
+	}
+	p, ok := queryTracing(t, r, traceAsk)
+	got := asJSON(t, p)
+	if !ok || !strings.Contains(got, `"success":true`) || !strings.Contains(got, "Read 1 live rows") || !strings.Contains(got, `"complete":true`) {
+		t.Fatalf("answered %s after %d reads", got, r.cql.traceN)
+	}
+}
+
+func TestPtyQueryTracing_SaysWhenTheTraceIsNotThereAtTheDeadline(t *testing.T) {
+	for name, c := range map[string]struct {
+		steps []traceStep
+		want  []string
+	}{
+		"nothing written": {[]traceStep{{err: cqlai.ErrNoTrace}}, []string{`"success":true`, `"complete":false`, `"events":[]`, `"sessionId":"` + testTraceSession + `"`}},
+		"partly written":  {[]traceStep{{res: traceOf(false, "Parsing")}}, []string{`"success":true`, `"complete":false`, `"activity":"Parsing"`}},
+		// What was read is kept when a later read finds the session busy.
+		"then busy": {[]traceStep{{res: traceOf(false, "Parsing")}, {err: cqlai.ErrBusy}}, []string{`"complete":false`, `"activity":"Parsing"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newCQLRig(t, storedSource())
+			r.h.traceWait, r.h.traceDeadline = time.Millisecond, func(context.Context) time.Duration { return 50 * time.Millisecond }
+			openSession(t, r)
+			r.cql.traceSteps = c.steps
+			p, _ := queryTracing(t, r, traceAsk)
+			got := asJSON(t, p)
+			for _, w := range c.want {
+				if !strings.Contains(got, w) {
+					t.Fatalf("missing %s in %s", w, got)
+				}
+			}
+			if r.cql.traceN < 2 {
+				t.Fatalf("trace reads = %d", r.cql.traceN)
+			}
+		})
+	}
+}
+
+func TestTraceDeadline_ComesFromTheConfigWithinBounds(t *testing.T) {
+	for in, want := range map[string]time.Duration{
+		"3": 3 * time.Second, "60": time.Minute, " 5 ": 5 * time.Second,
+		"0": defaultTraceDeadline, "61": defaultTraceDeadline, "-1": defaultTraceDeadline, "soon": defaultTraceDeadline, "": defaultTraceDeadline,
+	} {
+		if got := traceDeadlineOf(&fakeConfig{values: map[[2]string]string{{"limit", "traceWaitSeconds"}: in}})(context.Background()); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+	if got := traceDeadlineOf(&fakeConfig{})(context.Background()); got != defaultTraceDeadline {
+		t.Errorf("no setting: %v", got)
+	}
+	if got := traceDeadlineOf(&fakeConfig{err: errors2("unreadable")})(context.Background()); got != defaultTraceDeadline {
+		t.Errorf("unreadable config: %v", got)
+	}
+	if got := traceDeadlineOf(nil)(context.Background()); got != defaultTraceDeadline {
+		t.Errorf("no config: %v", got)
 	}
 }
 

@@ -732,7 +732,10 @@
       "you've the latest version": "لديك آخر نسخة من التطبيق",
       "zoom in": "تكبير",
       "zoom out": "تصغير",
-      "zoom reset": "إعادة ضبط الحجم"
+      "zoom reset": "إعادة ضبط الحجم",
+      "this trace is incomplete; the cluster was still writing it when it was read": "هذا التتبع غير مكتمل؛ كان العنقود لا يزال يكتبه عند قراءته",
+      "the cluster has not written this trace yet": "لم يكتب العنقود هذا التتبع بعد",
+      "try again": "حاول مرة أخرى"
     }
   }
 }

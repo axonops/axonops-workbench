@@ -23,8 +23,14 @@ const (
 	defaultSerial      = "SERIAL"
 	defaultPageSize    = 100
 
-	traceAttempts = 4
-	traceWait     = 150 * time.Millisecond
+	// The pause between two reads of a trace that is not complete starts at
+	// traceWait and doubles up to traceMaxWait: every read keeps the session
+	// from running a statement.
+	traceWait    = 150 * time.Millisecond
+	traceMaxWait = time.Second
+	// defaultTraceDeadline is how long cqlsh waits for a trace.
+	defaultTraceDeadline = 10 * time.Second
+	maxTraceDeadline     = time.Minute // under metadataTimeout, the time the channel has
 )
 
 var (

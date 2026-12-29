@@ -15,6 +15,7 @@ import (
 
 	"github.com/axonops/axonops-workbench/internal/ipc"
 	"github.com/axonops/axonops-workbench/internal/services/biometric"
+	"github.com/axonops/axonops-workbench/internal/services/config"
 	"github.com/axonops/axonops-workbench/internal/services/cqlai"
 	"github.com/axonops/axonops-workbench/internal/services/crypto"
 	"github.com/axonops/axonops-workbench/internal/services/files"
@@ -62,6 +63,7 @@ func (w *world) startConnections(keys *keychaintest.Store) error {
 	}
 	deps := &ipc.Deps{
 		Host:     host,
+		Config:   config.NewService(w.store()),
 		Files:    files.NewService(mgr),
 		Crypto:   crypto.NewService(c.mgr),
 		Keychain: keychain.NewService(c.secrets),

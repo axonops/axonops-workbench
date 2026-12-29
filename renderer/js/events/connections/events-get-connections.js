@@ -1679,8 +1679,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         // Get the queries' tab MDB object
                         queryTracingTabObject = getElementMDBObject(queryTracingTab, 'Tab')
 
-                      // If the clicked session exists in the query tracing's container
-                      if (queriesContainer.children(`div.query[data-session-id="${sessionID}"]`).length != 0) {
+                      let shownTrace = () => queriesContainer.children(`div.query[data-session-id="${sessionID}"]`)
+
+                      // If the clicked session exists in the query tracing's container; an incomplete one is read again
+                      if (shownTrace().length != 0 && shownTrace().attr('data-incomplete') == undefined) {
                         try {
                           tracingButton.removeClass('perform-process')
                         } catch (e) {}
@@ -1695,15 +1697,22 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         return
                       }
 
+                      shownTrace().find('button.retry-tracing').attr('disabled', '')
+
                       // Request to get query tracing result by passing the connection's and the session's IDs
                       Modules.Connections.getQueryTracingResult(connectionID, sessionID, (data) => {
                         try {
                           tracingButton.removeClass('perform-process')
                         } catch (e) {}
 
-                        // If the `result` value is `null` then the app wasn't able to get the query tracing result
-                        if (data == undefined || data?.result?.succes == false)
-                          return
+                        let view = traceView(data)
+
+                        // The app wasn't able to get the query tracing result
+                        if (!view.shown)
+                          return shownTrace().find('button.retry-tracing').attr('disabled', null)
+
+                        // What was read before is replaced
+                        shownTrace().remove()
 
                         let result = [],
                           dataCenters = JSON.parse(connectionElement.attr('data-datacenters'))
@@ -1764,11 +1773,18 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                         // The query tracing's result UI structure
                         let element = `
-                                     <div class="query" data-session-id="${sessionID}">
+                                     <div class="query" data-session-id="${sessionID}" ${view.complete ? '' : 'data-incomplete="true"'}>
                                        <span class="badge rounded-pill badge-secondary id-time">#${sessionID} <ion-icon name="time"></ion-icon> ${formatTimeUUID(data.result.data.session.sessionId)}</span>
                                        <div class="delete-tracing">
                                          <button type="button" class="btn btn-sm btn-tertiary delete-tracing" data-mdb-ripple-color="light" data-tippy="tooltip" data-mdb-placement="left" data-mulang="delete tracing results" capitalize data-title>
                                            <ion-icon name="close"></ion-icon>
+                                         </button>
+                                       </div>
+                                       <div class="incomplete-tracing" style="padding: 10px 0;" ${view.complete ? 'hidden' : ''}>
+                                         <ion-icon name="info-circle-outline"></ion-icon>
+                                         <span mulang="${view.noticeKey}" capitalize-first></span>.
+                                         <button type="button" class="btn btn-secondary btn-sm retry-tracing" data-mdb-ripple-color="light" style="margin-left: 10px;">
+                                           <span mulang="try again" capitalize></span>
                                          </button>
                                        </div>
                                        <div class="sources" id="_${sourcesContainerID}">
@@ -1797,6 +1813,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                         // Prepend the tracing's result to the container
                         queriesContainer.prepend($(element).show(function() {
+                          $(this).find('button.retry-tracing').click(() => clickEvent(true, sessionID))
+
+                          // Without events there are no charts and no table
+                          $(this).find('div.sources, div.info-left, div.info-right').toggle(!view.empty)
+
                           // Apply different actions once the UI element is created
                           {
                             // Show the query tracing's tab after 0.25s of creation

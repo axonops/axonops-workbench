@@ -734,7 +734,10 @@
       "you've the latest version": "יש לך את הגרסה האחרונה",
       "zoom in": "התקרבות",
       "zoom out": "הקטנת התצוגה",
-      "zoom reset": "איפוס גודל תצוגה"
+      "zoom reset": "איפוס גודל תצוגה",
+      "this trace is incomplete; the cluster was still writing it when it was read": "מעקב זה אינו שלם; האשכול עדיין כתב אותו בזמן הקריאה",
+      "the cluster has not written this trace yet": "האשכול עדיין לא כתב מעקב זה",
+      "try again": "נסה שוב"
     }
   }
 }

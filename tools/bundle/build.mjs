@@ -90,7 +90,7 @@ const pages = {
       'renderer/js/init.js',
       'renderer/js/libs.js',
       'renderer/js/globs.js',
-      ...['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'ai_settings', 'ai_query', 'app'].map((f) => `renderer/js/utils/${f}.js`),
+      ...['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'ai_settings', 'ai_query', 'cql_session', 'app'].map((f) => `renderer/js/utils/${f}.js`),
       ...filesIn('renderer/js/events', { recursive: true })
     ],
     vendor: vendorScripts,

@@ -65,8 +65,11 @@ type fakeCQL struct {
 	// aiCalls are the session, conversation and text of each Ask and Reply.
 	aiCalls  [][3]string
 	traceIDs []string
-	opened   int
-	started  chan struct{}
+	// traceSteps, when set, answers the reads of a trace in turn; the last
+	// one stays.
+	traceSteps []traceStep
+	opened     int
+	started    chan struct{}
 }
 
 func newFakeCQL() *fakeCQL { return &fakeCQL{started: make(chan struct{}, 32)} }
@@ -147,7 +150,16 @@ func (f *fakeCQL) QueryTrace(_ context.Context, _, traceID string) (cqlai.QueryT
 	defer f.mu.Unlock()
 	f.traceN++
 	f.traceIDs = append(f.traceIDs, traceID)
+	if n := len(f.traceSteps); n > 0 {
+		st := f.traceSteps[min(f.traceN, n)-1]
+		return st.res, st.err
+	}
 	return f.traceRes, f.traceErr
+}
+
+type traceStep struct {
+	res cqlai.QueryTrace
+	err error
 }
 
 func (f *fakeCQL) Ask(_ context.Context, id, question string) (cqlai.AIAnswer, error) {
@@ -254,6 +266,7 @@ func newCQLRig(t *testing.T, src connectionSource) *cqlRig {
 	r.h = &cqlHandlers{
 		host: r.host, cql: r.cql, tunnels: r.tun, crypto: fakeOpener{}, store: src,
 		sessions: map[cqlKey]*cqlSession{}, pending: map[cqlKey]context.CancelFunc{}, tests: map[cqlKey]*cqlTest{},
+		traceWait: time.Millisecond, traceDeadline: traceDeadlineOf(nil),
 	}
 	r.svc = serviceOf(t, WindowMain, r.h.entries())
 	return r

@@ -734,7 +734,10 @@
       "you've the latest version": "tienes la última versión",
       "zoom in": "acercar",
       "zoom out": "Alejar",
-      "zoom reset": "Restablecimiento de zoom"
+      "zoom reset": "Restablecimiento de zoom",
+      "this trace is incomplete; the cluster was still writing it when it was read": "esta traza está incompleta; el clúster aún la estaba escribiendo cuando se leyó",
+      "the cluster has not written this trace yet": "el clúster aún no ha escrito esta traza",
+      "try again": "intentar de nuevo"
     }
   }
 }

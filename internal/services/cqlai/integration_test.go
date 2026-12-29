@@ -27,6 +27,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 )
 
 type itEnv struct {
@@ -300,13 +302,28 @@ func TestIntegration_Statements(t *testing.T) {
 		}
 		var qt QueryTrace
 		for i := 0; i < 10; i++ {
-			if qt, err = s.QueryTrace(ctx, p.TraceID); err == nil && len(qt.Events) > 0 {
+			if qt, err = s.QueryTrace(ctx, p.TraceID); err == nil && qt.Complete {
 				break
 			}
 			time.Sleep(time.Second)
 		}
-		if err != nil || len(qt.Events) == 0 {
-			t.Fatalf("trace: %v events %d", err, len(qt.Events))
+		if err != nil || !qt.Complete || len(qt.Events) == 0 || qt.Session.Duration <= 0 {
+			t.Fatalf("trace: %v complete %v events %d duration %d", err, qt.Complete, len(qt.Events), qt.Session.Duration)
+		}
+
+		// A trace the coordinator has not closed has no duration yet.
+		id := gocql.TimeUUID()
+		rs := s.(*realSession)
+		for _, q := range []string{
+			"INSERT INTO system_traces.sessions (session_id, coordinator, request, started_at) VALUES (?, '127.0.0.1', 'open', toTimestamp(now()))",
+			"INSERT INTO system_traces.events (session_id, event_id, activity, source) VALUES (?, now(), 'Parsing', '127.0.0.1')",
+		} {
+			if err := rs.s.Query(q, id).WithContext(ctx).Exec(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if qt, err = s.QueryTrace(ctx, id.String()); err != nil || qt.Complete || len(qt.Events) != 1 {
+			t.Fatalf("open trace: %v complete %v events %d", err, qt.Complete, len(qt.Events))
 		}
 	})
 }

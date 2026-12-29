@@ -207,9 +207,15 @@ func (ss *session) markSchemaChanged() {
 	ss.ai.mu.Unlock()
 }
 
-// changesSchema reports whether a statement is DDL.
+// changesSchema reports whether a statement is DDL, whatever comments it
+// starts with.
 func changesSchema(stmt string) bool {
-	f := strings.Fields(stmt)
+	// The caps are the statement's own size: it was run, so it is not too long.
+	st, err := SplitStatements(stmt, SplitLimits{MaxStatements: len(stmt) + 1, MaxStatementBytes: len(stmt) + 1})
+	if err != nil || len(st) == 0 {
+		return false
+	}
+	f := strings.Fields(st[0].Text)
 	if len(f) == 0 {
 		return false
 	}

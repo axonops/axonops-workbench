@@ -283,6 +283,17 @@ func TestChangesSchema(t *testing.T) {
 		"SELECT * FROM t":                    false,
 		"INSERT INTO t (a) VALUES (1)":       false,
 		"":                                   false,
+
+		"/* add index */ CREATE INDEX i ON t (a)":              true,
+		"-- add b\nALTER TABLE t ADD b int":                    true,
+		"// gone\nDROP TABLE t":                                true,
+		"-- don't remove\nALTER TABLE t ADD b int":             true,
+		"/* c */ ALTER TABLE t WITH comment = 'a'":             true,
+		"/* a */ -- b\n// c\n  create/* d */table t (a int)":   true,
+		"-- CREATE TABLE t\nSELECT * FROM t":                   false,
+		"/* DROP */ INSERT INTO t (a) VALUES ('CREATE TABLE')": false,
+		"-- DROP TABLE t":                                      false,
+		"/* DROP TABLE t":                                      false,
 	} {
 		if got := changesSchema(stmt); got != want {
 			t.Errorf("%q = %v", stmt, got)

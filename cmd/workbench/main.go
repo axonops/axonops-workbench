@@ -218,7 +218,8 @@ func run() error {
 		// The program name is the Wayland app_id and the X11 class name; it
 		// matches packaging/linux/axonops-workbench.desktop (file name and
 		// StartupWMClass) so the window groups with its launcher and icon.
-		Linux: application.LinuxOptions{ProgramName: linuxProgramName},
+		Linux:   application.LinuxOptions{ProgramName: linuxProgramName},
+		Windows: application.WindowsOptions{AdditionalBrowserArgs: devBrowserArgs()},
 		// One instance per user. A second launch exits inside New, before
 		// the local clusters are touched: otherwise it would take down
 		// clusters the first instance is using. The ID is the one of the

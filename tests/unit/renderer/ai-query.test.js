@@ -12,7 +12,13 @@ describe('aiStatementIsRead', () => {
     'DESCRIBE TABLE ks.t',
     'desc keyspaces;',
     'LIST ROLES',
-    '-- the orders\nSELECT * FROM t; /* again */ SELECT * FROM u;'
+    '-- the orders\nSELECT * FROM t; /* again */ SELECT * FROM u;',
+    "SELECT * FROM t WHERE u = 'http://x' AND k = 'a--b';",
+    "SELECT * FROM t WHERE u = 'a;b'",
+    "SELECT * FROM t WHERE u = 'it''s; DROP'",
+    'SELECT "a;b" FROM t // the end',
+    "SELECT * FROM t WHERE u = $$ x; -- y $$",
+    "-- don't\nSELECT * FROM t"
   ])('reads: %p', (cql) => {
     expect(aiStatementIsRead(cql)).toBe(true)
   })
@@ -31,6 +37,15 @@ describe('aiStatementIsRead', () => {
     '',
     '  ;  ',
     '-- only a comment',
+    "SELECT * FROM t WHERE u = 'http://x'; DELETE FROM t WHERE k = 1",
+    "SELECT * FROM t WHERE u = 'a--b'; DELETE FROM t WHERE k = 1",
+    "SELECT * FROM t WHERE u = '/*'; DELETE FROM t WHERE k = '*/'",
+    'SELECT "a--b" FROM t; DELETE FROM t WHERE k = 1',
+    'SELECT * FROM t WHERE u = $$--$$; DELETE FROM t WHERE k = 1',
+    "SELECT * FROM t WHERE u = 'it''s --'; DELETE FROM t WHERE k = 1",
+    "SELECT * FROM t WHERE u = 'open; DELETE FROM t",
+    'SELECT * FROM t WHERE u = $$open; DELETE FROM t',
+    'SELECT * FROM t /* open',
     null,
     undefined,
     42

@@ -1699,6 +1699,8 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         return
                       }
 
+                      let isRetry = shownTrace().length != 0
+
                       shownTrace().find('button.retry-tracing').attr('disabled', '')
 
                       // Request to get query tracing result by passing the connection's and the session's IDs
@@ -1707,11 +1709,18 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           tracingButton.removeClass('perform-process')
                         } catch (e) {}
 
+                        // The trace has been closed while it was being read again
+                        if (isRetry && shownTrace().length == 0)
+                          return
+
                         let view = traceView(data)
 
                         // The app wasn't able to get the query tracing result
-                        if (!view.shown)
-                          return shownTrace().find('button.retry-tracing').attr('disabled', null)
+                        if (!view.shown) {
+                          shownTrace().find('button.retry-tracing').attr('disabled', null)
+
+                          return showToast(I18next.capitalize(I18next.t('query tracing')), I18next.capitalizeFirstLetter(I18next.t(traceNotices.failed)) + '.', 'failure')
+                        }
 
                         // What was read before is replaced
                         shownTrace().remove()
@@ -7240,9 +7249,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                        <td type="standard">
                                          <div class="level ${activeSessionsConsistencyLevels[activeConnectionID].standard == levels[0] ? 'selected' : ''}" data-type="standard" data-level-name="${levels[0]}">${levels[0]}</div>
                                        </td>
-                                       <td type="serial">
-                                         ${serialElement}
-                                       </td>
+                                       ${Modules.Consts.SerialConsistencySupported ? `<td type="serial">${serialElement}</td>` : ''}
                                      </tr>`)
                           }
 

@@ -733,6 +733,7 @@
       "zoom reset": "Restablecemento de zoom",
       "this trace is incomplete; the cluster was still writing it when it was read": "esta traza está incompleta; o clúster aínda a estaba escribindo cando se leu",
       "the cluster has not written this trace yet": "o clúster aínda non escribiu esta traza",
+      "the trace could not be read": "non se puido ler a traza",
       "try again": "tentar de novo"
     }
   }

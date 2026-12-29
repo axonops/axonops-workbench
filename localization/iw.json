@@ -733,6 +733,7 @@
       "zoom reset": "איפוס גודל תצוגה",
       "this trace is incomplete; the cluster was still writing it when it was read": "מעקב זה אינו שלם; האשכול עדיין כתב אותו בזמן הקריאה",
       "the cluster has not written this trace yet": "האשכול עדיין לא כתב מעקב זה",
+      "the trace could not be read": "לא ניתן היה לקרוא את המעקב",
       "try again": "נסה שוב"
     }
   }

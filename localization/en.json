@@ -821,6 +821,7 @@
       "the setting could not be changed; see the log for the cause": "the setting could not be changed; see the log for the cause",
       "this trace is incomplete; the cluster was still writing it when it was read": "this trace is incomplete; the cluster was still writing it when it was read",
       "the cluster has not written this trace yet": "the cluster has not written this trace yet",
+      "the trace could not be read": "the trace could not be read",
       "try again": "try again"
     }
   }

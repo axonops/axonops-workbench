@@ -2,10 +2,11 @@
  * What a CQL session's work area shows, worked out from the answers of the main process
  */
 
-// The mulang keys of what is said above a trace that is not complete
+// The mulang keys of what is said of a trace that is not complete or could not be read
 const traceNotices = {
   partial: 'this trace is incomplete; the cluster was still writing it when it was read',
-  empty: 'the cluster has not written this trace yet'
+  empty: 'the cluster has not written this trace yet',
+  failed: 'the trace could not be read'
 }
 
 /**

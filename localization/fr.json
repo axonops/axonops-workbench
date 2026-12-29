@@ -733,6 +733,7 @@
       "zoom reset": "Réinitialisation du zoom",
       "this trace is incomplete; the cluster was still writing it when it was read": "cette trace est incomplète ; le cluster était encore en train de l'écrire lors de la lecture",
       "the cluster has not written this trace yet": "le cluster n'a pas encore écrit cette trace",
+      "the trace could not be read": "la trace n'a pas pu être lue",
       "try again": "réessayer"
     }
   }

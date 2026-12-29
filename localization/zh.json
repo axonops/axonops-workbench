@@ -733,6 +733,7 @@
       "zoom reset": "缩放重置",
       "this trace is incomplete; the cluster was still writing it when it was read": "此跟踪不完整；读取时集群仍在写入",
       "the cluster has not written this trace yet": "集群尚未写入此跟踪",
+      "the trace could not be read": "无法读取该跟踪",
       "try again": "重试"
     }
   }

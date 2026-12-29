@@ -4,7 +4,7 @@ const path = require('path')
 const root = path.join(__dirname, '..', '..', '..')
 // The file is a plain script that defines globals, as the app loads it
 const source = fs.readFileSync(path.join(root, 'renderer', 'js', 'utils', 'cql_session.js'), 'utf8')
-const { traceView, traceNotices } = new Function(`${source}\nreturn { traceView, traceNotices }`)()
+const { traceView, traceNotices, serialConsistencyCommand } = new Function(`${source}\nreturn { traceView, traceNotices, serialConsistencyCommand }`)()
 
 const answer = (data) => ({ result: { success: true, data }, connectionID: 'c' })
 
@@ -26,8 +26,29 @@ describe('traceView', () => {
   })
 })
 
+describe('serialConsistencyCommand', () => {
+  test('is empty while the level cannot be sent', () => {
+    expect(serialConsistencyCommand(false, 'LOCAL_SERIAL', 'SERIAL', '\n')).toBe('')
+  })
+
+  test('sets the level when it can be sent', () => {
+    expect(serialConsistencyCommand(true, 'LOCAL_SERIAL', 'SERIAL', '\n')).toBe('SERIAL CONSISTENCY LOCAL_SERIAL;\n')
+  })
+
+  test('is a comment when the session already has the level', () => {
+    expect(serialConsistencyCommand(true, 'SERIAL', 'SERIAL', '\n')).toBe('-- SERIAL CONSISTENCY SERIAL; Note: CQL session already using this CL\n')
+  })
+})
+
 describe('the page', () => {
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+
+  test('no dialog writes the command by itself', () => {
+    const dir = path.join(root, 'renderer', 'js', 'events', 'connections')
+
+    for (const file of ['ipc-metadata-dialog.js', 'ipc-misc.js'])
+      expect(fs.readFileSync(path.join(dir, file), 'utf8')).not.toMatch(/`(-- )?SERIAL CONSISTENCY/)
+  })
 
   test('the file is loaded by the page and by its bundle', () => {
     for (const file of ['renderer/js/init.js', 'tools/bundle/build.mjs'])

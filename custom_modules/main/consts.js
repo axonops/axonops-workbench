@@ -128,6 +128,8 @@ const Constants = {
     Regular: ['ANY', 'LOCAL_ONE', 'ONE', 'TWO', 'THREE', 'QUORUM', 'LOCAL_QUORUM', 'EACH_QUORUM', 'ALL'],
     Serial: ['SERIAL', 'LOCAL_SERIAL']
   },
+  // cqlai has no way to send the serial level (axonops/cqlai#279); the UI doesn't offer it until it has
+  SerialConsistencySupported: false,
   CQLSHDestructiveCommands: ['DELETE', 'DROP', 'TRUNCATE', 'INSERT', 'UPDATE',
     'ALTER', 'BATCH', 'CREATE', 'GRANT', 'REVOKE'
   ],

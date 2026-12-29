@@ -33,3 +33,23 @@ let traceView = (answer) => {
     noticeKey: complete ? '' : (empty ? traceNotices.empty : traceNotices.partial)
   }
 }
+
+/**
+ * The line of a generated statement that sets the serial consistency level
+ *
+ * @Parameters:
+ * {boolean} `supported` whether the level can be sent
+ * {string} `level` the level to be set
+ * {string} `sessionLevel` the level the session already has
+ * {string} `eol` the end of the line
+ *
+ * @Return: {string} the line, commented out when the session has the level, empty when the level can't be sent
+ */
+let serialConsistencyCommand = (supported, level, sessionLevel, eol) => {
+  if (!supported)
+    return ''
+
+  let command = `SERIAL CONSISTENCY ${level};`
+
+  return (level == sessionLevel ? `-- ${command} Note: CQL session already using this CL` : command) + eol
+}

@@ -24,7 +24,9 @@ func TestParseShell(t *testing.T) {
 		{"TRACING ON; SELECT 1", shellTracing, true, true, 2},
 		{"TRACING ON OFF", shellTracing, true, true, 2},
 		{"consistency\nquorum", shellConsistency, true, false, 1},
-		{"SERIAL CONSISTENCY LOCAL_SERIAL", shellSerial, true, false, 1},
+		{"SERIAL CONSISTENCY LOCAL_SERIAL", shellUnavailable, true, false, 1},
+		{"serial consistency", shellUnavailable, true, false, 0},
+		{"SERIAL CONSISTENCY ONE", shellSerial, true, true, 1},
 		{"serial", shellSerial, true, true, 0},
 		{"SERIAL X", shellSerial, true, true, 1},
 		{"PAGING 50", shellPaging, true, false, 1},
@@ -68,8 +70,6 @@ func TestApply(t *testing.T) {
 		{"CONSISTENCY", "Current consistency level is LOCAL_QUORUM."},
 		{"CONSISTENCY SERIAL", "Improper CONSISTENCY command."},
 		{"CONSISTENCY NOPE", "Improper CONSISTENCY command."},
-		{"SERIAL CONSISTENCY", "Current serial consistency level is SERIAL."},
-		{"SERIAL CONSISTENCY local_serial", "Serial consistency level set to LOCAL_SERIAL."},
 		{"SERIAL CONSISTENCY ONE", "Improper SERIAL CONSISTENCY command."},
 		{"PAGING", "Query paging is currently enabled.\nPage size: 100"},
 		{"PAGING 25", "Page size: 25"},
@@ -85,7 +85,7 @@ func TestApply(t *testing.T) {
 			t.Errorf("%q: got %q want %q", st.in, got, st.want)
 		}
 	}
-	if s.consistency != "LOCAL_QUORUM" || s.serial != "LOCAL_SERIAL" || s.pageSize != 100 || s.pagingOff || s.tracing {
+	if s.consistency != "LOCAL_QUORUM" || s.pageSize != 100 || s.pagingOff || s.tracing {
 		t.Fatalf("state %+v", s)
 	}
 }
@@ -315,6 +315,7 @@ func TestPtyCommand_UnavailableShellCommandsAnswerAFixedText(t *testing.T) {
 	openSession(t, r)
 	for in, name := range map[string]string{
 		"COPY ks.t TO '/home/someone/secret.csv'": "COPY", "capture 'out.txt'": "CAPTURE", "SHOW HOST": "SHOW",
+		"SERIAL CONSISTENCY": "SERIAL CONSISTENCY", "serial consistency local_serial;": "SERIAL CONSISTENCY",
 		"login admin Zq9!pw": "LOGIN", "CLEAR": "CLEAR", "expand on": "EXPAND", "SOURCE '/x/y.cql'": "SOURCE", "?": "?",
 	} {
 		got := asJSON(t, commandOn(t, r, in)[0].Payload)

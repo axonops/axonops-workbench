@@ -10,9 +10,10 @@ import (
 // one of them only when its first word is: text inside a string or a comment
 // further in is part of a CQL statement and goes to the cluster as it is.
 //
-// TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING change what is sent with
-// the statements of the session that follow, and answer in the words of
-// cqlsh. COPY is run here (group_cql_transfer.go) when the transfer service is
+// TRACING, CONSISTENCY and PAGING change what is sent with the statements of
+// the session that follow, and answer in the words of cqlsh. cqlai has no
+// option for the serial level (axonops/cqlai#279), so SERIAL CONSISTENCY is
+// refused instead of being kept without any effect. COPY is run here (group_cql_transfer.go) when the transfer service is
 // there. The commands that need cqlsh itself (CAPTURE, SHOW, LOGIN, CLEAR,
 // EXPAND, SOURCE, HELP, and COPY without the transfer service) are answered
 // with a fixed text instead of reaching the server as a syntax error. DESCRIBE and USE need the schema and
@@ -20,7 +21,6 @@ import (
 
 const (
 	defaultConsistency = "LOCAL_ONE"
-	defaultSerial      = "SERIAL"
 	defaultPageSize    = 100
 
 	// The pause between two reads of a trace that is not complete starts at
@@ -84,12 +84,17 @@ func parseShell(stmt string) (shellCommand, bool) {
 	case first == "PAGING":
 		cmd.kind = shellPaging
 	case first == "SERIAL":
-		cmd.kind = shellSerial
+		cmd.kind, cmd.name = shellSerial, "SERIAL CONSISTENCY"
 		if len(f) < 2 || strings.ToUpper(f[1]) != "CONSISTENCY" {
 			cmd.bad = true
 			return cmd, true
 		}
 		cmd.args = f[2:]
+		if len(cmd.args) == 0 || (len(cmd.args) == 1 && serialLevels[strings.ToUpper(cmd.args[0])]) {
+			cmd.kind = shellUnavailable
+			return cmd, true
+		}
+		cmd.bad = true
 	case unavailableShell[first]:
 		cmd.kind = shellUnavailable
 		return cmd, true
@@ -111,9 +116,6 @@ func shellText(name string) string {
 // The caller holds the lock that guards s.
 func (s *cqlSession) apply(c shellCommand) string {
 	improper := "Improper " + c.name + " command."
-	if c.name == "SERIAL" {
-		improper = "Improper SERIAL CONSISTENCY command."
-	}
 	if c.bad {
 		return improper
 	}
@@ -143,14 +145,6 @@ func (s *cqlSession) apply(c shellCommand) string {
 		if regularLevels[arg] {
 			s.consistency = arg
 			return "Consistency level set to " + arg + "."
-		}
-	case shellSerial:
-		if arg == "" {
-			return "Current serial consistency level is " + orDefault(s.serial, defaultSerial) + "."
-		}
-		if serialLevels[arg] {
-			s.serial = arg
-			return "Serial consistency level set to " + arg + "."
 		}
 	case shellPaging:
 		switch arg {

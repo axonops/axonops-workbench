@@ -189,7 +189,6 @@ type cqlSession struct {
 	// What the cqlsh shell commands set (see group_cql_shell.go).
 	tracing     bool
 	consistency string // empty is the session's own level
-	serial      string
 	pagingOff   bool
 	keyspace    string // what USE set; empty until one ran
 }
@@ -266,10 +265,10 @@ func (h *cqlHandlers) entries() []Entry {
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, encr, kget, kset, kdel, read, write, rmTree)
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a DataStax Astra DB connection saved by the Electron release is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
-	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
+	cmdSpec.Note = "one statement. TRACING, CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
-		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with; the serial level is kept and reported but " +
-		"cqlai cannot send it. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
+		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with. SERIAL CONSISTENCY answers " +
+		"'not available in this build', as cqlai cannot send the level. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
 		"(the answer comes on pty:data:<id>, with progress lines first); the file is a dialog grant, a path is refused, STDIN is refused. " +
 		"CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
 		"DESCRIBE and USE are answered in Go from the cqlai lists (group_cql_describe.go); the forms listed in the QA matrix that cqlai cannot give answer a fixed text. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +

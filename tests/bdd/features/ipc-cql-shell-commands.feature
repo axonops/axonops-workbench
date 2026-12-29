@@ -95,11 +95,16 @@ Feature: cqlsh shell commands behind pty:command
       | "SERIAL CONSISTENCY ONE"         | Improper SERIAL CONSISTENCY command.    |
       | "SERIAL ONE"                     | Improper SERIAL CONSISTENCY command.    |
 
-  Scenario: The serial consistency level is kept and reported
-    When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"SERIAL CONSISTENCY LOCAL_SERIAL","blockID":"blk1"}
-    Then the reply on "pty:data:connection-aaaa111111" has "output.data.message" equal to "Serial consistency level set to LOCAL_SERIAL."
-    When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"SERIAL CONSISTENCY","blockID":"blk2"}
-    Then the reply on "pty:data:connection-aaaa111111" has "output.data.message" equal to "Current serial consistency level is LOCAL_SERIAL."
+  Scenario Outline: The serial consistency level cannot be set, and the command says so
+    When the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":<command>,"blockID":"blk1"}
+    Then the reply on "pty:data:connection-aaaa111111" has "output.success" equal to false
+    And the reply on "pty:data:connection-aaaa111111" has "output.error" equal to "SERIAL CONSISTENCY is not available in this build [unsupported]"
+
+    Examples:
+      | command                           |
+      | "SERIAL CONSISTENCY LOCAL_SERIAL" |
+      | "SERIAL CONSISTENCY SERIAL"       |
+      | "SERIAL CONSISTENCY"              |
 
   Scenario: The page size is kept within the bound and sent with the following statements
     Given the main window sends "pty:command" with the payload {"id":"connection-aaaa111111","cmd":"PAGING 25","blockID":"blk1"}

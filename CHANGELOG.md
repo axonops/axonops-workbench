@@ -18,6 +18,10 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ### Fixed
 
+- `SERIAL CONSISTENCY` answers that it is not available in this build, and the
+  serial level is no longer offered or shown. It was reported as set but never
+  sent to the cluster, which used its own default
+  ([#1159](https://github.com/axonops/axonops-workbench/issues/1159)).
 - A query trace is now waited for until Cassandra has finished writing it, for
   10 seconds by default (`traceWaitSeconds` in the `[limit]` section of the
   configuration file, 60 at most). A trace that is still incomplete by then is

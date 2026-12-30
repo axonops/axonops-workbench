@@ -12,12 +12,30 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ### Removed
 
+- The AI assistant, a web page at `ai.axonops.cloud` that has been shut down: its
+  button, its setting and the permission to open that address. AI mode in the
+  query console, with your own provider, replaces it
+  ([#1164](https://github.com/axonops/axonops-workbench/issues/1164)).
 - DataStax Astra DB support: the Astra DB connection type and its dialog. Astra DB
   connections saved by an earlier release are still listed, but connecting or
   testing them fails with a message asking to remove them.
 
 ### Fixed
 
+- `SERIAL CONSISTENCY` answers that it is not available in this build, and the
+  serial level is no longer offered or shown. It was reported as set but never
+  sent to the cluster, which used its own default
+  ([#1159](https://github.com/axonops/axonops-workbench/issues/1159)).
+- A query trace is now waited for until Cassandra has finished writing it, for
+  10 seconds by default (`traceWaitSeconds` in the `[limit]` section of the
+  configuration file, 60 at most). A trace that is still incomplete by then is
+  shown as such, with a button to read it again
+  ([#1162](https://github.com/axonops/axonops-workbench/issues/1162)).
+- AI mode no longer takes a semicolon or a keyword inside a CQL string for a
+  statement of its own when it decides whether a statement only reads
+  ([#1161](https://github.com/axonops/axonops-workbench/issues/1161)).
+- The AI's copy of the schema is refreshed after a schema change that starts with
+  a comment ([#1160](https://github.com/axonops/axonops-workbench/issues/1160)).
 - The `generate-sbom` release job no longer fails during dependency installation.
   It was pinned to Node 20.17.0, where `require()` of an ES module is not yet
   supported, so Electron's post-install script crashed with `ERR_REQUIRE_ESM`

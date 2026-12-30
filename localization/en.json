@@ -5,8 +5,6 @@
     "translation": {
       "$data-connection scripts execution": "$data-connection scripts execution",
       "add folder": "add folder",
-      "AI assistant is being initialized": "AI assistant is being initialized",
-      "AI assistant": "AI assistant",
       "AxonOps Integration": "AxonOps Integration",
       "AxonOps Workbench is open source and using it with AxonOps is completely optional. Visit the AxonOps website $data for more details on monitoring and operations for Apache Cassandra® and Kafka® clusters": "AxonOps Workbench is open source and using it with AxonOps is completely optional. Visit the AxonOps website $data for more details on monitoring and operations for Apache Cassandra® and Kafka® clusters",
       "AxonOps cluster name": "AxonOps cluster name",
@@ -98,7 +96,6 @@
       "affected rows count": "affected rows count",
       "aggregate functions": "aggregate functions",
       "ago": "ago",
-      "ai assistant": "ai assistant",
       "all $data-connection scripts of connection [b]$data[/b] have been successfully executed": "all $data-connection scripts of connection [b]$data[/b] have been successfully executed",
       "all $data-connection scripts of the connection have been successfully executed": "all $data-connection scripts of the connection have been successfully executed",
       "all files": "all files",
@@ -305,7 +302,6 @@
       "edit workspace": "edit workspace",
       "enable [code]ALLOW FILTERING[/code] keyword": "enable [code]ALLOW FILTERING[/code] keyword",
       "enable connection with SSL": "enable connection with SSL",
-      "enable the AI assistant feature for Cassandra and related topics": "enable the AI assistant feature for Cassandra and related topics",
       "enter the URL of your self-hosted AxonOps server. This allows you to connect to an AxonOps instance running in your own infrastructure or private cloud": "enter the URL of your self-hosted AxonOps server. This allows you to connect to an AxonOps instance running in your own infrastructure or private cloud",
       "enter your AxonOps connection details below to enable seamless integration. This allows you to view dashboards, make API calls, and manage your AxonOps environment directly from Workbench": "enter your AxonOps connection details below to enable seamless integration. This allows you to view dashboards, make API calls, and manage your AxonOps environment directly from Workbench",
       "enter": "enter",
@@ -783,7 +779,6 @@
       "the keychain or the configuration file could not be written; see the log for the cause": "the keychain or the configuration file could not be written; see the log for the cause",
       "the stored key has been removed": "the stored key has been removed",
       "mode": "mode",
-      "in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it": "in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it",
       "ask a question about your data, e.g. how many users signed up today?": "ask a question about your data, e.g. how many users signed up today?",
       "thinking": "thinking",
       "run": "run",
@@ -822,7 +817,11 @@
       "use Touch ID to unlock saved credentials": "use Touch ID to unlock saved credentials",
       "changing this asks for Touch ID or your password": "changing this asks for Touch ID or your password",
       "the check did not pass; the setting has not been changed": "the check did not pass; the setting has not been changed",
-      "the setting could not be changed; see the log for the cause": "the setting could not be changed; see the log for the cause"
+      "the setting could not be changed; see the log for the cause": "the setting could not be changed; see the log for the cause",
+      "this trace is incomplete; the cluster was still writing it when it was read": "this trace is incomplete; the cluster was still writing it when it was read",
+      "the cluster has not written this trace yet": "the cluster has not written this trace yet",
+      "the trace could not be read": "the trace could not be read",
+      "try again": "try again"
     }
   }
 }

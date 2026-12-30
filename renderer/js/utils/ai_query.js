@@ -10,6 +10,33 @@ const AIReadStatements = ['SELECT', 'DESCRIBE', 'DESC', 'LIST', 'SHOW']
 const AIMaxOptions = 20
 
 /**
+ * Split a CQL text into its statements, without their comments
+ * The rules are those of `split.go`: a `;` or a comment mark inside a string, a quoted name or a `$$` body is part of it
+ *
+ * @Parameters:
+ * {string} `cql` the CQL text
+ *
+ * @Return: {string[]} the statements, or null when a string, a quoted name, a `$$` body or a comment is left open
+ */
+let aiSplitStatements = (cql) => {
+  // In order: line comment (Cassandra ends it at a carriage return too), block comment, string, quoted name, `$$` body, the opening of one that never ends, the rest
+  let tokens = cql.match(/(?:--|\/\/)[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$\$[\s\S]*?\$\$|\/\*|\$\$|[\s\S]/g) || [],
+    statements = ['']
+
+  for (let token of tokens) {
+    if (['/*', '$$', "'", '"'].includes(token))
+      return null
+
+    if (token == ';')
+      statements.push('')
+    else
+      statements[statements.length - 1] += /^(--|\/\/|\/\*)/.test(token) ? ' ' : token
+  }
+
+  return statements.map((statement) => statement.trim()).filter((statement) => statement.length > 0)
+}
+
+/**
  * Whether every statement of a CQL text only reads
  * A statement that cannot be told apart counts as one that writes
  *
@@ -22,10 +49,9 @@ let aiStatementIsRead = (cql) => {
   if (typeof cql != 'string')
     return false
 
-  let text = cql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(--|\/\/).*$/gm, ' '),
-    statements = text.split(';').map((statement) => statement.trim()).filter((statement) => statement.length > 0)
+  let statements = aiSplitStatements(cql)
 
-  if (statements.length <= 0)
+  if (statements == null || statements.length <= 0)
     return false
 
   return statements.every((statement) => AIReadStatements.includes(`${statement.split(/\s+/)[0]}`.toUpperCase()))

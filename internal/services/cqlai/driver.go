@@ -118,6 +118,9 @@ type Trace struct {
 type QueryTrace struct {
 	Session TraceSession `json:"session"`
 	Events  []TraceEvent `json:"events"`
+	// Complete is false while the coordinator has not closed the trace: there
+	// may be more events to come.
+	Complete bool `json:"complete"`
 }
 
 // TraceSession is the summary of a trace session. Duration is in microseconds.
@@ -171,7 +174,8 @@ type Session interface {
 	Trace(ctx context.Context) (Trace, error)
 	// QueryTrace reads one trace session by its ID, a UUID the Manager has
 	// checked. It returns ErrNoTrace when the cluster has none by that ID,
-	// or none written yet.
+	// or none written yet, and what there is, not Complete, when the
+	// coordinator is still writing it.
 	QueryTrace(ctx context.Context, traceID string) (QueryTrace, error)
 	// Version is the Cassandra release version.
 	Version() string

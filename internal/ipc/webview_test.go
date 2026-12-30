@@ -69,7 +69,6 @@ func TestWebviewOpen_AllowedAddresses(t *testing.T) {
 		ports: []int{3000},
 	})
 	for _, in := range []string{
-		"https://ai.axonops.cloud/chat",
 		"http://LAB.example.org:9000/x?a=1",
 		"https://dash.axonops.cloud/org/cassandra/c1/deeplink/dashboard/cluster",
 		"https://AXONOPS.example.org:8443/x?a=1",
@@ -95,30 +94,31 @@ func TestWebviewOpen_RefusedAddresses(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{urls: []string{"https://axonops.example.org"}, ports: []int{3000}})
 	for _, in := range []string{
 		"",
-		"http://ai.axonops.cloud/chat",
-		"https://ai.axonops.cloud.evil.test/",
-		"https://evil.test/https://ai.axonops.cloud/",
-		"https://ai.axonops.cloud@evil.test/",
-		"https://user:pw@ai.axonops.cloud/",
-		"https://ai.axonops.cloud:8443/",
-		"https://ai.axonops.cloud:/",
-		"https://ai.axonops.cloud./",
-		"https://ai.axonops.cloud\\@evil.test/",
-		"https://ai.axonops.cloud/ with space",
-		"https://ai.axonops.cloud/\nx",
-		"https://ai.axonops.cloud\t/",
+		"https://ai.axonops.cloud/chat", // the assistant that was shut down
+		"http://dash.axonops.cloud/chat",
+		"https://dash.axonops.cloud.evil.test/",
+		"https://evil.test/https://dash.axonops.cloud/",
+		"https://dash.axonops.cloud@evil.test/",
+		"https://user:pw@dash.axonops.cloud/",
+		"https://dash.axonops.cloud:8443/",
+		"https://dash.axonops.cloud:/",
+		"https://dash.axonops.cloud./",
+		"https://dash.axonops.cloud\\@evil.test/",
+		"https://dash.axonops.cloud/ with space",
+		"https://dash.axonops.cloud/\nx",
+		"https://dash.axonops.cloud\t/",
 		"https://[::1]/",
 		"https://xn--ai-axonops.cloud/",
-		"https://ai.axonops.clouḋ/",
+		"https://dash.axonops.clouḋ/",
 		"https://example.com/",
 		"https://axonops.example.org:444/",
 		"file:///etc/passwd",
 		"javascript:alert(1)",
 		"data:text/html,<script>1</script>",
-		"ftp://ai.axonops.cloud/",
+		"ftp://dash.axonops.cloud/",
 		"wails://localhost/renderer/views/index.html",
-		"//ai.axonops.cloud/",
-		"ai.axonops.cloud",
+		"//dash.axonops.cloud/",
+		"dash.axonops.cloud",
 		"http://localhost:3001/",
 		"http://localhost/",
 		"http://localhost:0/",
@@ -171,8 +171,8 @@ func TestWebviewOpen_SavedAddressesThatAreNotWebAddressesAreIgnored(t *testing.T
 }
 
 func TestWebviewOpen_HTTPOriginsNeverReachTheBuiltInOnes(t *testing.T) {
-	r := newWebviewRig(t, WindowMain, fakeSources{urls: []string{"http://ai.axonops.cloud", "http://dash.axonops.cloud"}})
-	for _, in := range []string{"http://ai.axonops.cloud/chat", "http://dash.axonops.cloud/"} {
+	r := newWebviewRig(t, WindowMain, fakeSources{urls: []string{"http://dash.axonops.cloud"}})
+	for _, in := range []string{"http://dash.axonops.cloud/chat", "http://dash.axonops.cloud/"} {
 		if err := r.open(t, in); err != nil {
 			continue
 		}
@@ -183,7 +183,7 @@ func TestWebviewOpen_HTTPOriginsNeverReachTheBuiltInOnes(t *testing.T) {
 func TestWebviewOpen_OnlyTheMainWindowMayAsk(t *testing.T) {
 	for _, w := range []string{WindowIntro, "", WebviewWindowPrefix + "1", "other"} {
 		r := newWebviewRig(t, w, fakeSources{})
-		if err := r.open(t, "https://ai.axonops.cloud/chat"); !errors.Is(err, ErrForbiddenWindow) {
+		if err := r.open(t, "https://dash.axonops.cloud/chat"); !errors.Is(err, ErrForbiddenWindow) {
 			t.Errorf("window %q: %v", w, err)
 		}
 		if len(r.win.opened) != 0 {
@@ -194,14 +194,14 @@ func TestWebviewOpen_OnlyTheMainWindowMayAsk(t *testing.T) {
 
 func TestWebviewOpen_StrictPayload(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{})
-	for _, body := range []string{`{"url":"https://ai.axonops.cloud/","title":"x"}`, `{"url":5}`, `"https://ai.axonops.cloud/"`, `{}`} {
+	for _, body := range []string{`{"url":"https://dash.axonops.cloud/","title":"x"}`, `{"url":5}`, `"https://dash.axonops.cloud/"`, `{}`} {
 		r.now = r.now.Add(time.Second)
 		if _, err := invoke(t, r.svc, WebviewOpen, body); err == nil {
 			t.Errorf("%s accepted", body)
 		}
 	}
 	r.now = r.now.Add(time.Second)
-	big := `{"url":"https://ai.axonops.cloud/` + strings.Repeat("a", webviewMaxPayload) + `"}`
+	big := `{"url":"https://dash.axonops.cloud/` + strings.Repeat("a", webviewMaxPayload) + `"}`
 	if _, err := invoke(t, r.svc, WebviewOpen, big); !errors.Is(err, ErrPayloadTooLarge) {
 		t.Errorf("large payload: %v", err)
 	}
@@ -210,22 +210,22 @@ func TestWebviewOpen_StrictPayload(t *testing.T) {
 func TestWebviewOpen_RateLimitAndWindowCap(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{})
 	// Too fast: no time passes between the two.
-	if _, err := invoke(t, r.svc, WebviewOpen, `{"url":"https://ai.axonops.cloud/"}`); err != nil {
+	if _, err := invoke(t, r.svc, WebviewOpen, `{"url":"https://dash.axonops.cloud/"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := invoke(t, r.svc, WebviewOpen, `{"url":"https://ai.axonops.cloud/"}`); !errors.Is(err, ErrWebviewBusy) {
+	if _, err := invoke(t, r.svc, WebviewOpen, `{"url":"https://dash.axonops.cloud/"}`); !errors.Is(err, ErrWebviewBusy) {
 		t.Fatalf("fast second open: %v", err)
 	}
 	for i := 1; i < webviewMaxWindows; i++ {
-		if err := r.open(t, "https://ai.axonops.cloud/"); err != nil {
+		if err := r.open(t, "https://dash.axonops.cloud/"); err != nil {
 			t.Fatalf("window %d: %v", i+1, err)
 		}
 	}
-	if err := r.open(t, "https://ai.axonops.cloud/"); !errors.Is(err, ErrWebviewBusy) {
+	if err := r.open(t, "https://dash.axonops.cloud/"); !errors.Is(err, ErrWebviewBusy) {
 		t.Fatalf("fifth window: %v", err)
 	}
 	r.win.closers[0]()
-	if err := r.open(t, "https://ai.axonops.cloud/"); err != nil {
+	if err := r.open(t, "https://dash.axonops.cloud/"); err != nil {
 		t.Fatalf("after a window closed: %v", err)
 	}
 }
@@ -234,13 +234,13 @@ func TestWebviewOpen_FailureFreesTheSlotAndHidesTheCause(t *testing.T) {
 	r := newWebviewRig(t, WindowMain, fakeSources{})
 	r.win.failWith = errors.New("gtk: /home/me/.config/secret")
 	for i := 0; i < webviewMaxWindows+1; i++ {
-		err := r.open(t, "https://ai.axonops.cloud/")
+		err := r.open(t, "https://dash.axonops.cloud/")
 		if !errors.Is(err, ErrWebviewFailed) || strings.Contains(err.Error(), "secret") {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
 	r.win.failWith = nil
-	if err := r.open(t, "https://ai.axonops.cloud/"); err != nil {
+	if err := r.open(t, "https://dash.axonops.cloud/"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -248,7 +248,7 @@ func TestWebviewOpen_FailureFreesTheSlotAndHidesTheCause(t *testing.T) {
 func TestWebviewOpen_WithoutAWindowMaker(t *testing.T) {
 	d := &Deps{WebviewSources: fakeSources{}}
 	svc := serviceOf(t, WindowMain, webviewGroup(d))
-	if _, err := invoke(t, svc, WebviewOpen, `{"url":"https://ai.axonops.cloud/"}`); !errors.Is(err, ErrWebviewFailed) {
+	if _, err := invoke(t, svc, WebviewOpen, `{"url":"https://dash.axonops.cloud/"}`); !errors.Is(err, ErrWebviewFailed) {
 		t.Fatal(err)
 	}
 }
@@ -279,7 +279,7 @@ func TestWebviewWindows_NoChannelIsOpenToThem(t *testing.T) {
 	}
 }
 
-func TestFrameOrigins_ExactAndWithoutTheAssistant(t *testing.T) {
+func TestFrameOrigins_AreExact(t *testing.T) {
 	a := allowedFrom(context.Background(), fakeSources{
 		urls:  []string{"https://axonops.example.org:8443", "https://axonops.example.org:8443", "http://plain.test", "http://localhost:3000", "axonops-saas"},
 		ports: []int{3000, 3000, 0, 70000, 3001},
@@ -307,14 +307,14 @@ func TestFrameOrigins_NothingSavedLeavesTheSaaSOrigin(t *testing.T) {
 	}
 }
 
-// The two built-in origins are the ones the renderer's constants name.
-func TestWebviewOrigins_MatchTheConstsFile(t *testing.T) {
+// The built-in origin is the one the renderer's constants name.
+func TestWebviewOrigin_MatchesTheConstsFile(t *testing.T) {
 	b, err := os.ReadFile("../../custom_modules/main/consts.js")
 	if err != nil {
 		t.Skip("renderer sources not present")
 	}
 	text := string(b)
-	for name, want := range map[string]string{"AIAssistantServer": AIOrigin, "DefaultURL": DashOrigin} {
+	for name, want := range map[string]string{"DefaultURL": DashOrigin} {
 		m := regexp.MustCompile(name + "\\s*:\\s*[`'\"](https://[^/`'\"]+)").FindStringSubmatch(text)
 		if m == nil || m[1] != want {
 			t.Errorf("%s: consts.js has %v, Go has %s", name, m, want)
@@ -323,9 +323,9 @@ func TestWebviewOrigins_MatchTheConstsFile(t *testing.T) {
 }
 
 func TestParseWebURL_ReturnsTheCheckedForm(t *testing.T) {
-	a := WebviewAllowed{Origins: []string{AIOrigin}}
-	got, err := a.Check("HTTPS://AI.Axonops.Cloud:443/chat?a=b#c")
-	if err != nil || got != "https://ai.axonops.cloud:443/chat?a=b#c" {
+	a := WebviewAllowed{Origins: []string{DashOrigin}}
+	got, err := a.Check("HTTPS://DASH.Axonops.Cloud:443/chat?a=b#c")
+	if err != nil || got != "https://dash.axonops.cloud:443/chat?a=b#c" {
 		t.Fatalf("%q %v", got, err)
 	}
 }

@@ -1003,10 +1003,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                               <ion-icon name="ai"></ion-icon>
                                               <span class="button-label"><span mulang="mode">mode</span>:</span>
                                               <span class="mode" style="margin-left: 7px;">CQL</span>
-                                              <div class="tooltip-info" style="transform: translateY(1px) translateX(5px);" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
-                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it" capitalize-first data-tippy-delay="[300, 0]">
-                                                <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
-                                              </div>
                                             </button>
                                             </div>
                                             <div class="session-action query-tracing" action="query-tracing">
@@ -1036,11 +1032,13 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                                 data-title data-mulang="consistency level (CL) controls how many replica nodes must acknowledge a read/write before success. Higher CLs increase data accuracy but reduce availability/performance, while lower CLs favor availability.[br][br]However, tolerance to failure does not mean inconsistent data. To guarantee strong consistency, use:[br][code]R + W > RF[/code][br](Read replicas + Write replicas > Replication Factor)[br][br]Example: With [code]RF=3[/code], using [code]QUORUM (2)[/code] for both reads and writes ensures strong consistency [code](2+2>3)[/code] while maintaining availability and tolerance to failure" capitalize-first data-tippy-delay="[300, 0]">
                                                 <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
                                               </div>
+                                              <span ${Modules.Consts.SerialConsistencySupported ? '' : 'hidden'}>
                                               <span class="badge rounded-pill badge-dark"><b serial></b></span>
                                               <div class="tooltip-info" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
                                                 data-title data-mulang="[p]This consistency choice only applies when using Light Weight Transactions (LWTs). Understanding SERIAL vs LOCAL_SERIAL[/p][ul][li][strong]SERIAL[/strong]: Enforces linearizable consistency across all datacenters, requiring consensus from all involved datacenters.[/li][li][strong]LOCAL_SERIAL[/strong]: Only enforces linearizable consistency within the local datacenter, which can be much faster in multi-datacenter deployments[/li][/ul][p]Recommended Consistency Level Combinations for LWTs[/p][table tooltiptable][thead][tr][th]Deployment Scenario[/th][th]Write Consistency Level[/th][th]Serial Consistency Level[/th][/tr][/thead][tbody][tr][td][strong]Multi-DC Strong Consistency[/strong][/td][td][code]EACH_QUORUM[/code][/td][td][code]SERIAL[/code][/td][/tr][tr][td][strong]Multi-DC High Performance[/strong][/td][td][code]LOCAL_QUORUM[/code][/td][td][code]LOCAL_SERIAL[/code][/td][/tr][tr][td][strong]Single-DC Clusters[/strong][/td][td][code]QUORUM[/code][/td][td][code]SERIAL[/code][/td][/tr][/tbody][/table]" capitalize-first data-tippy-delay="[300, 0]" data-tippy-maxWidth="590">
                                                 <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
                                               </div>
+                                              </span>
                                             </button>
                                             </div>
                                             </div>
@@ -1679,8 +1677,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         // Get the queries' tab MDB object
                         queryTracingTabObject = getElementMDBObject(queryTracingTab, 'Tab')
 
-                      // If the clicked session exists in the query tracing's container
-                      if (queriesContainer.children(`div.query[data-session-id="${sessionID}"]`).length != 0) {
+                      let shownTrace = () => queriesContainer.children(`div.query[data-session-id="${sessionID}"]`)
+
+                      // If the clicked session exists in the query tracing's container; an incomplete one is read again
+                      if (shownTrace().length != 0 && shownTrace().attr('data-incomplete') == undefined) {
                         try {
                           tracingButton.removeClass('perform-process')
                         } catch (e) {}
@@ -1695,15 +1695,31 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                         return
                       }
 
+                      let isRetry = shownTrace().length != 0
+
+                      shownTrace().find('button.retry-tracing').attr('disabled', '')
+
                       // Request to get query tracing result by passing the connection's and the session's IDs
                       Modules.Connections.getQueryTracingResult(connectionID, sessionID, (data) => {
                         try {
                           tracingButton.removeClass('perform-process')
                         } catch (e) {}
 
-                        // If the `result` value is `null` then the app wasn't able to get the query tracing result
-                        if (data == undefined || data?.result?.succes == false)
+                        // The trace has been closed while it was being read again
+                        if (isRetry && shownTrace().length == 0)
                           return
+
+                        let view = traceView(data)
+
+                        // The app wasn't able to get the query tracing result
+                        if (!view.shown) {
+                          shownTrace().find('button.retry-tracing').attr('disabled', null)
+
+                          return showToast(I18next.capitalize(I18next.t('query tracing')), I18next.capitalizeFirstLetter(I18next.t(traceNotices.failed)) + '.', 'failure')
+                        }
+
+                        // What was read before is replaced
+                        shownTrace().remove()
 
                         let result = [],
                           dataCenters = JSON.parse(connectionElement.attr('data-datacenters'))
@@ -1764,11 +1780,18 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                         // The query tracing's result UI structure
                         let element = `
-                                     <div class="query" data-session-id="${sessionID}">
+                                     <div class="query" data-session-id="${sessionID}" ${view.complete ? '' : 'data-incomplete="true"'}>
                                        <span class="badge rounded-pill badge-secondary id-time">#${sessionID} <ion-icon name="time"></ion-icon> ${formatTimeUUID(data.result.data.session.sessionId)}</span>
                                        <div class="delete-tracing">
                                          <button type="button" class="btn btn-sm btn-tertiary delete-tracing" data-mdb-ripple-color="light" data-tippy="tooltip" data-mdb-placement="left" data-mulang="delete tracing results" capitalize data-title>
                                            <ion-icon name="close"></ion-icon>
+                                         </button>
+                                       </div>
+                                       <div class="incomplete-tracing" style="padding: 10px 0;" ${view.complete ? 'hidden' : ''}>
+                                         <ion-icon name="info-circle-outline"></ion-icon>
+                                         <span mulang="${view.noticeKey}" capitalize-first></span>.
+                                         <button type="button" class="btn btn-secondary btn-sm retry-tracing" data-mdb-ripple-color="light" style="margin-left: 10px;">
+                                           <span mulang="try again" capitalize></span>
                                          </button>
                                        </div>
                                        <div class="sources" id="_${sourcesContainerID}">
@@ -1797,6 +1820,11 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
 
                         // Prepend the tracing's result to the container
                         queriesContainer.prepend($(element).show(function() {
+                          $(this).find('button.retry-tracing').click(() => clickEvent(true, sessionID))
+
+                          // Without events there are no charts and no table
+                          $(this).find('div.sources, div.info-left, div.info-right').toggle(!view.empty)
+
                           // Apply different actions once the UI element is created
                           {
                             // Show the query tracing's tab after 0.25s of creation
@@ -7204,10 +7232,10 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                           consistencyLevelsContainer.add(changeLevelsButton).addClass('show')
 
                           let allLevels = [],
-                            levelsTable = $(`<table><tr><th><ion-icon name="arrow-up-circle"></ion-icon>Standard</th><th><ion-icon name="arrow-up-circle"></ion-icon>Serial</th></tr></table>`)
+                            levelsTable = $(`<table><tr><th><ion-icon name="arrow-up-circle"></ion-icon>Standard</th>${Modules.Consts.SerialConsistencySupported ? '<th><ion-icon name="arrow-up-circle"></ion-icon>Serial</th>' : ''}</tr></table>`)
 
                           for (let i = 0; i < Modules.Consts.ConsistencyLevels.Regular.length; ++i)
-                            allLevels.push([Modules.Consts.ConsistencyLevels.Regular[i], Modules.Consts.ConsistencyLevels.Serial[i]])
+                            allLevels.push([Modules.Consts.ConsistencyLevels.Regular[i], Modules.Consts.SerialConsistencySupported ? Modules.Consts.ConsistencyLevels.Serial[i] : undefined])
 
                           for (let levels of allLevels) {
                             let serialElement = levels[1] == undefined ? '' : `<div class="level ${activeSessionsConsistencyLevels[activeConnectionID].serial == levels[1] ? 'selected' : ''}" data-type="serial" data-level-name="${levels[1]}">${levels[1]}</div>`
@@ -7217,9 +7245,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                        <td type="standard">
                                          <div class="level ${activeSessionsConsistencyLevels[activeConnectionID].standard == levels[0] ? 'selected' : ''}" data-type="standard" data-level-name="${levels[0]}">${levels[0]}</div>
                                        </td>
-                                       <td type="serial">
-                                         ${serialElement}
-                                       </td>
+                                       ${Modules.Consts.SerialConsistencySupported ? `<td type="serial">${serialElement}</td>` : ''}
                                      </tr>`)
                           }
 
@@ -7270,7 +7296,7 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                             if (currentLevels.standard != setLevels.standard)
                               statement = `CONSISTENCY ${setLevels.standard};`
 
-                            if (currentLevels.serial != setLevels.serial)
+                            if (Modules.Consts.SerialConsistencySupported && currentLevels.serial != setLevels.serial)
                               statement = `${statement}${statement.length > 0 ? OS.EOL : ''}SERIAL CONSISTENCY ${setLevels.serial};`
 
                             if (statement.length <= 0)

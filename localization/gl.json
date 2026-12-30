@@ -5,8 +5,6 @@
     "translation": {
       "$data-connection scripts execution": "Execución de scripts de conexión $data",
       "add folder": "add folder",
-      "AI assistant is being initialized": "O asistente de IA está a ser inicializado",
-      "AI assistant": "asistente IA",
       "AxonOps Integration": "Integración AxonOps",
       "AxonOps Workbench is open source and using it with AxonOps is completely optional. Visit the AxonOps website $data for more details on monitoring and operations for Apache Cassandra® and Kafka® clusters": "AxonOps Workbench é código aberto e o seu uso con AxonOps é completamente opcional. Visita o sitio web de AxonOps $data para máis detalles sobre monitorización e operacións de clústers Apache Cassandra® e Kafka®",
       "AxonOps cluster name": "nome do clúster AxonOps",
@@ -94,7 +92,6 @@
       "affected rows count": "número de filas afectadas",
       "aggregate functions": "funcións de agregación",
       "ago": "hai",
-      "ai assistant": "Asistente de IA",
       "all $data-connection scripts of connection [b]$data[/b] have been successfully executed": "Todos os scripts de conexión $data de conexión [b]$data[/b] foron executados con éxito",
       "all $data-connection scripts of the connection have been successfully executed": "Todos os scripts de conexión $data da conexión foron executados con éxito",
       "all files": "todos os ficheiros",
@@ -296,7 +293,6 @@
       "edit workspace": "editar espazo de traballo",
       "enable [code]ALLOW FILTERING[/code] keyword": "activar palabra clave [code]ALLOW FILTERING[/code]",
       "enable connection with SSL": "Activar a conexión con SSL",
-      "enable the AI assistant feature for Cassandra and related topics": "activa a función de asistente de IA para Cassandra e temas relacionados",
       "enter the URL of your self-hosted AxonOps server. This allows you to connect to an AxonOps instance running in your own infrastructure or private cloud": "introduce o URL do teu servidor de AxonOps autoxestionado. Isto permíteche conectarte a unha instancia de AxonOps que se executa na túa propia infraestrutura ou nube privada",
       "enter your AxonOps connection details below to enable seamless integration. This allows you to view dashboards, make API calls, and manage your AxonOps environment directly from Workbench": "introduce os teus detalles de conexión de AxonOps abaixo para habilitar unha integración sen interrupcións. Isto permíteche ver cadros de mando, facer chamadas á API e xestionar o teu contorno de AxonOps directamente desde Workbench",
       "enter": "Entrar",
@@ -734,7 +730,11 @@
       "you've the latest version": "tes a última versión",
       "zoom in": "Zoom en",
       "zoom out": "Zoom out",
-      "zoom reset": "Restablecemento de zoom"
+      "zoom reset": "Restablecemento de zoom",
+      "this trace is incomplete; the cluster was still writing it when it was read": "esta traza está incompleta; o clúster aínda a estaba escribindo cando se leu",
+      "the cluster has not written this trace yet": "o clúster aínda non escribiu esta traza",
+      "the trace could not be read": "non se puido ler a traza",
+      "try again": "tentar de novo"
     }
   }
 }

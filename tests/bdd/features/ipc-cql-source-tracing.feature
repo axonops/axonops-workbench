@@ -56,6 +56,28 @@ Feature: File runs, their stop button and query traces behind the pty channels
   Scenario: A trace with more events than a reply may carry is cut
     When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110003"}
     Then the reply on "connection:query-tracing:req9" has 1000 entries at "result.data.events"
+    And the reply on "connection:query-tracing:req9" has "result.data.complete" equal to true
+
+  Scenario: A trace that is written late is waited for
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"8f1a6b40-0000-11ef-8000-0242ac110005"}
+    Then the reply on "connection:query-tracing:req9" has "result.data.complete" equal to true
+    And the reply on "connection:query-tracing:req9" has 2 entries at "result.data.events"
+
+  Scenario Outline: A trace that is not complete at the deadline is answered as such
+    Given a config file containing:
+      """
+      [limit]
+      traceWaitSeconds=1
+      """
+    When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"<session>"}
+    Then the reply on "connection:query-tracing:req9" has "result.data.complete" equal to false
+    And the reply on "connection:query-tracing:req9" has "result.data.session.sessionId" equal to "<session>"
+    And the reply on "connection:query-tracing:req9" has <events> entries at "result.data.events"
+
+    Examples:
+      | session                              | events |
+      | 8f1a6b40-0000-11ef-8000-0242ac110006 | 1      |
+      | 8f1a6b40-0000-11ef-8000-0242ac110009 | 0      |
 
   Scenario Outline: A trace that cannot be given is the empty answer
     When the main window sends "pty:query-tracing" with the payload {"id":"req9","connectionID":"connection-aaaa111111","sessionID":"<session>"}
@@ -64,7 +86,6 @@ Feature: File runs, their stop button and query traces behind the pty channels
 
     Examples:
       | session                              |
-      | 8f1a6b40-0000-11ef-8000-0242ac110009 |
       | 8f1a6b40-0000-11ef-8000-0242ac110004 |
 
   Scenario Outline: A session ID that is not a UUID never reaches the cluster

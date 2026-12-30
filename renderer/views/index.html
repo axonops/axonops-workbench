@@ -54,7 +54,7 @@
 <body>
   <!-- The body container
   Contains all essential elements of the UI
-  The body is separated into left and right sides, a hidden area to show extra features like the AI assistant, and different modals/dialogs -->
+  The body is separated into left and right sides, a hidden area to show extra features like the notifications center, and different modals/dialogs -->
   <div class="body">
     <!-- The left side (main.left) -->
     <div class="main left">
@@ -108,18 +108,6 @@
         <div class="navigation">
           <!-- Sections which alike in purpose or content are grouped in a `group` container -->
           <div class="group">
-            <!-- The AI assistant
-            Users can ask questions about Apache Cassandra, AxonOps, and related topics -->
-            <div class="item" action="ai" data-tippy="tooltip" data-mdb-placement="right" data-mulang="AI assistant" data-title capitalize>
-              <div class="sub-content btn" data-mdb-ripple-color="dark">
-                <ion-icon name="brain"></ion-icon>
-              </div>
-              <!-- The AI assistant is answering a question -->
-              <div class="answering">
-                <img src="../assets/lottie/answering.gif" background="transparent" autoplay loop speed="1.75">
-              </div>
-            </div>
-
             <!-- Help and app's documentation
             It redirects the user to a fixed AxonOps documentation link -->
             <div class="item" action="help" data-tippy="tooltip" data-mdb-placement="right" data-mulang="help and documentation" capitalize data-title>
@@ -233,75 +221,8 @@
     </div>
 
     <!-- The hidden area
-    Some of the features are set in this container like AI Assistant and Notifications Center -->
+    The notifications center is set in this container -->
     <div class="main hidden-area">
-      <!-- The AI assistant container where the user can benefit from this feature
-      The content is separated into three parts:
-      First is the questions and their answers' container
-      Second is the question text area and ask button container
-      And finally, the loading container -->
-      <div class="content ai-assistant not-initialized">
-        <div class="loading-page">
-          <svg l-square viewBox="0 0 35 35" height="30" width="30" style="--uib-size: 30px; --uib-color: #777777; --uib-speed: 0.9s; --uib-bg-opacity: 0.1;">
-            <rect class="track" x="2.5" y="2.5" fill="none" stroke-width="3px" width="32.5" height="32.5" />
-            <rect class="car" x="2.5" y="2.5" fill="none" stroke-width="3px" width="32.5" height="32.5" pathlength="100" />
-          </svg>
-        </div>
-
-        <!-- Integrate the AxonOps AI using `webview` tag -->
-        <webview style="height: calc(100% - 30px); bottom: auto;" class="animate-hide" id="ai_assistant_webview" nodeIntegrationInSubFrames nodeintegration allowpopups></webview>
-
-        <div class="more-list-bg"></div>
-
-        <div class="webview-navigation">
-          <div class="nav" action="back">
-            <button type="button" class="btn btn-tertiary btn-sm disabled" data-mdb-ripple-color="light">
-              <ion-icon name="arrow-up"></ion-icon> <span mulang="back" capitalize></span>
-            </button>
-          </div>
-          <div class="nav" action="more">
-            <button type="button" class="btn btn-tertiary btn-sm" style="padding-right: 20px;" data-mdb-ripple-color="light">
-              <ion-icon name="more-h"></ion-icon> <span mulang="more" capitalize></span>
-            </button>
-          </div>
-          <div class="nav" action="forward">
-            <button type="button" class="btn btn-tertiary btn-sm disabled" data-mdb-ripple-color="light">
-              <ion-icon name="arrow-up"></ion-icon> <span mulang="forward" capitalize></span>
-            </button>
-          </div>
-        </div>
-        <div class="webview-more-actions">
-          <div class="nav" action="refresh">
-            <button type="button" class="btn btn-tertiary btn-sm" data-mdb-ripple-color="light">
-              <ion-icon name="refresh"></ion-icon> <span mulang="refresh" capitalize></span>
-            </button>
-          </div>
-          <div class="nav" action="logout">
-            <button type="button" class="btn btn-tertiary btn-sm" data-mdb-ripple-color="light">
-              <ion-icon name="logout"></ion-icon> <span mulang="logout" capitalize></span>
-            </button>
-          </div>
-        </div>
-
-        <!-- The loading container of the AI Assistant
-        The app waits for authentication from the server in which AI assistant has been deployed in -->
-        <div class="loading">
-          <div class="animate-hide">
-            <div class="sub-content">
-              <img class="gif" src="../assets/lottie/brain.gif" style="height: -webkit-fill-available;">
-              <div class="loading-text">
-                <span mulang="AI assistant is being initialized"></span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Saved questions are being loaded -->
-        <div class="loading-questions">
-          <img src="../assets/lottie/loading-questions.gif">
-        </div>
-      </div>
-
       <!-- The notifications center where missed notifications/toasts can be found here -->
       <div class="content notifications-center _empty">
         <!-- The container of all missed notifications -->
@@ -1658,26 +1579,6 @@
                       <div class="form-helper">
                         <span mulang="default" capitalize></span>: <span mulang="your username in the host" capitalize-first></span>.
                       </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="row flex margin-bottom more-margin flex-advanced ai-assistant-feature">
-                  <div class="col-md-3">
-                    <div>
-                      <span mulang="AI assistant" capitalize></span>:
-                    </div>
-                  </div>
-                  <div class="col-md-9">
-                    <div class="form-check">
-                      <input class="form-check-input" type="checkbox" id="enableAIAssistant" no-color>
-                      <label class="form-check-label" style="display: inline;" for="enableAIAssistant">
-                        <span mulang="enable the AI assistant feature for Cassandra and related topics" capitalize-first></span>.
-                      </label>
-                    </div>
-                    <div class="small-hint no-select">
-                      <small>
-                        <span mulang="this update needs an app restart" capitalize-first></span>.
-                      </small>
                     </div>
                   </div>
                 </div>

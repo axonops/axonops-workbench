@@ -18,9 +18,6 @@
   "custom_modules/renderer/update.js": {
     "require": 1
   },
-  "renderer/js/events/common/navigation.js": {
-    "webview": 4
-  },
   "renderer/js/events/connections/events-get-connections.js": {
     "webview": 3
   },
@@ -39,8 +36,5 @@
     "fs_sync": 1,
     "require": 1,
     "webview": 1
-  },
-  "renderer/views/index.html": {
-    "webview": 2
   }
 }

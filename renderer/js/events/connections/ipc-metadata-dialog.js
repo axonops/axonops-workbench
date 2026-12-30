@@ -8500,7 +8500,7 @@
     $('input[type="radio"][name="lwtDeleteOptions"]').on('change', function() {
       $('#deleteTimestamp').attr('disabled', $(this).attr('id') == 'deleteNoSelectOption' ? null : '')
 
-      if ($(this).attr('id') == 'deleteNoSelectOption') {
+      if ($(this).attr('id') == 'deleteNoSelectOption' || !Modules.Consts.SerialConsistencySupported) {
         $('#rightClickActionsMetadata').find('div[consistency="write"]').removeClass('col-md-6').addClass('col-md-12')
 
         $('#rightClickActionsMetadata').find('div[consistency="serial"]').hide()
@@ -9229,14 +9229,7 @@
             if (lwtOption == 'insertNoSelectOption')
               throw 0
 
-            let serialLevel = $('#insertSerialConsistencyLevel').val()
-
-            serialConsistencyLevel = `SERIAL CONSISTENCY ${serialLevel};`
-
-            if (serialLevel == activeSessionsConsistencyLevels[activeConnectionID].serial)
-              serialConsistencyLevel = `-- ${serialConsistencyLevel} Note: CQL session already using this CL`
-
-            serialConsistencyLevel = `${serialConsistencyLevel}` + OS.EOL
+            serialConsistencyLevel = serialConsistencyCommand(Modules.Consts.SerialConsistencySupported, $('#insertSerialConsistencyLevel').val(), activeSessionsConsistencyLevels[activeConnectionID].serial, OS.EOL)
           } catch (e) {}
 
           let statement =
@@ -10121,14 +10114,7 @@
             if (lwtOption == 'deleteNoSelectOption')
               throw 0
 
-            let serialLevel = $('#deleteSerialConsistencyLevel').val()
-
-            serialConsistencyLevel = `SERIAL CONSISTENCY ${serialLevel};`
-
-            if (serialLevel == activeSessionsConsistencyLevels[activeConnectionID].serial)
-              serialConsistencyLevel = `-- ${serialConsistencyLevel} Note: CQL session already using this CL`
-
-            serialConsistencyLevel = `${serialConsistencyLevel}` + OS.EOL
+            serialConsistencyLevel = serialConsistencyCommand(Modules.Consts.SerialConsistencySupported, $('#deleteSerialConsistencyLevel').val(), activeSessionsConsistencyLevels[activeConnectionID].serial, OS.EOL)
           } catch (e) {}
 
           try {
@@ -10633,14 +10619,7 @@
             if (lwtOption == 'updateNoSelectOption')
               throw 0
 
-            let serialLevel = $('#updateSerialConsistencyLevel').val()
-
-            serialConsistencyLevel = `SERIAL CONSISTENCY ${serialLevel};`
-
-            if (serialLevel == activeSessionsConsistencyLevels[activeConnectionID].serial)
-              serialConsistencyLevel = `-- ${serialConsistencyLevel} Note: CQL session already using this CL`
-
-            serialConsistencyLevel = `${serialConsistencyLevel}` + OS.EOL
+            serialConsistencyLevel = serialConsistencyCommand(Modules.Consts.SerialConsistencySupported, $('#updateSerialConsistencyLevel').val(), activeSessionsConsistencyLevels[activeConnectionID].serial, OS.EOL)
           } catch (e) {}
 
           let statement =
@@ -10714,7 +10693,7 @@
       $('input[type="radio"][name="lwtInsertOptions"]').on('change', function() {
         $('#insertionTimestamp').attr('disabled', $(this).attr('id') == 'insertNoSelectOption' ? null : '')
 
-        if ($(this).attr('id') == 'insertNoSelectOption') {
+        if ($(this).attr('id') == 'insertNoSelectOption' || !Modules.Consts.SerialConsistencySupported) {
           $('#rightClickActionsMetadata').find('div[insert-consistency="write"]').removeClass('col-md-6').addClass('col-md-12')
 
           $('#rightClickActionsMetadata').find('div[insert-consistency="serial"]').hide()
@@ -10734,7 +10713,7 @@
       $('input[type="radio"][name="lwtUpdateOptions"]').on('change', function() {
         $('#updateTimestamp').attr('disabled', $(this).attr('id') == 'updateNoSelectOption' ? null : '')
 
-        if ($(this).attr('id') == 'updateNoSelectOption') {
+        if ($(this).attr('id') == 'updateNoSelectOption' || !Modules.Consts.SerialConsistencySupported) {
           $('#rightClickActionsMetadata').find('div[update-consistency="write"]').removeClass('col-md-6').addClass('col-md-12')
 
           $('#rightClickActionsMetadata').find('div[update-consistency="serial"]').hide()

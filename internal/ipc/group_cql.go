@@ -126,12 +126,16 @@ func cqlGroup(d *Deps) []Entry {
 		pending:  map[cqlKey]context.CancelFunc{},
 		tests:    map[cqlKey]*cqlTest{},
 
-		traceWait: traceWait,
+		traceWait:     traceWait,
+		traceDeadline: traceDeadlineOf(nil),
 	}
 	// A nil service pointer in an interface is not a nil interface: keep the
 	// fields nil when there is no service, so a missing one is a refusal.
 	if d.CQL != nil {
 		h.cql = d.CQL
+	}
+	if d.Config != nil {
+		h.traceDeadline = traceDeadlineOf(d.Config)
 	}
 	if d.SSHTunnel != nil {
 		h.tunnels = d.SSHTunnel
@@ -185,7 +189,6 @@ type cqlSession struct {
 	// What the cqlsh shell commands set (see group_cql_shell.go).
 	tracing     bool
 	consistency string // empty is the session's own level
-	serial      string
 	pagingOff   bool
 	keyspace    string // what USE set; empty until one ran
 }
@@ -225,8 +228,10 @@ type cqlHandlers struct {
 	// refused with a fixed text.
 	xfer transferAPI
 
-	// traceWait is the pause between reads of a trace that is not written yet.
-	traceWait time.Duration
+	// traceWait is the first pause between reads of a trace that is not
+	// complete yet, and traceDeadline how long it is asked for in all.
+	traceWait     time.Duration
+	traceDeadline func(context.Context) time.Duration
 }
 
 func (h *cqlHandlers) entries() []Entry {
@@ -260,10 +265,10 @@ func (h *cqlHandlers) entries() []Entry {
 		[]string{"pty:connection-status:*"}, connect, open, closeT, closeS, decrypt, encr, kget, kset, kdel, read, write, rmTree)
 	createSpec.Note = "the saved connection is read here by workspace and connection ID; SSH works with a password or key content kept with the connection; secrets typed in the connect prompt ride along as credentials, used once and never kept; TLS files are those kept with the connection, or references from files:stage; a key or TLS file that an earlier version saved as a path is read from the saved connection and kept encrypted; ${NAME} placeholders in the saved connection are filled from the saved variables; a DataStax Astra DB connection saved by the Electron release is refused"
 	cmdSpec := spec(PtyCommand, KindSend, cqlMaxCommand, cqlExecTimeout, []string{"pty:data:*", "cql:file:execute:data:*"}, exec)
-	cmdSpec.Note = "one statement. TRACING, CONSISTENCY, SERIAL CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
+	cmdSpec.Note = "one statement. TRACING, CONSISTENCY and PAGING are cqlsh shell commands answered here in cqlsh's words " +
 		"and kept per session: the consistency level and the page size go with the statements that follow, and with tracing on each statement " +
-		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with; the serial level is kept and reported but " +
-		"cqlai cannot send it. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
+		"is traced and its output carries data.traceSessionId, which the trace button of the block asks pty:query-tracing with. SERIAL CONSISTENCY answers " +
+		"'not available in this build', as cqlai cannot send the level. COPY table [(columns)] TO|FROM 'grant:<token>'|STDOUT [WITH options] is run here as a job of the session " +
 		"(the answer comes on pty:data:<id>, with progress lines first); the file is a dialog grant, a path is refused, STDIN is refused. " +
 		"CAPTURE, SHOW, LOGIN, CLEAR, EXPAND, SOURCE and HELP answer a fixed 'not available in this build' text; " +
 		"DESCRIBE and USE are answered in Go from the cqlai lists (group_cql_describe.go); the forms listed in the QA matrix that cqlai cannot give answer a fixed text. With isSourceCommand the cmd is a file grant, 'grant:<token>': the file is split in " +
@@ -280,8 +285,9 @@ func (h *cqlHandlers) entries() []Entry {
 		"and answers {output: {success, cancelled}}; the answer is the same when the session has nothing running or does not exist"
 	traceSpec := spec(PtyQueryTracing, KindSend, 1<<10, metadataTimeout, []string{"connection:query-tracing:*"}, "cqlai.Service.QueryTrace")
 	traceSpec.Note = "the trace session the page names (a UUID from data.traceSessionId of a traced statement) is read from system_traces " +
-		"as {result: {success, data: {session, events}}, connectionID}, events in Cassandra's order and capped; a session ID that is " +
-		"not a UUID, a trace not written or not found, or a failed read answers null, which the page takes as no result. " +
+		"as {result: {success, data: {session, events}}, connectionID}, events in Cassandra's order and capped. A trace that is not written, or not closed by its coordinator, " +
+		"is asked for again for limit.traceWaitSeconds (10 by default, 60 at most); what is there then is answered with data.complete false. " +
+		"A session ID that is not a UUID or a failed read answers null, which the page takes as no result. " +
 		"The session summary leaves out the client address and the statement parameters"
 	return append([]Entry{
 		Handle(testSpec, h.testConnection),
@@ -1218,24 +1224,68 @@ func (h *cqlHandlers) statementOutput(ctx context.Context, c Call, p commandPayl
 	return resultOutput(stmt, res)
 }
 
+// traceDeadlineOf reads limit.traceWaitSeconds, whole seconds from 1 to 60.
+// Anything else is the default.
+func traceDeadlineOf(cfg interface {
+	Get(ctx context.Context, section, key string) (value string, found bool, err error)
+}) func(context.Context) time.Duration {
+	return func(ctx context.Context) time.Duration {
+		if cfg == nil {
+			return defaultTraceDeadline
+		}
+		v, _, err := cfg.Get(ctx, "limit", "traceWaitSeconds")
+		if err != nil {
+			return defaultTraceDeadline
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < 1 || n > int(maxTraceDeadline/time.Second) {
+			return defaultTraceDeadline
+		}
+		return time.Duration(n) * time.Second
+	}
+}
+
 // readTrace reads a trace session. Cassandra writes a trace after it has
-// answered, so one that is not there yet is asked for again a few times.
+// answered, so one that is not complete is asked for again until the deadline;
+// what was read by then is returned, not Complete. It fails when the session
+// was busy with statements all along, as that says nothing about the trace.
 func (h *cqlHandlers) readTrace(ctx context.Context, id, traceID string) (cqlai.QueryTrace, error) {
-	var (
-		t   cqlai.QueryTrace
-		err error
-	)
-	for i := 0; i < traceAttempts; i++ {
-		if t, err = h.cql.QueryTrace(ctx, id, traceID); err == nil || !errors.Is(err, cqlai.ErrNoTrace) {
-			return t, err
+	last := cqlai.QueryTrace{Session: cqlai.TraceSession{SessionID: traceID}, Events: []cqlai.TraceEvent{}}
+	deadline := time.Now().Add(h.traceDeadline(ctx))
+	rctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	read := false
+	for pause := h.traceWait; ; pause = min(2*pause, traceMaxWait) {
+		t, err := h.cql.QueryTrace(rctx, id, traceID)
+		switch {
+		case err == nil && t.Complete:
+			return t, nil
+		case ctx.Err() != nil:
+			return cqlai.QueryTrace{}, ctx.Err()
+		case err == nil:
+			last, read = t, true
+		case errors.Is(err, cqlai.ErrNoTrace):
+			read = true
+		case !errors.Is(err, cqlai.ErrBusy):
+			// A failure, or the deadline in the middle of a read.
+			if len(last.Events) > 0 || read && rctx.Err() != nil {
+				return last, nil
+			}
+			return cqlai.QueryTrace{}, err
+		}
+		left := time.Until(deadline)
+		if left <= 0 {
+			if !read {
+				return cqlai.QueryTrace{}, err
+			}
+			return last, nil
 		}
 		select {
 		case <-ctx.Done():
 			return cqlai.QueryTrace{}, ctx.Err()
-		case <-time.After(h.traceWait):
+		case <-time.After(min(pause, left)):
 		}
 	}
-	return t, err
 }
 
 // sourceText is what a refused file run says. cqlai splits and runs the
@@ -1306,8 +1356,9 @@ type tracingResult struct {
 
 // queryTracing answers the trace button of a block: the trace session the
 // statement's output named, as the events and the session summary the tracing
-// tab draws. Anything else, a session ID that is not a UUID, a trace the
-// cluster does not hold, an oversize or failed read, is the empty answer (null)
+// tab draws. A trace that is not complete at the deadline, or not there at all,
+// is answered as such, with the events there are. Anything else, a session ID
+// that is not a UUID, an oversize or failed read, is the empty answer (null)
 // the page takes as no result; nothing of the cluster's error is passed on.
 func (h *cqlHandlers) queryTracing(ctx context.Context, c Call, p tracingPayload) (Result, error) {
 	if !cqlIDRe.MatchString(p.ID) || !cqlIDRe.MatchString(p.ConnectionID) {
@@ -1323,7 +1374,7 @@ func (h *cqlHandlers) queryTracing(ctx context.Context, c Call, p tracingPayload
 		return empty, nil
 	}
 	t, err := h.readTrace(ctx, s.id, strings.ToLower(p.SessionID))
-	if err != nil || len(t.Events) == 0 {
+	if err != nil {
 		return empty, nil
 	}
 	return Result{Replies: []Reply{{Channel: channel, Payload: tracingReply{

@@ -131,7 +131,8 @@
         type: column.cql_type
       })),
       writeConsistencyLevel = `-- CONSISTENCY ${activeSessionsConsistencyLevels[activeConnectionID].standard} Note: CQL session already using this CL`,
-      serialConsistencyLevel = `-- SERIAL CONSISTENCY ${activeSessionsConsistencyLevels[activeConnectionID].serial} Note: CQL session already using this CL`,
+      serialLevel = activeSessionsConsistencyLevels[activeConnectionID].serial,
+      serialConsistencyLevel = serialConsistencyCommand(Modules.Consts.SerialConsistencySupported, serialLevel, serialLevel, OS.EOL),
       statements = [],
       fieldsNames = tableColumns.map((column, index) => `    ${addDoubleQuotes(column.name)}${(index + 1) >= tableColumns.length ? '' : ','} -- ${column.type}`)
 
@@ -189,7 +190,7 @@
     }
 
     let statement =
-      writeConsistencyLevel + OS.EOL + serialConsistencyLevel + OS.EOL +
+      writeConsistencyLevel + OS.EOL + serialConsistencyLevel +
       statements.join(OS.EOL + OS.EOL)
 
     try {

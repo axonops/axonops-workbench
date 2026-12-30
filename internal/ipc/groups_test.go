@@ -281,7 +281,7 @@ func TestKeychain_KeytarCalls(t *testing.T) {
 		t.Fatalf("find = %v, %v", v, err)
 	}
 	// Missing is null, as keytar answers.
-	if v, err := call(KeytarFind, `{"service":"AxonOpsWorkbenchAIAssistant","account":""}`); err != nil || string(v.(json.RawMessage)) != "null" {
+	if v, err := call(KeytarFind, `{"service":"AxonOpsWorkbenchContentProtection","account":""}`); err != nil || string(v.(json.RawMessage)) != "null" {
 		t.Fatalf("find missing = %v, %v", v, err)
 	}
 	// One entry per connection in the secrets slot; the account is the ID.

@@ -76,8 +76,6 @@ let tableDefaultMetadataEntries = [{
 ]
 
 const Constants = {
-  // When set to `false`, the AI assistant will be completely hidden in the UI, and no way to interact with it
-  EnableAIAssistant: false,
   AxonOpsIntegration: {
     DefaultURL: `https://dash.axonops.cloud`,
     Patterns: {
@@ -89,8 +87,6 @@ const Constants = {
   URLS: {
     Workbench: 'https://github.com/axonops/axonops-workbench',
     Binaries: 'https://github.com/axonops/axonops-workbench-cqlsh',
-    // The host server where the AI assistant's Python project is running
-    AIAssistantServer: 'https://ai.axonops.cloud/chat',
     /**
      * A server that accepts the crash reports' POST requests
      * The crash reporter project is hosted on GitHub
@@ -128,6 +124,8 @@ const Constants = {
     Regular: ['ANY', 'LOCAL_ONE', 'ONE', 'TWO', 'THREE', 'QUORUM', 'LOCAL_QUORUM', 'EACH_QUORUM', 'ALL'],
     Serial: ['SERIAL', 'LOCAL_SERIAL']
   },
+  // cqlai has no way to send the serial level (axonops/cqlai#279); the UI doesn't offer it until it has
+  SerialConsistencySupported: false,
   CQLSHDestructiveCommands: ['DELETE', 'DROP', 'TRUNCATE', 'INSERT', 'UPDATE',
     'ALTER', 'BATCH', 'CREATE', 'GRANT', 'REVOKE'
   ],

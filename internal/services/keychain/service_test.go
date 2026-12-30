@@ -39,7 +39,6 @@ func TestService_SlotsUseKeytarNames(t *testing.T) {
 		{SlotVarsManifest, "", "AxonOpsWorkbenchVarsManifest", "content"},
 		{SlotVarsValues, "", "AxonOpsWorkbenchVarsValues", "content"},
 		{SlotContentProtection, "", "AxonOpsWorkbenchContentProtection", "value"},
-		{SlotAIAssistant, "", "AxonOpsWorkbenchAIAssistant", "value"},
 	}
 	for _, c := range cases {
 		t.Run(c.slot, func(t *testing.T) {
@@ -78,7 +77,8 @@ func TestService_Refusals_NeverReachTheStore(t *testing.T) {
 		{"set unknown slot", func() error { return s.Set(ctx, "nope", "", "v") }, ErrInvalidSlot},
 		{"delete unknown slot", func() error { return s.Delete(ctx, "nope", "x") }, ErrInvalidSlot},
 		{"fixed slot with id", func() error { _, e := s.Get(ctx, SlotVarsValues, "x"); return e }, ErrInvalidSlot},
-		{"set fixed slot with id", func() error { return s.Set(ctx, SlotAIAssistant, "x", "v") }, ErrInvalidSlot},
+		{"set fixed slot with id", func() error { return s.Set(ctx, SlotContentProtection, "x", "v") }, ErrInvalidSlot},
+		{"slot of the removed assistant", func() error { _, e := s.Get(ctx, "aiAssistant", ""); return e }, ErrInvalidSlot},
 		{"delete fixed slot", func() error { return s.Delete(ctx, SlotVarsValues, "") }, ErrInvalidSlot},
 		{"empty id", func() error { _, e := s.Get(ctx, SlotClusterSecrets, ""); return e }, ErrInvalidID},
 		{"slash in id", func() error { _, e := s.Get(ctx, SlotClusterSecrets, "a/b"); return e }, ErrInvalidID},

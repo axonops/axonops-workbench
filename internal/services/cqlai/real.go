@@ -654,8 +654,10 @@ func (r *realSession) QueryTrace(ctx context.Context, traceID string) (QueryTrac
 		out        = QueryTrace{Events: []TraceEvent{}}
 		coord, req string
 		command    string
-		duration   int
-		started    time.Time
+		// The coordinator writes the duration when it closes the trace; it is
+		// null until then.
+		duration *int
+		started  time.Time
 	)
 	err = r.s.Query("SELECT coordinator, duration, request, command, started_at FROM system_traces.sessions WHERE session_id = ?", id).
 		Consistency(gocql.LocalOne).WithContext(ctx).Scan(&coord, &duration, &req, &command, &started)
@@ -666,8 +668,11 @@ func (r *realSession) QueryTrace(ctx context.Context, traceID string) (QueryTrac
 		return QueryTrace{}, execError(err)
 	}
 	out.Session = TraceSession{
-		SessionID: id.String(), Command: command, Coordinator: coord, Duration: int64(duration),
+		SessionID: id.String(), Command: command, Coordinator: coord,
 		StartedAt: started.Format(time.RFC3339Nano), Request: req,
+	}
+	if duration != nil {
+		out.Complete, out.Session.Duration = true, int64(*duration)
 	}
 	iter := r.s.Query("SELECT activity, source, source_elapsed, event_id, thread, source_port FROM system_traces.events WHERE session_id = ? LIMIT ?",
 		id, maxTraceEvents+1).Consistency(gocql.LocalOne).IterContext(ctx)

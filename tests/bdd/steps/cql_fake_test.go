@@ -364,12 +364,16 @@ func (s *cqlSession) Use(ctx context.Context, keyspace string) error {
 }
 
 // The trace sessions the cluster holds, by ID: one with three events, one with
-// more than a reply may carry, and one whose read fails with an error that
-// names a host. Any other ID is a trace the cluster does not have.
+// more than a reply may carry, one whose read fails with an error that names a
+// host, one that is written while it is asked for (nothing at the first two
+// reads, one event at the next two, then all) and one that the coordinator
+// never closes. Any other ID is a trace the cluster does not have.
 const (
 	traceSessionOK   = "8f1a6b40-0000-11ef-8000-0242ac110002"
 	traceSessionBig  = "8f1a6b40-0000-11ef-8000-0242ac110003"
 	traceSessionFail = "8f1a6b40-0000-11ef-8000-0242ac110004"
+	traceSessionLate = "8f1a6b40-0000-11ef-8000-0242ac110005"
+	traceSessionOpen = "8f1a6b40-0000-11ef-8000-0242ac110006"
 )
 
 func (s *cqlSession) QueryTrace(ctx context.Context, traceID string) (cqlai.QueryTrace, error) {
@@ -378,8 +382,9 @@ func (s *cqlSession) QueryTrace(ctx context.Context, traceID string) (cqlai.Quer
 	}
 	s.c.mu.Lock()
 	s.c.traceReads = append(s.c.traceReads, traceID)
+	reads := len(s.c.traceReads)
 	s.c.mu.Unlock()
-	t := cqlai.QueryTrace{Session: cqlai.TraceSession{
+	t := cqlai.QueryTrace{Complete: true, Session: cqlai.TraceSession{
 		SessionID: traceID, Coordinator: "10.0.0.1", Duration: 1200, StartedAt: "2026-12-05T10:00:00Z", Request: "Execute CQL3 query",
 	}}
 	ev := func(i int, activity string, elapsed int64) cqlai.TraceEvent {
@@ -395,6 +400,17 @@ func (s *cqlSession) QueryTrace(ctx context.Context, traceID string) (cqlai.Quer
 		for i := 0; i < 1500; i++ {
 			t.Events = append(t.Events, ev(i, "Merging data from memtables", int64(i)))
 		}
+	case traceSessionLate:
+		if reads <= 2 {
+			return cqlai.QueryTrace{}, cqlai.ErrNoTrace
+		}
+		t.Events = []cqlai.TraceEvent{ev(1, "Parsing statement", 41)}
+		if t.Complete = reads > 4; t.Complete {
+			t.Events = append(t.Events, ev(2, "Read 1 live rows", 310))
+		}
+	case traceSessionOpen:
+		t.Complete = false
+		t.Events = []cqlai.TraceEvent{ev(1, "Parsing statement", 41)}
 	case traceSessionFail:
 		return cqlai.QueryTrace{}, errors.New("read of system_traces on db-secret.internal failed")
 	default:

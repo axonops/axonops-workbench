@@ -168,10 +168,11 @@ Not carried over:
 |---------|-------|
 | DataStax Astra DB | Removed; Astra DB connections saved by the Electron release are listed but refuse to connect, so delete them |
 | Command line mode ([docs/cli.md](docs/cli.md)) | `--version` and `--help` only; the other commands exit with status 2 and a message |
-| CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
+| CQL shell commands `CAPTURE`, `SHOW`, `LOGIN`, `CLEAR`, `EXPAND`, `SERIAL CONSISTENCY`, a typed `SOURCE` | Answer "not available in this build"; the Execute file button replaces `SOURCE` |
 | Some `COPY` options (date format, separators, boolean style, encodings other than UTF-8, token ranges, error file) | Not applied |
 | Dropping workspace folders on the window | Use the folder dialog |
-| Password prompt on the content protection and AI assistant switches | Removed |
+| Password prompt on the content protection switch | Removed |
+| AI assistant (`ai.axonops.cloud`) | Removed, the service was shut down; AI mode in the query console replaces it |
 | Query history, custom shortcuts and zoom saved by the Electron build | Not carried over; kept again from the first run |
 | Built-in developer tools in packaged builds | Removed |
 | apt/yum repositories and the Homebrew cask | Not published; install from the releases page |

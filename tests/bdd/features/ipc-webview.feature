@@ -1,8 +1,7 @@
-# Electron showed the AI assistant, the AxonOps tab of a connection and the
-# AxonOps view of a local cluster in <webview> tags. The Go build shows the
-# last two in sandboxed frames and can open any of the three in a window of its
-# own through webview:open. The page sends an address; Go decides. Only the AI
-# assistant's server, the AxonOps SaaS server, the servers saved in a
+# Electron showed the AxonOps tab of a connection and the AxonOps view of a
+# local cluster in <webview> tags. The Go build shows them in sandboxed frames
+# and can open either in a window of its own through webview:open. The page
+# sends an address; Go decides. Only the AxonOps SaaS server, the servers saved in a
 # connection's AxonOps integration (over the scheme they were saved with), and the AxonOps port of a saved local
 # cluster on the loopback address may be shown. A refusal says nothing about
 # the address. A window that shows a remote page can call no channel at all.
@@ -12,7 +11,7 @@
 # Scenarios are parallel-safe.
 Feature: Web windows behind the IPC layer
   As a workbench user
-  I want to open the AI assistant and my AxonOps pages in a window
+  I want to open my AxonOps pages in a window
   So that a remote page never gets more of the app than a place to be shown
 
   Background:
@@ -27,7 +26,6 @@ Feature: Web windows behind the IPC layer
 
     Examples:
       | address                                                       | opened                                                        |
-      | https://ai.axonops.cloud/chat                                 | https://ai.axonops.cloud/chat                                 |
       | https://dash.axonops.cloud/org/cassandra/c1/deeplink/dashboard/cluster | https://dash.axonops.cloud/org/cassandra/c1/deeplink/dashboard/cluster |
       | https://AXONOPS.example.org:8443/x?a=1                        | https://axonops.example.org:8443/x?a=1                        |
       | http://localhost:3000                                         | http://localhost:3000                                         |
@@ -40,16 +38,17 @@ Feature: Web windows behind the IPC layer
 
     Examples:
       | address                                      |
-      | http://ai.axonops.cloud/chat                 |
-      | https://ai.axonops.cloud.evil.test/          |
-      | https://evil.test/https://ai.axonops.cloud/  |
-      | https://ai.axonops.cloud@evil.test/          |
-      | https://user:pw@ai.axonops.cloud/            |
-      | https://ai.axonops.cloud:8443/               |
-      | https://ai.axonops.cloud:/                   |
-      | https://ai.axonops.cloud./                   |
-      | https://ai.axonops.cloud\\\\@evil.test/      |
-      | https://ai.axonops.cloud/\\nx                |
+      | https://ai.axonops.cloud/chat                |
+      | http://dash.axonops.cloud/chat               |
+      | https://dash.axonops.cloud.evil.test/          |
+      | https://evil.test/https://dash.axonops.cloud/  |
+      | https://dash.axonops.cloud@evil.test/          |
+      | https://user:pw@dash.axonops.cloud/            |
+      | https://dash.axonops.cloud:8443/               |
+      | https://dash.axonops.cloud:/                   |
+      | https://dash.axonops.cloud./                   |
+      | https://dash.axonops.cloud\\\\@evil.test/      |
+      | https://dash.axonops.cloud/\\nx                |
       | https://[::1]/                               |
       | https://example.com/                         |
       | https://axonops.example.org:444/             |
@@ -57,7 +56,7 @@ Feature: Web windows behind the IPC layer
       | javascript:alert(1)                          |
       | data:text/html,<script>1</script>            |
       | wails://localhost/renderer/views/index.html  |
-      | //ai.axonops.cloud/                          |
+      | //dash.axonops.cloud/                          |
       | http://localhost:3001/                       |
       | http://localhost/                            |
       | http://localhost:03000/                      |
@@ -94,14 +93,14 @@ Feature: Web windows behind the IPC layer
 
     Examples:
       | payload                                                  |
-      | {"url":"https://ai.axonops.cloud/","title":"a"}          |
+      | {"url":"https://dash.axonops.cloud/","title":"a"}          |
       | {"url":5}                                                |
-      | "https://ai.axonops.cloud/"                              |
+      | "https://dash.axonops.cloud/"                              |
       | {}                                                       |
       | {"path":"/etc/passwd"}                                   |
 
   Scenario Outline: Only the main window may ask
-    When the <window> window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    When the <window> window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     Then the call is refused for this window
     And the web window maker opened 0 windows
 
@@ -112,27 +111,27 @@ Feature: Web windows behind the IPC layer
       | webview-1 |
 
   Scenario: Windows opened too fast are refused
-    When the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    When the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     Then the call succeeds
-    When the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    When the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     Then the call is refused as too many windows
     And the web window maker opened 1 window
 
   Scenario: At most four windows are open at once
-    When the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    When the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     And a pause longer than the open interval
-    And the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    And the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     And a pause longer than the open interval
-    And the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    And the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     And a pause longer than the open interval
-    And the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    And the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     And a pause longer than the open interval
-    And the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    And the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     Then the call is refused as too many windows
     And the web window maker opened 4 windows
     When the first web window is closed
     And a pause longer than the open interval
-    And the main window invokes "webview:open" with the payload {"url":"https://ai.axonops.cloud/chat"}
+    And the main window invokes "webview:open" with the payload {"url":"https://dash.axonops.cloud/chat"}
     Then the call succeeds
     And the web window maker opened 5 windows
 

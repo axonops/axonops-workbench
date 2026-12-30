@@ -1003,10 +1003,6 @@ $(document).on('getConnections refreshConnections', function(e, passedData) {
                                               <ion-icon name="ai"></ion-icon>
                                               <span class="button-label"><span mulang="mode">mode</span>:</span>
                                               <span class="mode" style="margin-left: 7px;">CQL</span>
-                                              <div class="tooltip-info" style="transform: translateY(1px) translateX(5px);" data-tippy="tooltip" data-mdb-placement="top" data-mdb-html="true"
-                                              data-title data-mulang="in AI mode the editor takes a question in plain language and answers with CQL. A statement that reads runs at once; one that may change data or schema runs only after you confirm it" capitalize-first data-tippy-delay="[300, 0]">
-                                                <ion-icon name="info-circle-outline" style="transform: translateX(0px); font-size: 170%; margin-left: 4px;"></ion-icon>
-                                              </div>
                                             </button>
                                             </div>
                                             <div class="session-action query-tracing" action="query-tracing">

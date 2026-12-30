@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +16,8 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/axonops/axonops-workbench/internal/ipc"
+	"github.com/axonops/axonops-workbench/internal/services/docker"
+	"github.com/axonops/axonops-workbench/internal/services/files"
 )
 
 // recordingWebWindows stands in for the windows the app opens: it keeps the
@@ -65,6 +69,38 @@ func (w *world) theSavedAxonOpsServersAre(list string) error {
 
 func (w *world) theLocalClustersHaveAxonOpsPorts(list string) error {
 	return json.Unmarshal([]byte("["+list+"]"), &w.ip.wvSources.ports)
+}
+
+// aSavedLocalClusterWithAStalePort writes a cluster as the Electron app left it
+// and puts the ipc layer over the real files.
+func (w *world) aSavedLocalClusterWithAStalePort(folder string, listed, published int) error {
+	if w.dir == "" {
+		return errors.New("an empty workbench folder is needed first")
+	}
+	root := filepath.Join(w.dir, "localclusters")
+	if err := os.MkdirAll(filepath.Join(root, folder), 0o700); err != nil {
+		return err
+	}
+	list := fmt.Sprintf(`[{"folder":%q,"axonops":true,"nodes":1,"ports":{"axonops":%d,"cassandra":53972}}]`, folder, listed)
+	if err := os.WriteFile(filepath.Join(root, "localclusters.json"), []byte(list), 0o600); err != nil {
+		return err
+	}
+	compose := fmt.Sprintf("services:\n  axon-dash:\n    ports:\n      - '%d:3000'\n", published)
+	if err := os.WriteFile(filepath.Join(root, folder, "docker-compose.yml"), []byte(compose), 0o600); err != nil {
+		return err
+	}
+	mgr, err := files.NewManager([]files.RootSpec{{Name: files.RootLocalClusters, Dir: root}})
+	if err != nil {
+		return err
+	}
+	s := &w.ip
+	reg, err := ipc.NewRegistry(&ipc.Deps{Host: quietHost{}, Webviews: &s.webviews, Docker: docker.NewService(docker.NewManager(mgr))})
+	if err != nil {
+		return err
+	}
+	s.registry = reg
+	s.svc = ipc.NewService(reg, ipc.WithWindowResolver(func(context.Context) string { return s.window }))
+	return nil
 }
 
 func (w *world) theWebWindowMakerOpened(n int) error {
@@ -159,6 +195,7 @@ func registerIPCWebview(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^the ipc layer over a recording web window maker$`, w.theIPCLayerOverARecordingWebWindowMaker)
 	sc.Step(`^the saved AxonOps servers are (\[.*\])$`, w.theSavedAxonOpsServersAre)
 	sc.Step(`^the saved local clusters have the AxonOps ports? (.*)$`, w.theLocalClustersHaveAxonOpsPorts)
+	sc.Step(`^a saved local cluster "([^"]*)" listed with the AxonOps port (\d+) and published on (\d+)$`, w.aSavedLocalClusterWithAStalePort)
 	sc.Step(`^the web window maker opened (\d+) windows?$`, w.theWebWindowMakerOpened)
 	sc.Step(`^the web window maker opened "([^"]*)"$`, w.theWebWindowMakerOpenedAddress)
 	sc.Step(`^the call is refused as (an address that is not allowed|too many windows|a window that could not open)$`, w.theCallIsRefusedAsAnAddress)

@@ -2,9 +2,9 @@
 # local cluster in <webview> tags. The Go build shows them in sandboxed frames
 # and can open either in a window of its own through webview:open. The page
 # sends an address; Go decides. Only the AxonOps SaaS server, the servers saved in a
-# connection's AxonOps integration (over the scheme they were saved with), and the AxonOps port of a saved local
-# cluster on the loopback address may be shown. A refusal says nothing about
-# the address. A window that shows a remote page can call no channel at all.
+# connection's AxonOps integration (over the scheme they were saved with), and the AxonOps port
+# that the compose file of a saved local cluster publishes on the loopback
+# address may be shown. A refusal says nothing about the address. A window that shows a remote page can call no channel at all.
 #
 # Isolation: the windows are a stand-in that records what it was asked to show
 # and opens nothing, and each scenario has its own saved servers and ports.
@@ -152,4 +152,13 @@ Feature: Web windows behind the IPC layer
     And the web window maker opened "https://dash.example.net/acme/cassandra/prod/deeplink/dashboard/cluster"
     And a pause longer than the open interval
     When the main window invokes "webview:open" with the payload {"url":"https://other.example.net/"}
+    Then the call is refused as an address that is not allowed
+
+  Scenario: The dashboard port of a local cluster is the one in its compose file
+    Given an empty workbench folder
+    And a saved local cluster "07a18" listed with the AxonOps port 53971 and published on 33787
+    When the main window invokes "webview:open" with the payload {"url":"http://localhost:33787"}
+    Then the call succeeds
+    And the web window maker opened "http://localhost:33787"
+    When the main window invokes "webview:open" with the payload {"url":"http://localhost:53971"}
     Then the call is refused as an address that is not allowed

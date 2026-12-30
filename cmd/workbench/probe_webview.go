@@ -21,11 +21,11 @@ import (
 
 // The "webview" scenario of the smoke probe. A page on the loopback address
 // stands in for the AxonOps dashboard: it is allowed because the scratch root
-// holds a saved local cluster whose AxonOps port is the one it listens on. The
-// main window's probe puts it in a sandboxed frame with the renderer's own
-// axonOpsFrame helper and opens it in a window through webview:open; the page
-// reports what it can reach from there, and this file turns the reports into
-// checks. Nothing here is allowed outside the probe build.
+// holds a saved local cluster whose compose file publishes AxonOps on the port
+// it listens on. The main window's probe puts it in a sandboxed frame with the
+// renderer's own axonOpsFrame helper and opens it in a window through
+// webview:open; the page reports what it can reach from there, and this file
+// turns the reports into checks. Nothing here is allowed outside the probe build.
 
 const forgedMarker = "WEBVIEW-FORGED-CALL"
 
@@ -40,8 +40,8 @@ type webviewProbeState struct {
 
 var wvProbe = &webviewProbeState{facts: map[string]map[string]string{}, hits: map[string]int{}, alive: map[string][]time.Time{}}
 
-// seedLocalCluster saves a local cluster whose AxonOps port is the probe
-// server's, in the scratch root.
+// start listens on a loopback port and saves, in the scratch root, a local
+// cluster whose compose file publishes AxonOps on that port.
 func (s *webviewProbeState) start() error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -55,6 +55,10 @@ func (s *webviewProbeState) start() error {
 	}
 	list := fmt.Sprintf(`[{"folder":"probe","name":"probe","cassandraVersion":"4.1","nodes":1,"axonops":true,"ports":{"axonops":%d,"cassandra":9042}}]`, s.port)
 	if err := os.WriteFile(filepath.Join(dir, "localclusters.json"), []byte(list), 0o600); err != nil {
+		return err
+	}
+	compose := fmt.Sprintf("services:\n  axon-dash:\n    ports:\n      - '%d:3000'\n", s.port)
+	if err := os.WriteFile(filepath.Join(dir, "probe", "docker-compose.yml"), []byte(compose), 0o600); err != nil {
 		return err
 	}
 	mux := http.NewServeMux()

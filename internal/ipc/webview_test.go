@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/axonops/axonops-workbench/internal/services/docker"
+	"github.com/axonops/axonops-workbench/internal/services/files"
 )
 
 type fakeSources struct {
@@ -327,5 +331,88 @@ func TestParseWebURL_ReturnsTheCheckedForm(t *testing.T) {
 	got, err := a.Check("HTTPS://DASH.Axonops.Cloud:443/chat?a=b#c")
 	if err != nil || got != "https://dash.axonops.cloud:443/chat?a=b#c" {
 		t.Fatalf("%q %v", got, err)
+	}
+}
+
+// clusterDeps is a Deps over real local cluster files: the saved list and, by
+// folder, the compose files.
+func clusterDeps(t *testing.T, list string, compose map[string]string) *Deps {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("localclusters.json", list)
+	for folder, text := range compose {
+		write(folder+"/docker-compose.yml", text)
+	}
+	mgr, err := files.NewManager([]files.RootSpec{{Name: files.RootLocalClusters, Dir: dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Deps{Webviews: &recWindows{}, Docker: docker.NewService(docker.NewManager(mgr))}
+}
+
+func TestWebviewAllowed_ClusterPortsComeFromTheComposeFile(t *testing.T) {
+	const dash = "services:\n  axon-dash:\n    ports:\n      - '33787:3000'\n"
+	tests := []struct {
+		name    string
+		list    string
+		compose map[string]string
+		want    []int
+	}{
+		{
+			name:    "the saved port is stale",
+			list:    `[{"folder":"07a18","axonops":true,"nodes":1,"ports":{"axonops":53971,"cassandra":53972}}]`,
+			compose: map[string]string{"07a18": dash},
+			want:    []int{33787},
+		},
+		{
+			name: "a cluster without a compose file does not hide the others",
+			list: `[{"folder":"b22b1","ports":{"axonops":41000,"cassandra":41001}},` +
+				`{"folder":"07a18","ports":{"axonops":53971,"cassandra":53972}}]`,
+			compose: map[string]string{"07a18": dash},
+			want:    []int{33787},
+		},
+		{
+			name:    "the port is published on one address",
+			list:    `[{"folder":"07a18","ports":{"axonops":53971,"cassandra":53972}}]`,
+			compose: map[string]string{"07a18": strings.Replace(dash, "33787:", "127.0.0.1:33787:", 1)},
+			want:    []int{33787},
+		},
+		{
+			name:    "a compose file without the dashboard",
+			list:    `[{"folder":"07a18","ports":{"axonops":53971,"cassandra":53972}}]`,
+			compose: map[string]string{"07a18": "services:\n  cassandra-0:\n    ports:\n      - '53972:53972'\n"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := clusterDeps(t, tt.list, tt.compose)
+			if got := d.WebviewAllowed(context.Background()).Ports; !slices.Equal(got, tt.want) {
+				t.Errorf("ports = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWebviewFrameSources_UnreadableComposeFile(t *testing.T) {
+	// A folder in the place of the first cluster's compose file.
+	d := clusterDeps(t,
+		`[{"folder":"b22b1","ports":{"axonops":41000}},{"folder":"07a18","ports":{"axonops":53971}}]`,
+		map[string]string{
+			"b22b1/docker-compose.yml": "",
+			"07a18":                    "services:\n  axon-dash:\n    ports:\n      - '33787:3000'\n",
+		})
+	want := []string{"http://127.0.0.1:33787", "http://localhost:33787", DashOrigin}
+	if got := d.WebviewFrameSources(context.Background()); !slices.Equal(got, want) {
+		t.Errorf("frame sources = %v, want %v", got, want)
 	}
 }

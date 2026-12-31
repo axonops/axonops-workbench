@@ -90,7 +90,7 @@ const pages = {
       'renderer/js/init.js',
       'renderer/js/libs.js',
       'renderer/js/globs.js',
-      ...['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'ai_settings', 'ai_query', 'cql_session', 'app'].map((f) => `renderer/js/utils/${f}.js`),
+      ...['core', 'treeview', 'extensions', 'crypto', 'is_ip', 'tool_paths', 'tree_node_html', 'ai_settings', 'ai_query', 'cql_session', 'app'].map((f) => `renderer/js/utils/${f}.js`),
       ...filesIn('renderer/js/events', { recursive: true })
     ],
     vendor: vendorScripts,
@@ -156,7 +156,7 @@ const adapterFiles = {
 // Modules a page cannot have: any use is reported and fails (stubs.js).
 const unavailableModules = [
   'ssh2', 'net', 'zlib', 'child_process', 'better-sqlite3', 'port-get', 'sudo-prompt', 'node-cmd',
-  'http', 'https', 'tls', 'dns', 'undici', 'graceful-fs'
+  'http', 'https', 'tls', 'dns', 'graceful-fs'
 ]
 const fsModules = ['fs', 'fs-extra']
 const standIns = ['v8-compile-cache', 'worker_threads', 'stream', 'crypto', 'events', 'util', 'assert', 'constants', 'process', 'open', 'jsonfile']

@@ -45,6 +45,10 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ### Security
 
+- Removed `cheerio`, and with it the affected versions of `domutils` and
+  `css-what`; the tree node HTML is now edited with the browser's `DOMParser`.
+  `otlptracegrpc` is updated to 1.48.0
+  ([#1173](https://github.com/axonops/axonops-workbench/issues/1173)).
 - Resolved all 8 outstanding `npm audit` advisories (6 high, 2 moderate). Most were
   caused by `overrides` entries in `package.json` that pinned versions below the
   patched releases, so the overrides themselves were holding vulnerable code in place

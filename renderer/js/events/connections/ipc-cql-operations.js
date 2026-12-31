@@ -2173,13 +2173,7 @@ let updateActionStatusForInsertRow,
                             } catch (e) {}
 
                             try {
-                              let nodeText = Cheerio.load(allNewNodes[i].text)
-
-                              try {
-                                nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                              } catch (e) {}
-
-                              allNewNodes[i].text = nodeText('body').html()
+                              allNewNodes[i].text = prepareTreeNodeHTML(allNewNodes[i].text)
                             } catch (e) {}
 
                             try {
@@ -2221,35 +2215,7 @@ let updateActionStatusForInsertRow,
                             if (nodeTypeStructure[i].parent != '#')
                               throw 0
 
-                            let nodeText = Cheerio.load(nodeTypeStructure[i].text),
-                              deleteItemBtn = `
-                            <button type="button" class="btn btn-light btn-rounded btn-sm" data-mdb-ripple-color="dark" action="delete-item">
-                              <ion-icon name="trash-outline"></ion-icon>
-                              <span mulang="delete item"></span>
-                            </button>`
-
-                            try {
-                              nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                            } catch (e) {}
-
-                            let actionsGroup = nodeText('div.input-group-text.for-actions')
-
-                            if (actionsGroup.length != 0) {
-                              actionsGroup.find('button').before(deleteItemBtn)
-                            } else {
-                              let actionsGroupContainer = `
-                                <div class="input-group-text for-insertion for-actions ignored-applied">
-                                  <span class="actions">
-                                    <span mulang="actions" capitalize></span>
-                                    <ion-icon name="right-arrow-filled"></ion-icon>
-                                  </span>
-                                  ${deleteItemBtn}
-                                </div>`
-
-                              nodeText('div.input-group').append(actionsGroupContainer)
-                            }
-
-                            nodeTypeStructure[i].text = nodeText('body').html()
+                            nodeTypeStructure[i].text = prepareTreeNodeHTML(nodeTypeStructure[i].text, 'for-insertion')
 
                             nodeTypeStructure[i].parent = hiddenNodeID
                           } catch (e) {}
@@ -3814,13 +3780,7 @@ let updateActionStatusForInsertRow,
                               } catch (e) {}
 
                               try {
-                                let nodeText = Cheerio.load(allNewNodes[i].text)
-
-                                try {
-                                  nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                                } catch (e) {}
-
-                                allNewNodes[i].text = nodeText('body').html()
+                                allNewNodes[i].text = prepareTreeNodeHTML(allNewNodes[i].text)
                               } catch (e) {}
 
                               try {
@@ -3862,35 +3822,7 @@ let updateActionStatusForInsertRow,
                               if (nodeTypeStructure[i].parent != '#')
                                 throw 0
 
-                              let nodeText = Cheerio.load(nodeTypeStructure[i].text),
-                                deleteItemBtn = `
-                            <button type="button" class="btn btn-light btn-rounded btn-sm" data-mdb-ripple-color="dark" action="delete-item">
-                              <ion-icon name="trash-outline"></ion-icon>
-                              <span mulang="delete item"></span>
-                            </button>`
-
-                              try {
-                                nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                              } catch (e) {}
-
-                              let actionsGroup = nodeText('div.input-group-text.for-actions')
-
-                              if (actionsGroup.length != 0) {
-                                actionsGroup.find('button').before(deleteItemBtn)
-                              } else {
-                                let actionsGroupContainer = `
-                                <div class="input-group-text for-deletion for-actions ignored-applied">
-                                  <span class="actions">
-                                    <span mulang="actions" capitalize></span>
-                                    <ion-icon name="right-arrow-filled"></ion-icon>
-                                  </span>
-                                  ${deleteItemBtn}
-                                </div>`
-
-                                nodeText('div.input-group').append(actionsGroupContainer)
-                              }
-
-                              nodeTypeStructure[i].text = nodeText('body').html()
+                              nodeTypeStructure[i].text = prepareTreeNodeHTML(nodeTypeStructure[i].text, 'for-deletion')
 
                               nodeTypeStructure[i].parent = hiddenNodeID
                             } catch (e) {}
@@ -5590,13 +5522,7 @@ let updateActionStatusForInsertRow,
                               } catch (e) {}
 
                               try {
-                                let nodeText = Cheerio.load(allNewNodes[i].text)
-
-                                try {
-                                  nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                                } catch (e) {}
-
-                                allNewNodes[i].text = nodeText('body').html()
+                                allNewNodes[i].text = prepareTreeNodeHTML(allNewNodes[i].text)
                               } catch (e) {}
 
                               try {
@@ -5638,35 +5564,7 @@ let updateActionStatusForInsertRow,
                               if (nodeTypeStructure[i].parent != '#')
                                 throw 0
 
-                              let nodeText = Cheerio.load(nodeTypeStructure[i].text),
-                                deleteItemBtn = `
-                              <button type="button" class="btn btn-light btn-rounded btn-sm" data-mdb-ripple-color="dark" action="delete-item">
-                                <ion-icon name="trash-outline"></ion-icon>
-                                <span mulang="delete item"></span>
-                              </button>`
-
-                              try {
-                                nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                              } catch (e) {}
-
-                              let actionsGroup = nodeText('div.input-group-text.for-actions')
-
-                              if (actionsGroup.length != 0) {
-                                actionsGroup.find('button').before(deleteItemBtn)
-                              } else {
-                                let actionsGroupContainer = `
-                                  <div class="input-group-text for-insertion for-actions ignored-applied">
-                                    <span class="actions">
-                                      <span mulang="actions" capitalize></span>
-                                      <ion-icon name="right-arrow-filled"></ion-icon>
-                                    </span>
-                                    ${deleteItemBtn}
-                                  </div>`
-
-                                nodeText('div.input-group').append(actionsGroupContainer)
-                              }
-
-                              nodeTypeStructure[i].text = nodeText('body').html()
+                              nodeTypeStructure[i].text = prepareTreeNodeHTML(nodeTypeStructure[i].text, 'for-insertion')
 
                               nodeTypeStructure[i].parent = hiddenNodeID
                             } catch (e) {}
@@ -7056,13 +6954,7 @@ let updateActionStatusForInsertRow,
                               } catch (e) {}
 
                               try {
-                                let nodeText = Cheerio.load(allNewNodes[i].text)
-
-                                try {
-                                  nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                                } catch (e) {}
-
-                                allNewNodes[i].text = nodeText('body').html()
+                                allNewNodes[i].text = prepareTreeNodeHTML(allNewNodes[i].text)
                               } catch (e) {}
 
                               try {
@@ -7104,35 +6996,7 @@ let updateActionStatusForInsertRow,
                               if (nodeTypeStructure[i].parent != '#')
                                 throw 0
 
-                              let nodeText = Cheerio.load(nodeTypeStructure[i].text),
-                                deleteItemBtn = `
-                                <button type="button" class="btn btn-light btn-rounded btn-sm" data-mdb-ripple-color="dark" action="delete-item">
-                                  <ion-icon name="trash-outline"></ion-icon>
-                                  <span mulang="delete item"></span>
-                                </button>`
-
-                              try {
-                                nodeText('body').find('div.input-group-text.for-not-ignoring').attr('hidden', '')
-                              } catch (e) {}
-
-                              let actionsGroup = nodeText('div.input-group-text.for-actions')
-
-                              if (actionsGroup.length != 0) {
-                                actionsGroup.find('button').before(deleteItemBtn)
-                              } else {
-                                let actionsGroupContainer = `
-                                <div class="input-group-text for-deletion for-actions ignored-applied">
-                                  <span class="actions">
-                                    <span mulang="actions" capitalize></span>
-                                    <ion-icon name="right-arrow-filled"></ion-icon>
-                                  </span>
-                                  ${deleteItemBtn}
-                                </div>`
-
-                                nodeText('div.input-group').append(actionsGroupContainer)
-                              }
-
-                              nodeTypeStructure[i].text = nodeText('body').html()
+                              nodeTypeStructure[i].text = prepareTreeNodeHTML(nodeTypeStructure[i].text, 'for-deletion')
 
                               nodeTypeStructure[i].parent = hiddenNodeID
                             } catch (e) {}

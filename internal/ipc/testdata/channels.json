@@ -240,7 +240,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3052,
+          "line": 3018,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -254,7 +254,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3060,
+          "line": 3026,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -263,7 +263,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3062,
+          "line": 3028,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -277,7 +277,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2982,
+          "line": 2948,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -291,7 +291,7 @@
       "sites": [
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2988,
+          "line": 2954,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -300,7 +300,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2990,
+          "line": 2956,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -920,7 +920,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 3225,
+          "line": 3191,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1043,7 +1043,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2949,
+          "line": 2915,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -1052,7 +1052,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2951,
+          "line": 2917,
           "side": "renderer",
           "window": "main",
           "verb": "removeAllListeners",
@@ -1165,7 +1165,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 2946,
+          "line": 2912,
           "side": "renderer",
           "window": "main",
           "verb": "send",
@@ -2475,7 +2475,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 6474,
+          "line": 6372,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -2957,7 +2957,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 4883,
+          "line": 4815,
           "side": "renderer",
           "window": "main",
           "verb": "on",
@@ -3068,7 +3068,7 @@
         },
         {
           "file": "renderer/js/events/connections/ipc-cql-operations.js",
-          "line": 8385,
+          "line": 8249,
           "side": "renderer",
           "window": "main",
           "verb": "on",

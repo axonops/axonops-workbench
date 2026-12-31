@@ -172,8 +172,8 @@
       release: function () { return '' },
       type: function () { return platform === 'win32' ? 'Windows_NT' : platform === 'darwin' ? 'Darwin' : 'Linux' }
     },
-    // Just enough of Node's streams for packages that only subclass them to
-    // load (parse5-parser-stream, used by cheerio). Streaming is not available.
+    // Just enough of Node's streams for packages that only subclass them, such
+    // as iconv-lite (used by detect-file-type). Streaming is not available.
     stream: (function () {
       function Stream() {}
       var s = { Stream: Stream }
@@ -214,7 +214,6 @@
     // RSA is done by the crypto service in Go; the renderer's own use of it is
     // being removed, so any call is reported.
     'node-rsa': unavailable('node-rsa'),
-    undici: unavailable('undici'),
     constants: {},
     'graceful-fs': unavailable('graceful-fs'),
     // The language files are application resources served read-only, like the

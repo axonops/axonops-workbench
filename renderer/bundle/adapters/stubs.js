@@ -78,8 +78,8 @@ export function openModule() {
   }
 }
 
-// Just enough of Node's streams for packages that only subclass them to load
-// (parse5-parser-stream, used by cheerio). Streaming is not available.
+// Just enough of Node's streams for packages that only subclass them, such as
+// iconv-lite (used by detect-file-type). Streaming is not available.
 function streamModule() {
   function Stream() {}
   const s = { Stream }

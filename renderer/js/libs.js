@@ -70,8 +70,6 @@ const OS = require('os'),
   Highlight = require('highlight.js/lib/core'),
   // Convert ANSI escaped text streams to html
   ANSIToHTML = require('ansi-to-html'),
-  // Fast, and flexible library for parsing and manipulating HTML and XML
-  Cheerio = require('cheerio'),
   // Return the absolute system-dependant path for the place where the app should store its data for the current user
   /**
    * `JSON.stringify` with fixed maximum character width

@@ -22,6 +22,10 @@ existed, see the [GitHub releases](https://github.com/axonops/axonops-workbench/
 
 ### Fixed
 
+- The AxonOps dashboard of a local cluster created by the Electron app opens again,
+  in its tab and in a window. The port it allows now comes from the cluster's
+  compose file and not from the saved list, which could hold a different one
+  ([#1170](https://github.com/axonops/axonops-workbench/issues/1170)).
 - `SERIAL CONSISTENCY` answers that it is not available in this build, and the
   serial level is no longer offered or shown. It was reported as set but never
   sent to the cluster, which used its own default

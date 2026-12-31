@@ -13,8 +13,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/axonops/axonops-workbench/internal/services/docker"
 )
 
 // Electron showed the AxonOps pages in <webview> tags: the AxonOps dashboard
@@ -32,8 +30,8 @@ import (
 //   - http on the origin of an AxonOps server saved as http (a self-hosted
 //     server may be plain http), and on that origin only: a server saved as
 //     https is not shown over http, and the reverse;
-//   - http on localhost or 127.0.0.1 at the AxonOps port of a saved local
-//     cluster.
+//   - http on localhost or 127.0.0.1 at the AxonOps port that the compose
+//     file of a saved local cluster publishes.
 //
 // An address with user information, another scheme, another port, control
 // characters or a host that only looks like an allowed one is refused with ErrWebviewURL, which says nothing about the address.
@@ -81,7 +79,7 @@ type WebviewSources interface {
 	// AxonOpsURLs are the server addresses saved in connections' AxonOps
 	// integration (the value "axonops-saas" stands for DashOrigin).
 	AxonOpsURLs(ctx context.Context) []string
-	// LoopbackPorts are the AxonOps ports of the saved local clusters.
+	// LoopbackPorts are the AxonOps ports the saved local clusters publish.
 	LoopbackPorts(ctx context.Context) []int
 }
 
@@ -315,6 +313,10 @@ func (d *Deps) webviewSources() WebviewSources {
 // storeSources reads the saved connections and local clusters.
 type storeSources struct{ d *Deps }
 
+// LoopbackPorts reads the ports from the compose files, as the page does for the
+// address it shows. The ports in the saved list are not used: the Electron app
+// could save a random AxonOps port there while the compose file published another.
+// A cluster whose compose file cannot be read has no port to show.
 func (s storeSources) LoopbackPorts(ctx context.Context) []int {
 	if s.d.Docker == nil {
 		return nil
@@ -323,14 +325,11 @@ func (s storeSources) LoopbackPorts(ctx context.Context) []int {
 	if err != nil {
 		return nil
 	}
-	return axonOpsPorts(projects)
-}
-
-func axonOpsPorts(projects []docker.Project) []int {
 	var ports []int
 	for _, p := range projects {
-		if p.Ports.AxonOps > 0 {
-			ports = append(ports, p.Ports.AxonOps)
+		published, err := s.d.Docker.Ports(ctx, p.Folder)
+		if err == nil && published.AxonOps > 0 {
+			ports = append(ports, published.AxonOps)
 		}
 	}
 	return ports
